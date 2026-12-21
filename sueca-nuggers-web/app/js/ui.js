@@ -204,16 +204,30 @@
     });
 
     // Entrar numa Mesa Online
-    $("btn-join-room").addEventListener("click", () => {
+    const triggerJoin = () => {
       const name = $("input-player-name").value.trim() || "Amigo";
-      const code = $("input-room-code").value.trim().toUpperCase();
+      const code = N.parseRoomCode($("input-room-code").value);
+      $("input-room-code").value = code;
       if (code.length < 4) {
-        showToast("Escreve o código da sala (5 letras).", true);
+        showToast("Escreve o código da sala (5 letras/números) ou cola o link de convite.", true);
         return;
       }
       saveName(name);
       UI.lastResolutionKey = null;
       UI.session.joinOnlineRoom(code, name);
+    };
+    $("btn-join-room").addEventListener("click", triggerJoin);
+    $("input-room-code").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        triggerJoin();
+      }
+    });
+    $("input-room-code").addEventListener("input", () => {
+      const val = $("input-room-code").value;
+      if (val.includes("sala=")) {
+        $("input-room-code").value = N.parseRoomCode(val);
+      }
     });
 
     // Lobby buttons
@@ -228,7 +242,7 @@
       if (window.location.protocol === "file:") {
         copyText(
           UI.state.roomCode,
-          "Código copiado (" + UI.state.roomCode + ")! Para link direto no WhatsApp, publica a pasta app no Netlify Drop."
+          "Código copiado (" + UI.state.roomCode + ")! Para link direto no WhatsApp, abre a versão publicada online (Vercel/Netlify)."
         );
         return;
       }
@@ -321,6 +335,10 @@
     UI.state = state;
 
     if (!state) {
+      UI.selectedDiscards.clear();
+      UI.lastResolutionKey = null;
+      $("modal-round-end").classList.add("hidden");
+      $("modal-last-trick").classList.add("hidden");
       showScreen("home");
       return;
     }
@@ -337,6 +355,7 @@
       UI.selectedDiscards.clear();
       if (state.phase === "AUCTION") {
         UI.draftBid = state.minBid || 45;
+        if (state.roundNumber === 1) UI.lastResolutionKey = null;
       }
     } else if (state.phase === "AUCTION") {
       const minB = state.minBid || 45;
@@ -1053,6 +1072,19 @@
     if (UI.state && UI.state.phase !== "LOBBY") renderTable(UI.state);
   }
 
+  function onConnecting(busy, label) {
+    const btnCreate = $("btn-create-room");
+    const btnJoin = $("btn-join-room");
+    if (btnCreate) {
+      btnCreate.disabled = busy;
+      btnCreate.textContent = busy && UI.session && UI.session.mode === "ONLINE_HOST" ? (label || "A abrir sala...") : "Criar Mesa Online";
+    }
+    if (btnJoin) {
+      btnJoin.disabled = busy;
+      btnJoin.textContent = busy && UI.session && UI.session.mode === "ONLINE_GUEST" ? (label || "A ligar...") : "Entrar na Mesa";
+    }
+  }
+
   // --- Boot ---
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -1060,6 +1092,7 @@
       onState: onStateUpdate,
       onStatus: (msg, isErr) => showToast(msg, isErr),
       onEmote,
+      onConnecting,
     });
     initHome();
     window.addEventListener("resize", () => {

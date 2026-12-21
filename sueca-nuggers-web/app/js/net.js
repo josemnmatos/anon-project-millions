@@ -1,44 +1,89 @@
-/* Sueca Nuggers — Gestor de Sessão (Practice Local + Online WebRTC PeerJS Host-Authoritativo) */
+/* Sueca Nuggers — Gestor de Sessão (Modo Treino Local + Online Real-Time via MQTT/WSS)
+ *
+ * Arquitetura Host-Authoritative sem dependências externas (0 CDNs):
+ * - Usa WebSocket seguro (WSS) com protocolo MQTT 3.1.1 nativo (~180 linhas), atravessando
+ *   qualquer NAT, 4G/5G, Wi-Fi corporativo, iOS Safari, Android e Desktop.
+ * - Failover automático entre 3 brokers públicos (primário em porta 443 + 2 backups), com
+ *   o 1.º caráter do código da sala a identificar o broker de forma determinística.
+ * - Privacidade estrita: cada convidado subscreve um tópico privado com token aleatório
+ *   (clientId nunca é exposto no estado) e recebe exclusivamente a sua getSanitizedView(seat).
+ */
 (function (global) {
   "use strict";
 
   const E = global.SuecaEngine;
   const B = global.SuecaBots;
 
-  const PEER_PREFIX = "sueca-nuggers-v1-";
-  const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const TOPIC_NS = "sueca-nuggers-v2";
+  const CODE_TAIL_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-  const PEER_CONFIG = {
-    debug: 0,
-    config: {
-      iceServers: [
-        { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" },
-        { urls: "stun:stun2.l.google.com:19302" },
-        { urls: "stun:stun.cloudflare.com:3478" },
-      ],
-    },
-  };
+  // 3 brokers públicos com WSS: primário em porta 443 (passa todas as firewalls), + 2 backups
+  const BROKERS = [
+    { id: 0, name: "shiftr", url: "wss://public.cloud.shiftr.io", user: "public", pass: "public", prefixes: "ABCDEFGH" },
+    { id: 1, name: "emqx",   url: "wss://broker.emqx.io:8084/mqtt", user: null, pass: null, prefixes: "JKMNPQRS" },
+    { id: 2, name: "hivemq", url: "wss://broker.hivemq.com:8884/mqtt", user: null, pass: null, prefixes: "TUVWXYZ2" },
+  ];
 
-  function generateRoomCode() {
-    let code = "";
-    for (let i = 0; i < 5; i++) {
-      const idx = Math.floor(Math.random() * CODE_ALPHABET.length);
-      code += CODE_ALPHABET[idx];
+  function randomBytesHex(nBytes) {
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      const buf = new Uint8Array(nBytes);
+      crypto.getRandomValues(buf);
+      let out = "";
+      for (let i = 0; i < buf.length; i++) out += buf[i].toString(16).padStart(2, "0");
+      return out;
+    }
+    let out = "";
+    for (let i = 0; i < nBytes; i++) out += Math.floor(Math.random() * 256).toString(16).padStart(2, "0");
+    return out;
+  }
+
+  function randomInt(max) {
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      const a = new Uint32Array(1);
+      crypto.getRandomValues(a);
+      return a[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  }
+
+  function generateRoomCode(brokerIndex) {
+    const broker = BROKERS[brokerIndex] || BROKERS[0];
+    let code = broker.prefixes[randomInt(broker.prefixes.length)];
+    for (let i = 0; i < 4; i++) {
+      code += CODE_TAIL_ALPHABET[randomInt(CODE_TAIL_ALPHABET.length)];
     }
     return code;
   }
 
+  function parseRoomCode(raw) {
+    const str = String(raw || "").trim();
+    // Aceita também links completos colados na caixa de texto (ex.: https://.../?sala=A7M3P)
+    const urlMatch = str.match(/[?&]sala=([A-Za-z0-9]{4,8})/i);
+    const candidate = urlMatch ? urlMatch[1] : str;
+    return candidate.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  }
+
+  function brokerForCode(code) {
+    if (!code) return BROKERS[0];
+    const ch = code[0];
+    for (const b of BROKERS) {
+      if (b.prefixes.includes(ch)) return b;
+    }
+    return BROKERS[0];
+  }
+
   function getOrCreateClientId() {
+    // Usar sessionStorage (único por separador, mas sobrevive a F5 para reconexão!)
+    // Evita colisões quando se testa ou joga em vários separadores do mesmo browser.
     try {
-      let id = localStorage.getItem("sueca_nuggers_client_id");
+      let id = sessionStorage.getItem("sueca_nuggers_tab_client_id");
       if (!id) {
-        id = "p_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
-        localStorage.setItem("sueca_nuggers_client_id", id);
+        id = "sn_" + randomBytesHex(10);
+        sessionStorage.setItem("sueca_nuggers_tab_client_id", id);
       }
       return id;
     } catch (_) {
-      return "p_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+      return "sn_" + randomBytesHex(10);
     }
   }
 
@@ -48,6 +93,401 @@
     return "Bot " + base + (slot === "C" ? " II" : "");
   }
 
+  // =========================================================================
+  // Cliente MQTT 3.1.1 mínimo sobre WebSocket nativo (sem dependências)
+  // =========================================================================
+
+  const textEncoder = new TextEncoder();
+  const textDecoder = new TextDecoder();
+
+  function concatBytes(arrays) {
+    let total = 0;
+    for (const a of arrays) total += a.length;
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const a of arrays) {
+      out.set(a, offset);
+      offset += a.length;
+    }
+    return out;
+  }
+
+  function encodeMqttString(str) {
+    const bytes = textEncoder.encode(str);
+    const out = new Uint8Array(2 + bytes.length);
+    out[0] = (bytes.length >> 8) & 0xff;
+    out[1] = bytes.length & 0xff;
+    out.set(bytes, 2);
+    return out;
+  }
+
+  function encodeRemainingLength(len) {
+    const out = [];
+    let x = len;
+    do {
+      let digit = x % 128;
+      x = Math.floor(x / 128);
+      if (x > 0) digit |= 0x80;
+      out.push(digit);
+    } while (x > 0);
+    return new Uint8Array(out);
+  }
+
+  function buildPacket(headerByte, bodyParts) {
+    const body = concatBytes(bodyParts);
+    const rem = encodeRemainingLength(body.length);
+    return concatBytes([new Uint8Array([headerByte]), rem, body]);
+  }
+
+  class MqttWsClient {
+    constructor(broker, opts) {
+      this.broker = broker;
+      this.opts = opts || {};
+      this.mqttClientId = "snc_" + randomBytesHex(8);
+      this.ws = null;
+      this.connected = false;
+      this.closedByUser = false;
+      this._rxBuf = new Uint8Array(0);
+      this._pktId = 1;
+      this._subs = new Set();
+      this._subCallbacks = new Map();
+      this._pingTimer = null;
+      this._connectTimer = null;
+      this._reconnectTimer = null;
+      this._reconnectAttempt = 0;
+      this._pendingConnect = null;
+    }
+
+    connect(timeoutMs) {
+      return new Promise((resolve, reject) => {
+        this._pendingConnect = { resolve, reject };
+        this._openSocket(timeoutMs || 5500);
+      });
+    }
+
+    _openSocket(timeoutMs) {
+      if (this.closedByUser) return;
+      this._cleanupSocket();
+
+      let ws;
+      try {
+        ws = new global.WebSocket(this.broker.url, ["mqtt"]);
+      } catch (err) {
+        this._failConnect(err);
+        return;
+      }
+      ws.binaryType = "arraybuffer";
+      this.ws = ws;
+      this._rxBuf = new Uint8Array(0);
+
+      this._connectTimer = setTimeout(() => {
+        if (!this.connected) {
+          try { ws.close(); } catch (_) {}
+          this._failConnect(new Error("Tempo esgotado a ligar ao servidor " + this.broker.name));
+        }
+      }, timeoutMs || 5500);
+
+      ws.onopen = () => {
+        if (this.ws !== ws || this.closedByUser) return;
+        const will = this.opts.will || null;
+        let flags = 0x02; // Clean Session
+        if (will) flags |= 0x04; // Will Flag (QoS 0, non-retained)
+        if (this.broker.user) flags |= 0x80;
+        if (this.broker.pass) flags |= 0x40;
+
+        const keepAlive = 45;
+        const parts = [
+          encodeMqttString("MQTT"),
+          new Uint8Array([0x04, flags, (keepAlive >> 8) & 0xff, keepAlive & 0xff]),
+          encodeMqttString(this.mqttClientId),
+        ];
+        if (will) {
+          parts.push(encodeMqttString(will.topic));
+          parts.push(encodeMqttString(will.payload));
+        }
+        if (this.broker.user) parts.push(encodeMqttString(this.broker.user));
+        if (this.broker.pass) parts.push(encodeMqttString(this.broker.pass));
+
+        try {
+          ws.send(buildPacket(0x10, parts));
+        } catch (err) {
+          this._failConnect(err);
+        }
+      };
+
+      ws.onmessage = (ev) => {
+        if (this.ws !== ws || this.closedByUser) return;
+        const data = ev.data;
+        if (!data) return;
+        const ingest = (buf) => {
+          if (this.ws !== ws || this.closedByUser) return;
+          const chunk = new Uint8Array(buf);
+          if (chunk.length === 0) return;
+          this._rxBuf = concatBytes([this._rxBuf, chunk]);
+          this._drainRx();
+        };
+        if (typeof data.byteLength === "number") {
+          ingest(data);
+        } else if (typeof data.arrayBuffer === "function") {
+          data.arrayBuffer().then(ingest).catch(() => {});
+        }
+      };
+
+      ws.onerror = () => {
+        if (this.ws !== ws) return;
+        if (!this.connected) {
+          this._failConnect(new Error("Falha WebSocket em " + this.broker.name));
+        }
+      };
+
+      ws.onclose = () => {
+        if (this.ws !== ws) return;
+        const wasConnected = this.connected;
+        this.connected = false;
+        this._stopPing();
+        clearTimeout(this._connectTimer);
+        if (!wasConnected && this._pendingConnect) {
+          this._failConnect(new Error("Ligação encerrada pelo servidor " + this.broker.name));
+          return;
+        }
+        if (!this.closedByUser && this.opts.autoReconnect !== false) {
+          if (this.opts.onDisconnect) this.opts.onDisconnect();
+          this._scheduleReconnect();
+        }
+      };
+    }
+
+    _failConnect(err) {
+      clearTimeout(this._connectTimer);
+      if (this._pendingConnect) {
+        const p = this._pendingConnect;
+        this._pendingConnect = null;
+        p.reject(err);
+      }
+    }
+
+    _scheduleReconnect() {
+      if (this.closedByUser || this._reconnectTimer) return;
+      const delay = Math.min(8000, 1200 * Math.pow(1.5, this._reconnectAttempt));
+      this._reconnectAttempt += 1;
+      this._reconnectTimer = setTimeout(() => {
+        this._reconnectTimer = null;
+        if (!this.closedByUser) this._openSocket(6000);
+      }, delay);
+    }
+
+    _startPing() {
+      this._stopPing();
+      this._pingTimer = setInterval(() => {
+        if (this.connected && this.ws && this.ws.readyState === 1) {
+          try { this.ws.send(new Uint8Array([0xc0, 0x00])); } catch (_) {}
+        }
+      }, 20000);
+    }
+
+    _stopPing() {
+      if (this._pingTimer) {
+        clearInterval(this._pingTimer);
+        this._pingTimer = null;
+      }
+    }
+
+    _cleanupSocket() {
+      clearTimeout(this._connectTimer);
+      this._stopPing();
+      if (this.ws) {
+        const old = this.ws;
+        this.ws = null;
+        old.onopen = old.onmessage = old.onerror = old.onclose = null;
+        try { old.close(); } catch (_) {}
+      }
+    }
+
+    _nextPacketId() {
+      const id = this._pktId;
+      this._pktId = (this._pktId % 65535) + 1;
+      return id;
+    }
+
+    _drainRx() {
+      while (this._rxBuf.length >= 2) {
+        // Decodificar Remaining Length (1 a 4 bytes)
+        let mult = 1;
+        let remLen = 0;
+        let idx = 1;
+        let byte = 0;
+        let completeLen = false;
+        while (idx < this._rxBuf.length && idx <= 4) {
+          byte = this._rxBuf[idx];
+          remLen += (byte & 0x7f) * mult;
+          idx++;
+          if ((byte & 0x80) === 0) {
+            completeLen = true;
+            break;
+          }
+          mult *= 128;
+        }
+        if (!completeLen) return; // Esperar mais bytes
+        const totalLen = idx + remLen;
+        if (this._rxBuf.length < totalLen) return; // Pacote incompleto
+
+        const header = this._rxBuf[0];
+        const body = this._rxBuf.subarray(idx, totalLen);
+        this._rxBuf = this._rxBuf.subarray(totalLen);
+        this._handlePacket(header, body);
+      }
+    }
+
+    _handlePacket(header, body) {
+      const type = header >> 4;
+      if (type === 2) {
+        // CONNACK
+        const code = body.length >= 2 ? body[1] : 255;
+        if (code !== 0) {
+          this._failConnect(new Error("CONNACK recusado (código " + code + ")"));
+          return;
+        }
+        clearTimeout(this._connectTimer);
+        this.connected = true;
+        const wasReconnect = this._reconnectAttempt > 0;
+        this._reconnectAttempt = 0;
+        this._startPing();
+
+        // Resubscrever tópicos se for reconexão
+        if (this._subs.size > 0) {
+          for (const topic of this._subs) {
+            this._sendSubscribe(topic, null);
+          }
+        }
+        if (this._pendingConnect) {
+          const p = this._pendingConnect;
+          this._pendingConnect = null;
+          p.resolve();
+        } else if (wasReconnect && this.opts.onReconnect) {
+          this.opts.onReconnect();
+        }
+      } else if (type === 9) {
+        // SUBACK
+        if (body.length >= 2) {
+          const pid = (body[0] << 8) | body[1];
+          const cb = this._subCallbacks.get(pid);
+          if (cb) {
+            this._subCallbacks.delete(pid);
+            cb();
+          }
+        }
+      } else if (type === 3) {
+        // PUBLISH
+        const qos = (header >> 1) & 0x03;
+        if (body.length < 2) return;
+        const topicLen = (body[0] << 8) | body[1];
+        let pos = 2 + topicLen;
+        if (body.length < pos) return;
+        const topic = textDecoder.decode(body.subarray(2, pos));
+        if (qos > 0) {
+          if (body.length < pos + 2) return;
+          const pid = (body[pos] << 8) | body[pos + 1];
+          pos += 2;
+          if (qos === 1 && this.ws && this.ws.readyState === 1) {
+            // Enviar PUBACK
+            try { this.ws.send(new Uint8Array([0x40, 0x02, (pid >> 8) & 0xff, pid & 0xff])); } catch (_) {}
+          }
+        }
+        const payloadStr = textDecoder.decode(body.subarray(pos));
+        if (this.opts.onMessage) {
+          try {
+            this.opts.onMessage(topic, payloadStr);
+          } catch (_) {}
+        }
+      }
+      // type === 4 (PUBACK) e type === 13 (PINGRESP) não requerem ação extra
+    }
+
+    _sendSubscribe(topic, onAck) {
+      if (!this.connected || !this.ws || this.ws.readyState !== 1) return;
+      const pid = this._nextPacketId();
+      if (onAck) this._subCallbacks.set(pid, onAck);
+      const pkt = buildPacket(0x82, [
+        new Uint8Array([(pid >> 8) & 0xff, pid & 0xff]),
+        encodeMqttString(topic),
+        new Uint8Array([0x00]), // QoS 0
+      ]);
+      this.ws.send(pkt);
+    }
+
+    subscribe(topic) {
+      this._subs.add(topic);
+      return new Promise((resolve) => {
+        if (!this.connected) {
+          resolve();
+          return;
+        }
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(t);
+          resolve();
+        };
+        const t = setTimeout(finish, 2500);
+        try {
+          this._sendSubscribe(topic, finish);
+        } catch (_) {
+          finish();
+        }
+      });
+    }
+
+    publish(topic, obj) {
+      if (!this.connected || !this.ws || this.ws.readyState !== 1) return false;
+      const payload = typeof obj === "string" ? obj : JSON.stringify(obj);
+      const pkt = buildPacket(0x30, [
+        encodeMqttString(topic),
+        textEncoder.encode(payload),
+      ]);
+      try {
+        this.ws.send(pkt);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    close(flushMs) {
+      this.closedByUser = true;
+      clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = null;
+      this.opts.onMessage = null;
+      this.opts.onDisconnect = null;
+      this.opts.onReconnect = null;
+      const wsRef = this.ws;
+      const wasConn = this.connected;
+      this.connected = false;
+      this._subCallbacks.clear();
+      clearTimeout(this._connectTimer);
+      this._stopPing();
+      this.ws = null;
+      if (wsRef) {
+        wsRef.onopen = wsRef.onmessage = wsRef.onerror = wsRef.onclose = null;
+        if (wasConn && wsRef.readyState === 1 && flushMs && flushMs > 0) {
+          setTimeout(() => {
+            try { wsRef.send(new Uint8Array([0xe0, 0x00])); } catch (_) {}
+            setTimeout(() => { try { wsRef.close(); } catch (_) {} }, 60);
+          }, flushMs);
+        } else {
+          if (wasConn && wsRef.readyState === 1) {
+            try { wsRef.send(new Uint8Array([0xe0, 0x00])); } catch (_) {}
+          }
+          try { wsRef.close(); } catch (_) {}
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // SessionManager — Local Practice + Online Host/Guest via MQTT/WSS
+  // =========================================================================
+
   class SessionManager {
     constructor(callbacks) {
       this.cb = callbacks || {};
@@ -55,18 +495,51 @@
       this.mode = "IDLE"; // IDLE | LOCAL | ONLINE_HOST | ONLINE_GUEST
       this.roomCode = null;
       this.mySeat = null;
-      this.peer = null;
-      this.hostConn = null;
-      this.guestConns = {}; // seat -> { conn, clientId, name }
+      this.mqtt = null;
+      this.guestPeers = {}; // seat -> { clientId, name, lastSeen }
       this.match = null;
       this._timers = [];
+      this._intervals = [];
+      this._stateSeq = 0;
+      this._lastGuestSeq = 0;
+      this._joinRetryTimer = null;
+      this._joinTimeoutTimer = null;
+      this._joined = false;
+      this._guestName = null;
+      this._sessionToken = 0;
       this.lobbySeats = null;
       this.lobbyConfig = { desempate: "maior", showPoints: false };
+
+      this._onBeforeUnload = () => {
+        if (!this.mqtt || !this.mqtt.connected || !this.roomCode) return;
+        if (this.mode === "ONLINE_HOST") {
+          this.mqtt.publish(this._topic("room"), { type: "HOST_CLOSED" });
+        } else if (this.mode === "ONLINE_GUEST") {
+          this.mqtt.publish(this._topic("host"), { type: "LEAVE", clientId: this.clientId });
+        }
+      };
+      if (typeof global.addEventListener === "function") {
+        global.addEventListener("beforeunload", this._onBeforeUnload);
+      }
+    }
+
+    _topic(suffix) {
+      return TOPIC_NS + "/" + this.roomCode + "/" + suffix;
     }
 
     _clearTimers() {
       for (const t of this._timers) clearTimeout(t);
       this._timers = [];
+      for (const iv of this._intervals) clearInterval(iv);
+      this._intervals = [];
+      if (this._joinRetryTimer) {
+        clearInterval(this._joinRetryTimer);
+        this._joinRetryTimer = null;
+      }
+      if (this._joinTimeoutTimer) {
+        clearTimeout(this._joinTimeoutTimer);
+        this._joinTimeoutTimer = null;
+      }
     }
 
     _after(ms, fn) {
@@ -78,41 +551,83 @@
       return t;
     }
 
-    _emitState() {
-      if (this.mode === "LOCAL" || this.mode === "ONLINE_HOST") {
-        const hostView = this._buildHostOrLocalView("A");
-        if (this.cb.onState) this.cb.onState(hostView);
-        if (this.mode === "ONLINE_HOST") {
-          for (const seat of ["B", "C"]) {
-            const g = this.guestConns[seat];
-            if (g && g.conn && g.conn.open) {
-              try {
-                g.conn.send({ type: "STATE", state: this._buildHostOrLocalView(seat) });
-              } catch (_) {}
-            }
-          }
-        }
+    _every(ms, fn) {
+      const iv = setInterval(fn, ms);
+      this._intervals.push(iv);
+      return iv;
+    }
+
+    _publicSeats() {
+      const out = {};
+      for (const seat of E.JOGADORES) {
+        const s = this.lobbySeats[seat];
+        out[seat] = {
+          name: s.name,
+          isBot: !!s.isBot,
+          botType: s.botType || null,
+          connected: !!s.connected,
+        };
       }
+      return out;
     }
 
     _buildHostOrLocalView(viewerSeat) {
+      // CORREÇÃO CRÍTICA: convidados (B e C) recebem SEMPRE mode = "ONLINE_GUEST"
+      const viewMode =
+        this.mode === "ONLINE_HOST" && viewerSeat !== "A"
+          ? "ONLINE_GUEST"
+          : this.mode;
+      const seatsPub = this._publicSeats();
+
       if (!this.match) {
         return {
-          mode: this.mode,
+          seq: this._stateSeq,
+          mode: viewMode,
           roomCode: this.roomCode,
           viewerSeat,
           phase: "LOBBY",
           desempate: this.lobbyConfig.desempate,
           showPoints: this.lobbyConfig.showPoints,
-          seats: this.lobbySeats,
+          seats: seatsPub,
           canStart: this._canStartLobby(),
         };
       }
       const view = this.match.getSanitizedView(viewerSeat);
-      view.mode = this.mode;
+      view.seq = this._stateSeq;
+      view.mode = viewMode;
       view.roomCode = this.roomCode;
+      view.seats = seatsPub;
       view.canStart = true;
       return view;
+    }
+
+    _emitState() {
+      if (this.mode !== "LOCAL" && this.mode !== "ONLINE_HOST") return;
+      this._stateSeq += 1;
+      const hostView = this._buildHostOrLocalView("A");
+      if (this.cb.onState) this.cb.onState(hostView);
+
+      if (this.mode === "ONLINE_HOST" && this.mqtt && this.mqtt.connected) {
+        for (const seat of ["B", "C"]) {
+          const g = this.guestPeers[seat];
+          if (g && g.clientId) {
+            this.mqtt.publish(this._topic("to/" + g.clientId), {
+              type: "STATE",
+              state: this._buildHostOrLocalView(seat),
+            });
+          }
+        }
+      }
+    }
+
+    _sendStateToGuest(seat) {
+      if (this.mode !== "ONLINE_HOST" || !this.mqtt || !this.mqtt.connected) return;
+      const g = this.guestPeers[seat];
+      if (!g || !g.clientId) return;
+      this.mqtt.publish(this._topic("to/" + g.clientId), {
+        type: "STATE",
+        state: this._buildHostOrLocalView(seat),
+      });
     }
 
     _canStartLobby() {
@@ -132,30 +647,40 @@
       if (this.cb.onEmote) this.cb.onEmote(seat, text);
     }
 
-    destroy() {
+    _emitConnecting(busy, label) {
+      if (this.cb.onConnecting) this.cb.onConnecting(!!busy, label || "");
+    }
+
+    destroy(silent) {
+      this._sessionToken += 1;
       this._clearTimers();
-      if (this.hostConn) {
-        try { this.hostConn.close(); } catch (_) {}
-        this.hostConn = null;
+      let sentBye = false;
+      if (!silent && this.mqtt && this.mqtt.connected && this.roomCode) {
+        if (this.mode === "ONLINE_HOST") {
+          sentBye = this.mqtt.publish(this._topic("room"), { type: "HOST_CLOSED" });
+        } else if (this.mode === "ONLINE_GUEST") {
+          sentBye = this.mqtt.publish(this._topic("host"), { type: "LEAVE", clientId: this.clientId });
+        }
       }
-      for (const seat of Object.keys(this.guestConns)) {
-        try { this.guestConns[seat].conn.close(); } catch (_) {}
+      if (this.mqtt) {
+        try { this.mqtt.close(sentBye ? 160 : 0); } catch (_) {}
+        this.mqtt = null;
       }
-      this.guestConns = {};
-      if (this.peer) {
-        try { this.peer.destroy(); } catch (_) {}
-        this.peer = null;
-      }
+      this.guestPeers = {};
       this.match = null;
       this.mode = "IDLE";
       this.roomCode = null;
       this.mySeat = null;
+      this._joined = false;
+      this._guestName = null;
+      this._lastGuestSeq = 0;
+      this._emitConnecting(false, "");
     }
 
     // --- 1. PRACTICE MODE LOCAL (Offline / Instantâneo) ---
 
     startPractice(opts) {
-      this.destroy();
+      this.destroy(true);
       this.mode = "LOCAL";
       this.mySeat = "A";
       const playerName = (opts.playerName || "Tu").trim() || "Tu";
@@ -175,25 +700,27 @@
       this.match = new E.MatchController({
         desempate: this.lobbyConfig.desempate,
         showPoints: this.lobbyConfig.showPoints,
-        seats: this.lobbySeats,
+        seats: this._publicSeats(),
       });
       this.match.startMatch();
       this._emitState();
       this._driveBotsIfNeeded();
     }
 
-    // --- 2. ONLINE HOST (PeerJS WebRTC) ---
+    // --- 2. ONLINE HOST (MQTT/WSS com failover automático) ---
 
-    createOnlineRoom(opts) {
-      this.destroy();
-      if (typeof global.Peer === "undefined") {
-        this._emitStatus("Sem ligação à rede online (PeerJS indisponível). Usa o Modo Treino offline ou verifica a internet.", true);
+    async createOnlineRoom(opts) {
+      this.destroy(true);
+      const token = this._sessionToken;
+
+      if (typeof global.WebSocket === "undefined") {
+        this._emitStatus("Este browser não suporta WebSockets para jogo online.", true);
         return;
       }
+
       this.mode = "ONLINE_HOST";
       this.mySeat = "A";
-      this.roomCode = generateRoomCode();
-      const playerName = (opts.playerName || "Anfitrião").trim() || "Anfitrião";
+      const playerName = (opts.playerName || "Anfitrião").trim().slice(0, 18) || "Anfitrião";
 
       this.lobbyConfig = {
         desempate: opts.desempate || "maior",
@@ -206,82 +733,165 @@
       };
       this.match = null;
 
+      this._emitConnecting(true, "A abrir sala online...");
       this._emitStatus("A abrir sala online...", false);
-      const peerId = PEER_PREFIX + this.roomCode;
-      this.peer = new global.Peer(peerId, PEER_CONFIG);
 
-      this.peer.on("open", () => {
-        this._emitStatus("Sala pronta! Partilha o código ou o link com os teus amigos.", false);
-        this._emitState();
-      });
+      // Tentar brokers por ordem até um ligar com sucesso
+      let connectedClient = null;
+      let chosenCode = null;
+      for (let i = 0; i < BROKERS.length; i++) {
+        if (this._sessionToken !== token) return;
+        const broker = BROKERS[i];
+        const candidateCode = generateRoomCode(i);
+        const roomTopic = TOPIC_NS + "/" + candidateCode + "/room";
+        const client = new MqttWsClient(broker, {
+          autoReconnect: true,
+          will: { topic: roomTopic, payload: JSON.stringify({ type: "HOST_CLOSED" }) },
+          onMessage: (topic, payloadStr) => this._onHostMessage(topic, payloadStr),
+          onDisconnect: () => {
+            if (this._sessionToken === token) {
+              this._emitStatus("Ligação instável — a religar automaticamente...", true);
+            }
+          },
+          onReconnect: () => {
+            if (this._sessionToken === token) {
+              this._emitStatus("Ligação restabelecida!", false);
+              this._emitState();
+            }
+          },
+        });
 
-      this.peer.on("connection", (conn) => {
-        this._handleIncomingGuest(conn);
-      });
-
-      this.peer.on("error", (err) => {
-        if (err && err.type === "unavailable-id") {
-          // Código em uso, gerar outro automaticamente
-          this.createOnlineRoom(opts);
-          return;
+        try {
+          await client.connect(4500);
+          if (this._sessionToken !== token) {
+            client.close();
+            return;
+          }
+          connectedClient = client;
+          chosenCode = candidateCode;
+          break;
+        } catch (_) {
+          client.close();
         }
-        this._emitStatus("Erro na ligação online: " + (err.message || err.type || "desconhecido"), true);
+      }
+
+      if (this._sessionToken !== token) return;
+
+      if (!connectedClient) {
+        this.destroy(true);
+        this._emitStatus("Sem ligação aos servidores online. Verifica a tua internet e tenta novamente.", true);
+        return;
+      }
+
+      this.mqtt = connectedClient;
+      this.roomCode = chosenCode;
+      await this.mqtt.subscribe(this._topic("host"));
+      if (this._sessionToken !== token) return;
+
+      // Monitorizar timeouts de heartbeat dos convidados (25s sem sinal -> offline)
+      this._every(5000, () => {
+        if (this.mode !== "ONLINE_HOST") return;
+        const now = Date.now();
+        let changed = false;
+        for (const seat of ["B", "C"]) {
+          const g = this.guestPeers[seat];
+          const s = this.lobbySeats[seat];
+          if (g && s && !s.isBot && s.connected && now - g.lastSeen > 25000) {
+            s.connected = false;
+            changed = true;
+            this._emitStatus(s.name + " ficou sem ligação.", true);
+          }
+        }
+        if (changed) this._emitState();
       });
+
+      this._emitConnecting(false, "");
+      this._emitStatus("Sala " + this.roomCode + " pronta! Partilha o link ou o código.", false);
+      this._emitState();
     }
 
-    _handleIncomingGuest(conn) {
-      conn.on("data", (msg) => {
-        if (!msg || typeof msg !== "object") return;
-        if (msg.type === "JOIN") {
-          this._assignGuestSeat(conn, msg.name, msg.clientId);
-          return;
-        }
-        const seat = this._seatForConn(conn);
-        if (!seat) return;
-        if (msg.type === "ACTION") {
-          this._handleAction(seat, msg.action);
-        } else if (msg.type === "EMOTE") {
-          this._broadcastEmote(seat, msg.text);
-        }
-      });
+    _onHostMessage(topic, payloadStr) {
+      if (this.mode !== "ONLINE_HOST") return;
+      let msg;
+      try {
+        msg = JSON.parse(payloadStr);
+      } catch (_) {
+        return;
+      }
+      if (!msg || typeof msg !== "object") return;
 
-      conn.on("close", () => {
-        const seat = this._seatForConn(conn);
-        if (seat && this.guestConns[seat] && this.guestConns[seat].conn === conn) {
-          delete this.guestConns[seat];
-          if (this.lobbySeats && this.lobbySeats[seat] && !this.lobbySeats[seat].isBot) {
-            this.lobbySeats[seat].connected = false;
-            if (!this.match) {
-              this.lobbySeats[seat].name = "À espera...";
-              this.lobbySeats[seat].clientId = null;
-            }
-          }
-          this._emitStatus("Jogador na cadeira " + seat + " desligou-se.", false);
+      if (msg.type === "JOIN") {
+        this._assignGuestSeat(msg.name, msg.clientId);
+        return;
+      }
+      const seat = this._seatForClientId(msg.clientId);
+      if (!seat) {
+        // Convidado pode ter perdido contexto -> se enviou PING/ACTION desconhecido, ignorar
+        return;
+      }
+      if (this.guestPeers[seat]) {
+        this.guestPeers[seat].lastSeen = Date.now();
+        if (this.lobbySeats[seat] && !this.lobbySeats[seat].isBot && !this.lobbySeats[seat].connected) {
+          this.lobbySeats[seat].connected = true;
           this._emitState();
         }
-      });
+      }
+
+      if (msg.type === "PING") {
+        this.mqtt.publish(this._topic("to/" + msg.clientId), { type: "PONG", ts: msg.ts || Date.now() });
+      } else if (msg.type === "SYNC") {
+        this._sendStateToGuest(seat);
+      } else if (msg.type === "ACTION") {
+        this._handleAction(seat, msg.action);
+      } else if (msg.type === "EMOTE") {
+        this._broadcastEmote(seat, msg.text);
+      } else if (msg.type === "LEAVE") {
+        this._handleGuestLeave(seat, msg.clientId);
+      }
     }
 
-    _seatForConn(conn) {
+    _seatForClientId(guestClientId) {
+      if (!guestClientId) return null;
       for (const seat of ["B", "C"]) {
-        if (this.guestConns[seat] && this.guestConns[seat].conn === conn) return seat;
+        if (this.guestPeers[seat] && this.guestPeers[seat].clientId === guestClientId) {
+          return seat;
+        }
       }
       return null;
     }
 
-    _assignGuestSeat(conn, rawName, guestClientId) {
+    _handleGuestLeave(seat, guestClientId) {
+      const g = this.guestPeers[seat];
+      if (!g || g.clientId !== guestClientId) return;
+      const oldName = g.name;
+      delete this.guestPeers[seat];
+      if (this.lobbySeats && this.lobbySeats[seat] && !this.lobbySeats[seat].isBot) {
+        this.lobbySeats[seat].connected = false;
+        if (!this.match) {
+          this.lobbySeats[seat].name = "À espera...";
+          this.lobbySeats[seat].clientId = null;
+        }
+      }
+      this._emitStatus(oldName + " saiu da mesa.", false);
+      this._emitState();
+    }
+
+    _assignGuestSeat(rawName, guestClientId) {
+      if (!guestClientId || typeof guestClientId !== "string") return;
       const name = String(rawName || "Amigo").trim().slice(0, 18) || "Amigo";
       let assigned = null;
+      let isReconnect = false;
 
       // 1. Reconexão se o mesmo clientId já tinha cadeira
       for (const seat of ["B", "C"]) {
         const s = this.lobbySeats[seat];
         if (!s.isBot && s.clientId && s.clientId === guestClientId) {
           assigned = seat;
+          isReconnect = true;
           break;
         }
       }
-      // 2. Cadeira livre humana (se ainda no lobby ou desconectada)
+      // 2. Cadeira livre humana (no lobby ou desconectada durante a partida)
       if (!assigned) {
         for (const seat of ["B", "C"]) {
           const s = this.lobbySeats[seat];
@@ -293,18 +903,19 @@
       }
 
       if (!assigned) {
-        try {
-          conn.send({ type: "ERROR", message: "A mesa já está cheia (3 jogadores)." });
-        } catch (_) {}
+        this.mqtt.publish(this._topic("to/" + guestClientId), {
+          type: "ERROR",
+          fatal: true,
+          message: "A mesa já está cheia (3 jogadores).",
+        });
         return;
       }
 
-      // Substituir ligação anterior se existir
-      if (this.guestConns[assigned] && this.guestConns[assigned].conn !== conn) {
-        try { this.guestConns[assigned].conn.close(); } catch (_) {}
-      }
-
-      this.guestConns[assigned] = { conn, clientId: guestClientId, name };
+      this.guestPeers[assigned] = {
+        clientId: guestClientId,
+        name,
+        lastSeen: Date.now(),
+      };
       this.lobbySeats[assigned] = {
         name,
         isBot: false,
@@ -313,30 +924,35 @@
         clientId: guestClientId,
       };
       if (this.match) {
-        this.match.config.seats = this.lobbySeats;
+        this.match.config.seats = this._publicSeats();
       }
 
-      try {
-        conn.send({
-          type: "WELCOME",
-          seat: assigned,
-          roomCode: this.roomCode,
-        });
-      } catch (_) {}
+      this.mqtt.publish(this._topic("to/" + guestClientId), {
+        type: "WELCOME",
+        seat: assigned,
+        roomCode: this.roomCode,
+      });
 
-      this._emitStatus(name + " sentou-se na mesa!", false);
+      if (!isReconnect) {
+        this._emitStatus(name + " sentou-se na mesa!", false);
+      } else {
+        this._emitStatus(name + " voltou a ligar-se!", false);
+      }
       this._emitState();
     }
 
     configureLobbySeat(seat, isBot, botType) {
       if (this.mode !== "ONLINE_HOST" || (seat !== "B" && seat !== "C")) return;
       if (isBot) {
-        if (this.guestConns[seat]) {
-          try {
-            this.guestConns[seat].conn.send({ type: "ERROR", message: "A cadeira foi ocupada por um bot." });
-            this.guestConns[seat].conn.close();
-          } catch (_) {}
-          delete this.guestConns[seat];
+        if (this.guestPeers[seat]) {
+          const kickedId = this.guestPeers[seat].clientId;
+          if (this.mqtt && this.mqtt.connected && kickedId) {
+            this.mqtt.publish(this._topic("to/" + kickedId), {
+              type: "KICKED",
+              message: "A cadeira foi ocupada por um bot.",
+            });
+          }
+          delete this.guestPeers[seat];
         }
         const bt = botType || "HA-P2-DAG";
         this.lobbySeats[seat] = {
@@ -356,7 +972,7 @@
         };
       }
       if (this.match) {
-        this.match.config.seats = this.lobbySeats;
+        this.match.config.seats = this._publicSeats();
         this._emitState();
         this._driveBotsIfNeeded();
       } else {
@@ -379,7 +995,7 @@
       this.match = new E.MatchController({
         desempate: this.lobbyConfig.desempate,
         showPoints: this.lobbyConfig.showPoints,
-        seats: this.lobbySeats,
+        seats: this._publicSeats(),
       });
       this.match.startMatch();
       this._emitState();
@@ -388,70 +1004,183 @@
 
     // --- 3. ONLINE GUEST ---
 
-    joinOnlineRoom(code, playerName) {
-      this.destroy();
-      if (typeof global.Peer === "undefined") {
-        this._emitStatus("Sem ligação à rede online (PeerJS indisponível).", true);
+    async joinOnlineRoom(rawCode, playerName) {
+      this.destroy(true);
+      const token = this._sessionToken;
+
+      if (typeof global.WebSocket === "undefined") {
+        this._emitStatus("Este browser não suporta WebSockets para jogo online.", true);
         return;
       }
-      const cleanCode = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+      const cleanCode = parseRoomCode(rawCode);
       if (cleanCode.length < 4) {
-        this._emitStatus("Código de sala inválido.", true);
+        this._emitStatus("Código de sala inválido (deve ter 5 letras/números).", true);
         return;
       }
+
       this.mode = "ONLINE_GUEST";
       this.roomCode = cleanCode;
+      this._joined = false;
+      this._lastGuestSeq = 0;
       const name = String(playerName || "Amigo").trim().slice(0, 18) || "Amigo";
+      this._guestName = name;
 
+      const broker = brokerForCode(cleanCode);
+      this._emitConnecting(true, "A ligar à sala " + cleanCode + "...");
       this._emitStatus("A ligar à sala " + cleanCode + "...", false);
-      this.peer = new global.Peer(undefined, PEER_CONFIG);
 
-      this.peer.on("open", () => {
-        const conn = this.peer.connect(PEER_PREFIX + cleanCode, { reliable: true });
-        this.hostConn = conn;
-
-        conn.on("open", () => {
-          conn.send({ type: "JOIN", name, clientId: this.clientId });
-        });
-
-        conn.on("data", (msg) => {
-          if (!msg || typeof msg !== "object") return;
-          if (msg.type === "WELCOME") {
-            this.mySeat = msg.seat;
-            this._emitStatus("Ligado à mesa! És o jogador " + msg.seat + ".", false);
-          } else if (msg.type === "STATE") {
-            if (this.cb.onState) this.cb.onState(msg.state);
-          } else if (msg.type === "EMOTE") {
-            this._emitEmote(msg.seat, msg.text);
-          } else if (msg.type === "ERROR") {
-            this._emitStatus(msg.message || "Erro na sala.", true);
+      const client = new MqttWsClient(broker, {
+        autoReconnect: true,
+        onMessage: (topic, payloadStr) => this._onGuestMessage(topic, payloadStr),
+        onDisconnect: () => {
+          if (this._sessionToken === token && this._joined) {
+            this._emitStatus("Ligação perdida — a tentar religar à sala " + cleanCode + "...", true);
           }
-        });
-
-        conn.on("close", () => {
-          this._emitStatus("Ligação à sala perdida. Podes tentar voltar a entrar com o mesmo código.", true);
-        });
-
-        conn.on("error", (err) => {
-          this._emitStatus("Não foi possível ligar à sala " + cleanCode + ".", true);
-        });
+        },
+        onReconnect: () => {
+          if (this._sessionToken === token && this.mode === "ONLINE_GUEST") {
+            this._sendJoinPacket();
+          }
+        },
       });
+      this.mqtt = client;
 
-      this.peer.on("error", (err) => {
-        const hint =
-          err && err.type === "peer-unavailable"
-            ? "Sala " + cleanCode + " não encontrada. Verifica o código."
-            : "Erro de ligação: " + (err.message || err.type || "desconhecido");
-        this._emitStatus(hint, true);
+      try {
+        await client.connect(6000);
+      } catch (_) {
+        if (this._sessionToken !== token) return;
+        this.destroy(true);
+        this._emitStatus("Não foi possível ligar ao servidor online. Verifica a internet e tenta novamente.", true);
+        return;
+      }
+
+      if (this._sessionToken !== token) return;
+
+      // Subscrever tópico privado + tópico de sala ANTES de enviar JOIN
+      await Promise.all([
+        client.subscribe(this._topic("to/" + this.clientId)),
+        client.subscribe(this._topic("room")),
+      ]);
+
+      if (this._sessionToken !== token) return;
+
+      // Enviar JOIN com retries automáticos até receber WELCOME (máx ~9s)
+      this._sendJoinPacket();
+      this._joinRetryTimer = setInterval(() => {
+        if (this._sessionToken !== token || this._joined) {
+          clearInterval(this._joinRetryTimer);
+          this._joinRetryTimer = null;
+          return;
+        }
+        this._sendJoinPacket();
+      }, 1500);
+
+      this._joinTimeoutTimer = setTimeout(() => {
+        if (this._sessionToken !== token || this._joined) return;
+        this.destroy(true);
+        this._emitStatus("Sala " + cleanCode + " não encontrada ou o anfitrião já saiu. Confirma o código!", true);
+      }, 9000);
+
+      // Heartbeat a cada 8s para manter o anfitrião atualizado
+      this._every(8000, () => {
+        if (this.mode === "ONLINE_GUEST" && this._joined && this.mqtt && this.mqtt.connected) {
+          this.mqtt.publish(this._topic("host"), {
+            type: "PING",
+            clientId: this.clientId,
+            ts: Date.now(),
+          });
+        }
       });
+    }
+
+    _sendJoinPacket() {
+      if (!this.mqtt || !this.mqtt.connected || !this.roomCode) return;
+      this.mqtt.publish(this._topic("host"), {
+        type: "JOIN",
+        name: this._guestName || "Amigo",
+        clientId: this.clientId,
+      });
+    }
+
+    _onGuestMessage(topic, payloadStr) {
+      if (this.mode !== "ONLINE_GUEST") return;
+      let msg;
+      try {
+        msg = JSON.parse(payloadStr);
+      } catch (_) {
+        return;
+      }
+      if (!msg || typeof msg !== "object") return;
+
+      if (msg.type === "WELCOME") {
+        const firstJoin = !this._joined;
+        this._joined = true;
+        this.mySeat = msg.seat;
+        if (this._joinRetryTimer) {
+          clearInterval(this._joinRetryTimer);
+          this._joinRetryTimer = null;
+        }
+        if (this._joinTimeoutTimer) {
+          clearTimeout(this._joinTimeoutTimer);
+          this._joinTimeoutTimer = null;
+        }
+        this._emitConnecting(false, "");
+        if (firstJoin) {
+          this._emitStatus("Ligado à mesa! Estás na cadeira " + msg.seat + ".", false);
+        } else {
+          this._emitStatus("Religado à mesa (cadeira " + msg.seat + ")!", false);
+        }
+      } else if (msg.type === "STATE" && msg.state) {
+        if (typeof msg.state.seq === "number" && msg.state.seq < this._lastGuestSeq) {
+          return; // Ignorar pacote atrasado fora de ordem
+        }
+        if (typeof msg.state.seq === "number") {
+          this._lastGuestSeq = msg.state.seq;
+        }
+        if (this._joined || msg.state.viewerSeat) {
+          if (!this._joined) {
+            this._joined = true;
+            this.mySeat = msg.state.viewerSeat;
+            if (this._joinRetryTimer) { clearInterval(this._joinRetryTimer); this._joinRetryTimer = null; }
+            if (this._joinTimeoutTimer) { clearTimeout(this._joinTimeoutTimer); this._joinTimeoutTimer = null; }
+            this._emitConnecting(false, "");
+          }
+          // Garantir que convidado nunca é renderizado como anfitrião
+          msg.state.mode = "ONLINE_GUEST";
+          if (this.cb.onState) this.cb.onState(msg.state);
+        }
+      } else if (msg.type === "EMOTE") {
+        this._emitEmote(msg.seat, msg.text);
+      } else if (msg.type === "HOST_CLOSED") {
+        this.destroy(true);
+        this._emitStatus("O anfitrião fechou a sala.", true);
+        if (this.cb.onState) this.cb.onState(null);
+      } else if (msg.type === "KICKED") {
+        this.destroy(true);
+        this._emitStatus(msg.message || "Foste removido da mesa pelo anfitrião.", true);
+        if (this.cb.onState) this.cb.onState(null);
+      } else if (msg.type === "ERROR") {
+        this._emitStatus(msg.message || "Erro na sala.", true);
+        if (msg.fatal) {
+          this.destroy(true);
+          if (this.cb.onState) this.cb.onState(null);
+        }
+      }
     }
 
     // --- AÇÕES DO JOGADOR ---
 
     sendAction(action) {
       if (this.mode === "ONLINE_GUEST") {
-        if (this.hostConn && this.hostConn.open) {
-          this.hostConn.send({ type: "ACTION", action });
+        if (this.mqtt && this.mqtt.connected && this._joined) {
+          this.mqtt.publish(this._topic("host"), {
+            type: "ACTION",
+            clientId: this.clientId,
+            action,
+          });
+        } else {
+          this._emitStatus("Sem ligação à mesa. Aguarda a religação...", true);
         }
         return;
       }
@@ -462,8 +1191,12 @@
 
     sendEmote(text) {
       if (this.mode === "ONLINE_GUEST") {
-        if (this.hostConn && this.hostConn.open) {
-          this.hostConn.send({ type: "EMOTE", text });
+        if (this.mqtt && this.mqtt.connected && this._joined) {
+          this.mqtt.publish(this._topic("host"), {
+            type: "EMOTE",
+            clientId: this.clientId,
+            text,
+          });
         }
         return;
       }
@@ -475,13 +1208,8 @@
     _broadcastEmote(seat, text) {
       const clean = String(text || "").slice(0, 24);
       this._emitEmote(seat, clean);
-      if (this.mode === "ONLINE_HOST") {
-        for (const s of ["B", "C"]) {
-          const g = this.guestConns[s];
-          if (g && g.conn && g.conn.open) {
-            try { g.conn.send({ type: "EMOTE", seat, text: clean }); } catch (_) {}
-          }
-        }
+      if (this.mode === "ONLINE_HOST" && this.mqtt && this.mqtt.connected) {
+        this.mqtt.publish(this._topic("room"), { type: "EMOTE", seat, text: clean });
       }
     }
 
@@ -510,7 +1238,7 @@
             return;
           }
         } else if (action.kind === "NEXT_ROUND") {
-          if (this.match.phase === "ROUND_END") {
+          if (this.match.phase === "ROUND_END" && seat === "A") {
             this.match.nextRound();
           }
         } else if (action.kind === "REMATCH") {
@@ -523,10 +1251,11 @@
       } catch (err) {
         if (seat === this.mySeat) {
           this._emitStatus(err.message, true);
-        } else if (this.guestConns[seat] && this.guestConns[seat].conn.open) {
-          try {
-            this.guestConns[seat].conn.send({ type: "ERROR", message: err.message });
-          } catch (_) {}
+        } else if (this.guestPeers[seat] && this.mqtt && this.mqtt.connected) {
+          this.mqtt.publish(this._topic("to/" + this.guestPeers[seat].clientId), {
+            type: "ERROR",
+            message: err.message,
+          });
         }
       }
     }
@@ -574,6 +1303,11 @@
 
   global.SuecaNet = {
     SessionManager,
+    MqttWsClient,
+    BROKERS,
+    parseRoomCode,
+    brokerForCode,
+    generateRoomCode,
     defaultBotName,
   };
 })(window);

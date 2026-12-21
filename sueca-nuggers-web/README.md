@@ -2,7 +2,7 @@
 
 Web app responsiva (PC e telemóvel) para jogar **Sueca Nuggers** online entre amigos ou em *Practice Mode* contra os bots oficiais treinados no repositório `anon-project-millions`.
 
-Funciona **sem backend obrigatório e sem build** (HTML/CSS/JS puro + PeerJS WebRTC para salas online).
+Funciona **sem backend obrigatório, sem build e sem dependências externas de CDN** (HTML/CSS/JS puro + cliente MQTT 3.1.1 nativo sobre WebSocket seguro WSS com failover automático entre 3 brokers).
 
 ---
 
@@ -17,7 +17,7 @@ sueca-nuggers-web/
 │       ├── models-data.js       # Pesos treinados (modelo_tv_hap2 + DAG maior/todos)
 │       ├── engine.js            # Motor autoritativo das regras (port de motor/sueca_ha.py)
 │       ├── bots.js              # Bots oficiais: HA-P2-DAG, HA-DAG, HA-B, HA-C, HA-A
-│       ├── net.js               # Practice local + Multiplayer WebRTC (PeerJS host-authoritative)
+│       ├── net.js               # Practice local + Multiplayer Real-Time (MQTT/WSS host-authoritative)
 │       └── ui.js                # Controlador da interface e animações
 ├── verify.html                  # Suite de testes automáticos (port de tests/test_ha.py)
 ├── serve.ps1                    # Servidor local leve em Windows PowerShell (porta 8765)

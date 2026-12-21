@@ -125,8 +125,8 @@
         <div id="tab-join" class="card-panel tab-pane">
           <p class="pane-intro">Insere o código de 5 letras que o teu amigo te enviou para te sentares à mesa.</p>
           <div class="field-group">
-            <label for="input-room-code" class="field-label">Código da sala</label>
-            <input id="input-room-code" class="code-input" type="text" maxlength="6" placeholder="EX: K7M3P" autocomplete="off" />
+            <label for="input-room-code" class="field-label">Código da sala (ou cola o link)</label>
+            <input id="input-room-code" class="code-input" type="text" maxlength="120" placeholder="EX: A7M3P" autocomplete="off" />
           </div>
           <button id="btn-join-room" class="btn-primary btn-lg" type="button">Entrar na Mesa</button>
         </div>
@@ -314,11 +314,9 @@
     </div>
   </div>
 
-  <!-- PeerJS para Multiplayer Online P2P sem servidor (carrega se online; offline o Practice Mode funciona na mesma!) -->
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
   <!-- Dados treinados dos bots oficiais (modelo_tv_hap2 + DAG maior/todos) -->
   <script src="js/models-data.js"></script>
-  <!-- Motor, Bots, Rede e Interface -->
+  <!-- Motor, Bots, Rede (MQTT/WSS nativo, 0 dependências externas) e Interface -->
   <script src="js/engine.js"></script>
   <script src="js/bots.js"></script>
   <script src="js/net.js"></script>

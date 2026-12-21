@@ -16,16 +16,15 @@ A web app está pronta dentro da pasta **`app/`**. Não precisas de instalar Pyt
 
 Para gerares um link `https://...` que podes mandar no WhatsApp aos teus amigos:
 
-### Opção A — Netlify Drop (a mais rápida, sem código!)
-1. Vai a **https://app.netlify.com/drop** (podes criar conta grátis com o Google/GitHub para o link não expirar).
-2. **Arrasta a pasta `app`** para cima da página.
-3. Em 10 segundos ficas com um link tipo `https://sueca-nuggers.netlify.app`.
-4. Envia esse link aos teus amigos!
+### Opção A — Vercel (ligado ao GitHub, atualiza sozinho!)
+1. Vai a **https://vercel.com/new** e importa o repositório `anon-project-millions`.
+2. Define **Root Directory** como `sueca-nuggers-web/app` e **Framework Preset** como `Other`.
+3. Carrega em **Deploy** → ficas com um link permanente `https://...vercel.app` que atualiza automaticamente a cada push no GitHub!
 
-### Opção B — GitHub Pages (diretamente no repositório do teu amigo)
-1. O teu amigo copia o conteúdo da pasta `app/` para uma pasta `docs/` ou para um repositório novo no GitHub.
-2. No GitHub: **Settings → Pages → Branch `main` → Save**.
-3. Ficam com um link permanente e gratuito `https://josemnmatos.github.io/...`!
+### Opção B — Netlify Drop (arrastar e largar sem Git)
+1. Vai a **https://app.netlify.com/drop**.
+2. **Arrasta a pasta `app`** para cima da página.
+3. Em 10 segundos ficas com um link pronto a partilhar no WhatsApp!
 
 ---
 

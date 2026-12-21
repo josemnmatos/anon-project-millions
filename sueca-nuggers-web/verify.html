@@ -19,6 +19,7 @@
   <script src="app/js/models-data.js"></script>
   <script src="app/js/engine.js"></script>
   <script src="app/js/bots.js"></script>
+  <script src="app/js/net.js"></script>
   <script>
     (function () {
       const E = window.SuecaEngine;
@@ -219,6 +220,33 @@
           totalRondas++;
         }
         lines.push("      (25 partidas completas simuladas = " + totalRondas + " rondas, 0 erros!)");
+      });
+
+      test("test_net_room_codes_broker_routing_e_privacidade_guest", () => {
+        const N = window.SuecaNet;
+        assert(N && typeof N.SessionManager === "function", "SuecaNet carregado");
+        assertEq(N.parseRoomCode("  a7m3p "), "A7M3P");
+        assertEq(N.parseRoomCode("https://sueca-nuggers.vercel.app/?sala=k8x2r"), "K8X2R");
+        for (let i = 0; i < N.BROKERS.length; i++) {
+          const code = N.generateRoomCode(i);
+          assertEq(code.length, 5, "código tem 5 caracteres");
+          assertEq(N.brokerForCode(code).id, i, "broker determinístico pelo 1.º caráter");
+        }
+        // Verificar que o host gera mode="ONLINE_GUEST" e omite clientId para convidados B/C
+        const sm = new N.SessionManager({});
+        sm.mode = "ONLINE_HOST";
+        sm.roomCode = "A7M3P";
+        sm.lobbySeats = {
+          A: { name: "Host", isBot: false, botType: null, connected: true, clientId: "secret_a" },
+          B: { name: "Amigo", isBot: false, botType: null, connected: true, clientId: "secret_b" },
+          C: { name: "Bot", isBot: true, botType: "HA-P2-DAG", connected: true, clientId: null },
+        };
+        const viewA = sm._buildHostOrLocalView("A");
+        const viewB = sm._buildHostOrLocalView("B");
+        assertEq(viewA.mode, "ONLINE_HOST");
+        assertEq(viewB.mode, "ONLINE_GUEST");
+        assertEq("clientId" in viewB.seats.A, false, "clientId nunca é exposto no estado");
+        assertEq("clientId" in viewB.seats.B, false, "clientId nunca é exposto no estado");
       });
 
       const sumEl = document.getElementById("summary");
