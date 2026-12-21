@@ -48,11 +48,10 @@ sueca-n/
 ├── artigos/                      # Artigos científicos e figuras
 │   ├── artigo_v1_short_paper/    # Short paper v1 (5 pp., Exp. 1.0–1.3)
 │   └── artigo_v2/                # Artigo v2 completo (Exp. 1.4, Fase 0, Fase 1 e Anatomia)
-├── sueca-nuggers-web/            # ★ Web App jogável (Online WebRTC + Modo Treino vs. Bots)
-│   ├── app/                      # Ficheiros estáticos publicados no GitHub Pages
-│   ├── verify.html               # Suite de testes no browser
-│   └── COMO_JOGAR_E_PUBLICAR.md  # Guia rápido para jogar e publicar
-└── .github/workflows/pages.yml   # Publicação automática da Web App no GitHub Pages
+└── sueca-nuggers-web/            # ★ Web App jogável (Online WebRTC + Modo Treino vs. Bots)
+    ├── app/                      # Ficheiros estáticos prontos a alojar (Cloudflare Pages / Netlify / Vercel)
+    ├── verify.html               # Suite de testes no browser
+    └── COMO_JOGAR_E_PUBLICAR.md  # Guia rápido para jogar e publicar
 ```
 
 ### Por onde começar a ler
