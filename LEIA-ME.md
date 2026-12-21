@@ -45,12 +45,18 @@ sueca-n/
 │   ├── HANDOVER.md               # Histórico de passagem de testemunho
 │   ├── regulamento/              # Sueca_Nuggers.md e Sueca_Nuggers.pdf (v1.0)
 │   └── experiencias/             # Relatórios detalhados (Exp. 1.2, 1.3, 1.4 e Fase 0)
-└── artigos/                      # Artigos científicos e figuras
-    ├── artigo_v1_short_paper/    # Short paper v1 (5 pp., Exp. 1.0–1.3)
-    └── artigo_v2/                # Artigo v2 completo (Exp. 1.4, Fase 0, Fase 1 e Anatomia)
+├── artigos/                      # Artigos científicos e figuras
+│   ├── artigo_v1_short_paper/    # Short paper v1 (5 pp., Exp. 1.0–1.3)
+│   └── artigo_v2/                # Artigo v2 completo (Exp. 1.4, Fase 0, Fase 1 e Anatomia)
+├── sueca-nuggers-web/            # ★ Web App jogável (Online WebRTC + Modo Treino vs. Bots)
+│   ├── app/                      # Ficheiros estáticos publicados no GitHub Pages
+│   ├── verify.html               # Suite de testes no browser
+│   └── COMO_JOGAR_E_PUBLICAR.md  # Guia rápido para jogar e publicar
+└── .github/workflows/pages.yml   # Publicação automática da Web App no GitHub Pages
 ```
 
 ### Por onde começar a ler
+* **Jogar no browser (Web App):** [sueca-nuggers-web/COMO_JOGAR_E_PUBLICAR.md](sueca-nuggers-web/COMO_JOGAR_E_PUBLICAR.md) · [sueca-nuggers-web/README.md](sueca-nuggers-web/README.md)
 * **Regras do jogo:** [docs/regulamento/Sueca_Nuggers.md](docs/regulamento/Sueca_Nuggers.md)
 * **Resumo de todas as experiências feitas:** [docs/CADERNO_EXPERIENCIAS.md](docs/CADERNO_EXPERIENCIAS.md)
 * **Porquê de cada decisão:** [docs/DECISOES.md](docs/DECISOES.md)

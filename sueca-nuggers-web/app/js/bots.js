@@ -1,0 +1,857 @@
+/* Sueca Nuggers — Bots Oficiais (port fiel de sueca_ha.py, dag_equilibrio.py e modelo_tv.py) */
+(function (global) {
+  "use strict";
+
+  const E = global.SuecaEngine;
+
+  const PERFIS = {
+    "HA-B": { desconto: 3, reservaSalto: 3, descontoDisputa: 0 },
+    "HA-C": { desconto: 8, reservaSalto: 5, descontoDisputa: 0 },
+    "HA-A": { desconto: -2, reservaSalto: 0, descontoDisputa: 0 },
+    "HA-D": { desconto: 3, reservaSalto: 3, descontoDisputa: 10 },
+  };
+
+  const BOT_CATALOG = [
+    {
+      id: "HA-P2-DAG",
+      label: "Mestre (HA-P2-DAG)",
+      short: "Pro",
+      level: "Mestre",
+      desc: "O melhor bot do estudo: 24 coeficientes, contagem exata das 30 cartas e equilíbrio no marcador.",
+    },
+    {
+      id: "HA-DAG",
+      label: "Estratégico (HA-DAG)",
+      short: "Difícil",
+      level: "Difícil",
+      desc: "Conhece o valor exato de todos os 220 marcadores e evita armadilhas de fim de jogo.",
+    },
+    {
+      id: "HA-B",
+      label: "Equilibrado (HA-B)",
+      short: "Médio",
+      level: "Médio",
+      desc: "Estilo clássico e sólido — ótimo para treinar o ritmo normal de mesa.",
+    },
+    {
+      id: "HA-C",
+      label: "Conservador (HA-C)",
+      short: "Calmo",
+      level: "Fácil",
+      desc: "Só aposta com mãos muito fortes e prefere pontuar na defesa.",
+    },
+    {
+      id: "HA-A",
+      label: "Agressivo (HA-A)",
+      short: "Caótico",
+      level: "Agressivo",
+      desc: "Arrisca quase tudo no leilão — perfeito para treinar defesa e contra-ataque.",
+    },
+  ];
+
+  // --- Heurística base HA 1.0 (sueca_ha.py) ---
+
+  const BONUS_TRUNFO = { A: 9, "7": 7, K: 3, J: 1.5, Q: 1 };
+
+  function avaliar(mao, tr) {
+    const grupos = { C: [], E: [], O: [], P: [] };
+    for (const c of mao) grupos[c[1]].push(c[0]);
+    const fortes = grupos[tr];
+    const k = fortes.length;
+    let nota = 6 + 6.0 * k + 2.0 * Math.max(0, k - 3);
+    for (const f of fortes) {
+      nota += BONUS_TRUNFO[f] || 0;
+    }
+    for (const n of E.NAIPES) {
+      if (n === tr) continue;
+      const fs = grupos[n];
+      if (fs.length === 0) nota += Math.min(k, 4);
+      const hasA = fs.includes("A");
+      const has7 = fs.includes("7");
+      const hasK = fs.includes("K");
+      if (hasA) nota += fs.length <= 3 ? 11 : 9;
+      if (has7) nota += hasA ? 8 : fs.length >= 2 ? 4 : 1;
+      if (hasK && (hasA || has7)) nota += 2;
+    }
+    return nota;
+  }
+
+  function planos(mao) {
+    const res = {};
+    for (const n of E.NAIPES) res[n] = avaliar(mao, n);
+    return res;
+  }
+
+  function escolherTrunfo(mao) {
+    const notas = planos(mao);
+    let bestSuit = E.NAIPES[0];
+    let bestVal = notas[bestSuit];
+    for (let i = 1; i < E.NAIPES.length; i++) {
+      const n = E.NAIPES[i];
+      if (notas[n] > bestVal) {
+        bestVal = notas[n];
+        bestSuit = n;
+      }
+    }
+    return bestSuit;
+  }
+
+  function licitarFixo(nota, atual, meus, rival, perfil) {
+    const minimo = atual === null ? 45 : atual + 1;
+    const margem = rival >= 8 && meus < 8 ? 4 : 0;
+    const desconto = perfil.desconto + (atual !== null ? perfil.descontoDisputa : 0);
+    const teto = Math.min(115, Math.trunc(nota - desconto + margem));
+    if (minimo > teto) return null;
+    if (meus + E.premio(minimo) >= 10) return minimo;
+    const degraus = E.LIMIARES.filter((b) => b >= minimo && b <= teto);
+    for (const b of degraus) {
+      if (meus + E.premio(b) >= 10) return b;
+    }
+    let best = minimo;
+    for (const b of degraus) {
+      if (b <= teto - perfil.reservaSalto && b > best) best = b;
+    }
+    return best;
+  }
+
+  function escolherDescartes(mao, tr) {
+    const cont = { C: 0, E: 0, O: 0, P: 0 };
+    const handSet = new Set(mao);
+    for (const c of mao) cont[c[1]] += 1;
+
+    const ganhos = {};
+    for (const c of mao) {
+      const f = c[0];
+      const n = c[1];
+      if (n === tr || f === "A") ganhos[c] = -20;
+      else if (f === "7") ganhos[c] = -9;
+      else if (f === "K") ganhos[c] = handSet.has("A" + n) || handSet.has("7" + n) ? -1.6 : -0.5;
+      else if (f === "J" || f === "Q") ganhos[c] = cont[n] < 3 ? 0.4 : 0.1;
+      else ganhos[c] = 2.5 - 0.12 * E.PESO[c];
+    }
+
+    const ajust = {};
+    for (const n of E.NAIPES) {
+      if (n === tr) continue;
+      const num = cont[n];
+      const maxQ = Math.min(3, num);
+      for (let qtd = 1; qtd <= maxQ; qtd++) {
+        let val = 0;
+        if (qtd === num) val = 3.4;
+        else if (num - qtd === 1 && handSet.has("7" + n) && !handSet.has("A" + n)) val = -2.3;
+        ajust[n + ":" + qtd] = val;
+      }
+    }
+
+    let melhor = [];
+    let valor = 0.0;
+    const len = mao.length;
+
+    const evalCombo = (ds) => {
+      const k = ds.length;
+      let g = -0.35 * k;
+      for (let i = 0; i < k; i++) g += ganhos[ds[i]];
+      if (g + 3.4 * k <= valor) return;
+      const suitCount = {};
+      for (let i = 0; i < k; i++) {
+        const s = ds[i][1];
+        suitCount[s] = (suitCount[s] || 0) + 1;
+      }
+      for (const s in suitCount) {
+        g += ajust[s + ":" + suitCount[s]] || 0;
+      }
+      if (g > valor) {
+        valor = g;
+        melhor = ds.slice();
+      }
+    };
+
+    for (let i = 0; i < len; i++) {
+      evalCombo([mao[i]]);
+      for (let j = i + 1; j < len; j++) {
+        evalCombo([mao[i], mao[j]]);
+        for (let m = j + 1; m < len; m++) {
+          evalCombo([mao[i], mao[j], mao[m]]);
+        }
+      }
+    }
+    return melhor;
+  }
+
+  function memoria(vista) {
+    const vistas = new Set(vista.mao.concat(vista.descartes || []));
+    const falhas = { A: new Set(), B: new Set(), C: new Set() };
+    const all = (vista.jogadas || []).concat(vista.mesa || []);
+    let saida = null;
+    for (let i = 0; i < all.length; i++) {
+      const j = all[i][0];
+      const c = all[i][1];
+      vistas.add(c);
+      if (i % 3 === 0) {
+        saida = c[1];
+      } else if (c[1] !== saida) {
+        falhas[j].add(saida);
+      }
+    }
+    const incertas = E.BARALHO.filter((c) => !vistas.has(c));
+    return { incertas, falhas };
+  }
+
+  function sucesso(t, b, desconhecidas) {
+    if (t === b || t >= b + 11) return 1.0;
+    if (t < b - 11) return 0.0;
+    let ok = 0;
+    for (let i = 0; i < desconhecidas.length; i++) {
+      if (E.resolver(b, t, desconhecidas[i]).ganhou) ok++;
+    }
+    return ok / desconhecidas.length;
+  }
+
+  function jogarCarta(v) {
+    const mesaObjs = (v.mesa || []).map((p) => ({ seat: p[0], card: p[1] }));
+    const opcoes = E.legais(v.mao, mesaObjs);
+    if (opcoes.length === 1) return opcoes[0];
+
+    const mem = memoria(v);
+    const incertas = mem.incertas;
+    const falhas = mem.falhas;
+    const tr = v.tr;
+    const eu = v.eu;
+    const a = v.apostador;
+    const ataca = eu === a;
+
+    const porNaipe = { C: [], E: [], O: [], P: [] };
+    for (const c of incertas) porNaipe[c[1]].push(c);
+
+    const mestre = (c) => {
+      const p = E.PESO[c];
+      const list = porNaipe[c[1]];
+      for (let i = 0; i < list.length; i++) {
+        if (E.PESO[list[i]] >= p) return false;
+      }
+      return true;
+    };
+
+    const custo = (c) =>
+      E.PESO[c] * 0.22 +
+      2.8 * (c[1] === tr ? 1 : 0) +
+      2.5 * (mestre(c) ? 1 : 0) +
+      0.19 * E.VALOR[c[0]];
+
+    const riscoCorte = (n, j) => {
+      if (n === tr || falhas[j].has(tr) || porNaipe[tr].length === 0) return 0;
+      if (falhas[j].has(n) || porNaipe[n].length === 0) return 0.85;
+      return 0.55 * Math.pow(0.68, porNaipe[n].length);
+    };
+
+    const perto = v.aposta - 11 <= v.total && v.total < v.aposta + 11;
+    const inicial = perto ? sucesso(v.total, v.aposta, incertas) : 0;
+
+    const ajuste = (pontos) => {
+      if (!perto) return 0;
+      const delta = sucesso(v.total + pontos, v.aposta, incertas) - inicial;
+      const mult = v.mao.length <= 2 ? 65 : v.mao.length === 3 ? 32 : 13;
+      return mult * delta;
+    };
+
+    if (mesaObjs.length === 0) {
+      const adversarios = E.JOGADORES.filter((j) => (j === a) !== ataca);
+      const trunfosNaMao = v.mao.filter((x) => x[1] === tr).length;
+      const parceiro = E.seguinte(eu) !== a ? E.seguinte(eu) : E.seguinte(a);
+
+      let bestCard = opcoes[0];
+      let bestScore = -Infinity;
+      for (const c of opcoes) {
+        const n = c[1];
+        let risco = 0;
+        for (const adv of adversarios) {
+          const rc = riscoCorte(n, adv);
+          if (rc > risco) risco = rc;
+        }
+        const puxa =
+          n === tr &&
+          ataca &&
+          adversarios.some((adv) => !falhas[adv].has(tr)) &&
+          porNaipe[tr].length > 0;
+
+        let nota;
+        if (mestre(c)) {
+          nota = 8 + 0.55 * E.VALOR[c[0]] - risco * 17;
+          if (puxa) nota += 8;
+          if (ataca) nota += ajuste(E.VALOR[c[0]]) * 0.6;
+        } else {
+          nota = -custo(c) - 0.9 * E.VALOR[c[0]] - risco * 3;
+          if (puxa && trunfosNaMao >= 4) nota += 5;
+          if (!ataca && n !== tr) nota += 6 * riscoCorte(n, parceiro);
+        }
+        if (nota > bestScore) {
+          bestScore = nota;
+          bestCard = c;
+        }
+      }
+      return bestCard;
+    }
+
+    const ultimo = mesaObjs.length === 2;
+    let pontosMesa = 0;
+    for (const p of mesaObjs) pontosMesa += E.VALOR[p.card[0]];
+
+    let bestCard = opcoes[0];
+    let bestScore = -Infinity;
+    for (const c of opcoes) {
+      const mesa = mesaObjs.concat([{ seat: eu, card: c }]);
+      const vencedor = E.ganhar(mesa, tr);
+      const nossa = (vencedor === a) === ataca;
+      const valor = pontosMesa + E.VALOR[c[0]];
+      const lado = nossa ? 1 : -1;
+
+      let confianca = 1.0;
+      if (!ultimo && (E.seguinte(eu) === a) !== (vencedor === a)) {
+        const melhorObj = mesa.find((p) => p.seat === vencedor);
+        const melhor = melhorObj.card;
+        const n = melhor[1];
+        let superiores = 0;
+        for (const x of porNaipe[n]) {
+          if (E.PESO[x] > E.PESO[melhor]) superiores++;
+        }
+        let risco = riscoCorte(mesa[0].card[1], E.seguinte(eu));
+        if (falhas[E.seguinte(eu)].has(n)) superiores = 0;
+        if (n === tr && mesa[0].card[1] !== tr) risco = 0;
+        confianca = Math.max(0.1, Math.pow(0.66, superiores) * (1 - risco));
+      }
+
+      let nota = lado * (confianca * (valor + 3) - (1 - confianca) * valor * 0.7);
+      if (ultimo && vencedor === eu) nota -= 0.95 * E.VALOR[c[0]];
+      nota -= custo(c) * (nossa ? 0.85 : 0.65);
+      if (vencedor === a) nota += (ataca ? 1 : -1) * ajuste(valor) * confianca;
+      if (!ataca && nossa && vencedor !== eu) nota += 1.5;
+
+      if (nota > bestScore) {
+        bestScore = nota;
+        bestCard = c;
+      }
+    }
+    return bestCard;
+  }
+
+  // --- DAG Equilibrium + Anti-MAD (dag_equilibrio.py) ---
+
+  function sigmoid(z) {
+    if (z >= 0) return 1.0 / (1.0 + Math.exp(-z));
+    const ez = Math.exp(z);
+    return ez / (1.0 + ez);
+  }
+
+  function pTabelaNota(coef, nota) {
+    const b0 = coef[0] + coef[1] * ((nota - 55.0) / 15.0);
+    const c2 = coef[2] / 15.0;
+    const arr = new Array(71);
+    for (let b = 45; b <= 115; b++) {
+      arr[b - 45] = sigmoid(b0 + c2 * (b - 55.0));
+    }
+    return arr;
+  }
+
+  function classeNota(nota) {
+    return Math.floor(nota / 5);
+  }
+
+  function estadoSeguinte(pts, apostadorIdx, escalao, ganhou) {
+    return [
+      pts[0] + ((0 === apostadorIdx) === ganhou ? escalao : 0),
+      pts[1] + ((1 === apostadorIdx) === ganhou ? escalao : 0),
+      pts[2] + ((2 === apostadorIdx) === ganhou ? escalao : 0),
+    ];
+  }
+
+  function canonicoComOrdem(pontos) {
+    const ordem = [0, 1, 2].sort((i, j) => pontos[i] - pontos[j]);
+    return {
+      canon: [pontos[ordem[0]], pontos[ordem[1]], pontos[ordem[2]]],
+      key: pontos[ordem[0]] + "-" + pontos[ordem[1]] + "-" + pontos[ordem[2]],
+      ordem,
+    };
+  }
+
+  function pagamentoTerminal(pontos, desempate, somaConstante) {
+    const topo = Math.max(pontos[0], pontos[1], pontos[2]);
+    if (topo < 10) return null;
+    const vencedores = [];
+    for (let j = 0; j < 3; j++) {
+      if (desempate === "maior" ? pontos[j] === topo : pontos[j] >= 10) {
+        vencedores.push(j);
+      }
+    }
+    const w = somaConstante ? 1.0 / vencedores.length : 1.0;
+    return [
+      vencedores.includes(0) ? w : 0.0,
+      vencedores.includes(1) ? w : 0.0,
+      vencedores.includes(2) ? w : 0.0,
+    ];
+  }
+
+  function construirTabelasPasse(obsDefesa, obsAbertura) {
+    const qTab = {};
+    for (let r = 1; r <= 8; r++) {
+      let nTot = 0.0;
+      let gTot = 0.0;
+      for (const row of obsDefesa) {
+        const d = Math.abs(row[1] - r);
+        if (d > 1) continue;
+        const peso = d === 0 ? 1.0 : 0.25;
+        nTot += peso * row[3];
+        gTot += peso * row[3] * row[2];
+      }
+      const prior = (gTot + 10.0 * 0.6) / (nTot + 10.0);
+      for (let nc = 0; nc <= 25; nc++) {
+        let nLoc = 0.0;
+        let gLoc = 0.0;
+        for (const row of obsDefesa) {
+          const d = Math.abs(row[1] - r);
+          if (d > 1) continue;
+          const peso = (d === 0 ? 1.0 : 0.25) * Math.max(0.0, 1.0 - Math.abs(row[0] - nc) / 3.0);
+          if (peso > 0.0) {
+            nLoc += peso * row[3];
+            gLoc += peso * row[3] * row[2];
+          }
+        }
+        qTab[nc + ":" + r] = (gLoc + 20.0 * prior) / (nLoc + 20.0);
+      }
+    }
+
+    const abTab = {};
+    for (let passos = 0; passos < 3; passos++) {
+      const glob = new Map();
+      let totG = 0;
+      for (const row of obsAbertura) {
+        if (row[1] !== passos) continue;
+        const k = row[2] + ":" + row[3] + ":" + row[4];
+        glob.set(k, (glob.get(k) || 0) + row[5]);
+        totG += row[5];
+      }
+      for (let nc = 0; nc <= 25; nc++) {
+        const loc = new Map();
+        for (const row of obsAbertura) {
+          if (row[1] !== passos) continue;
+          const peso = Math.max(0.0, 1.0 - Math.abs(row[0] - nc) / 3.0);
+          if (peso > 0.0) {
+            const k = row[2] + ":" + row[3] + ":" + row[4];
+            loc.set(k, (loc.get(k) || 0) + peso * row[5]);
+          }
+        }
+        for (const [k, n] of glob.entries()) {
+          loc.set(k, (loc.get(k) || 0) + (20.0 * n) / totG);
+        }
+        let totL = 0;
+        for (const val of loc.values()) totL += val;
+        const arr = [];
+        for (const [k, val] of loc.entries()) {
+          const parts = k.split(":");
+          arr.push([Number(parts[0]) === 1, Number(parts[1]), Number(parts[2]) === 1, val / totL]);
+        }
+        abTab[nc + ":" + passos] = arr;
+      }
+    }
+
+    const qMedioR = {};
+    for (let r = 1; r <= 8; r++) {
+      qMedioR[r] = qTab["11:" + r];
+    }
+    return { qTab, abTab, qMedioR };
+  }
+
+  function tabelaTransicoesEstado(pts, valoresDag, desempate, somaConstante) {
+    const tab = {};
+    for (let a = 0; a < 3; a++) {
+      for (let r = 1; r <= 8; r++) {
+        for (const ganhou of [false, true]) {
+          const novo = estadoSeguinte(pts, a, r, ganhou);
+          const term = pagamentoTerminal(novo, desempate, somaConstante);
+          const tk = a + ":" + r + ":" + (ganhou ? 1 : 0);
+          if (term !== null) {
+            tab[tk] = term;
+          } else {
+            const c = canonicoComOrdem(novo);
+            const vc = valoresDag[c.key];
+            const vOut = [0.0, 0.0, 0.0];
+            for (let k = 0; k < 3; k++) {
+              vOut[c.ordem[k]] = vc[k];
+            }
+            tab[tk] = vOut;
+          }
+        }
+      }
+    }
+    return tab;
+  }
+
+  function tabelaAntiMad(trans, qMedioR) {
+    const teto = {};
+    for (let j = 0; j < 3; j++) {
+      for (let r = 1; r <= 7; r++) {
+        const tetosK = [];
+        for (let k = 0; k < 3; k++) {
+          if (k === j) continue;
+          const vWin = trans[j + ":" + r + ":1"][k];
+          const vLose = trans[j + ":" + r + ":0"][k];
+          const vK8 = trans[k + ":8:1"][k];
+          if (vWin <= 1e-9 && vLose <= 1e-9 && vK8 > 1e-9) {
+            const vMad = trans[k + ":8:0"][j];
+            if (trans[k + ":" + r + ":1"][j] > 1e-9 || trans[k + ":" + r + ":0"][j] > 1e-9) {
+              const qk = Math.min(0.45, qMedioR[r]);
+              const vCeder =
+                qk * trans[k + ":" + r + ":1"][j] + (1.0 - qk) * trans[k + ":" + r + ":0"][j];
+              tetosK.push(Math.max(vMad, vCeder));
+            } else {
+              tetosK.push(vMad);
+            }
+          }
+        }
+        if (tetosK.length > 0) {
+          teto[j + ":" + r] = Math.min.apply(null, tetosK);
+        }
+      }
+    }
+    return teto;
+  }
+
+  function decidirDag(j, nota, pArr, atual, lider, passos, trans, qTab, abTab, antiMad, usarAntiMad) {
+    const minimo = atual === null ? 45 : atual + 1;
+    if (minimo > 115) return null;
+    const nc = Math.max(0, Math.min(25, classeNota(nota)));
+
+    let melhorV;
+    if (atual !== null) {
+      const rAt = Math.floor((atual - 45) / 10) + 1;
+      const q = qTab[nc + ":" + rAt];
+      melhorV =
+        q * trans[lider + ":" + rAt + ":1"][j] + (1.0 - q) * trans[lider + ":" + rAt + ":0"][j];
+    } else {
+      const o0 = j === 0 ? 1 : 0;
+      const o1 = j !== 2 ? 2 : 1;
+      let vp = 0.0;
+      const entries = abTab[nc + ":" + passos];
+      for (const [euAp, rAb, gAb, freq] of entries) {
+        const gBit = gAb ? 1 : 0;
+        if (euAp) {
+          vp += freq * trans[j + ":" + rAb + ":" + gBit][j];
+        } else {
+          vp += 0.5 * freq * (trans[o0 + ":" + rAb + ":" + gBit][j] + trans[o1 + ":" + rAb + ":" + gBit][j]);
+        }
+      }
+      melhorV = vp;
+    }
+
+    const rMin = Math.floor((minimo - 45) / 10) + 1;
+    let escolha = null;
+
+    const evalCandidate = (b, r) => {
+      const pSolo = pArr[b - 45];
+      let val =
+        pSolo * trans[j + ":" + r + ":1"][j] + (1.0 - pSolo) * trans[j + ":" + r + ":0"][j];
+      const mk = j + ":" + r;
+      if (usarAntiMad && mk in antiMad) {
+        val = Math.min(val, antiMad[mk]);
+      }
+      if (val > melhorV + 1e-12) {
+        melhorV = val;
+        escolha = b;
+      }
+    };
+
+    evalCandidate(minimo, rMin);
+    for (let r = rMin + 1; r <= 8; r++) {
+      evalCandidate(45 + 10 * (r - 1), r);
+    }
+    return escolha;
+  }
+
+  class AgenteDAG {
+    constructor(dadosDag) {
+      this.desempate = dadosDag.desempate;
+      this.somaConstante = dadosDag.soma_constante;
+      this.usarAntiMad = dadosDag.usar_anti_mad !== false;
+      this.coef = dadosDag.coeficientes;
+      this.valores = dadosDag.valores;
+      const tabs = construirTabelasPasse(dadosDag.defesa, dadosDag.abertura);
+      this.qTab = tabs.qTab;
+      this.abTab = tabs.abTab;
+      this.qMedioR = tabs.qMedioR;
+      this._transCache = {};
+      this._madCache = {};
+    }
+
+    _trans(canon, key) {
+      if (!this._transCache[key]) {
+        this._transCache[key] = tabelaTransicoesEstado(
+          canon, this.valores, this.desempate, this.somaConstante
+        );
+      }
+      return this._transCache[key];
+    }
+
+    _antiMad(canon, key) {
+      if (!this._madCache[key]) {
+        this._madCache[key] = this.usarAntiMad
+          ? tabelaAntiMad(this._trans(canon, key), this.qMedioR)
+          : {};
+      }
+      return this._madCache[key];
+    }
+
+    decidirComProbs(vista, nota, pArr) {
+      const minimo = vista.atual === null ? 45 : vista.atual + 1;
+      if (minimo > 115) return null;
+      const euOrig = E.JOGADORES.indexOf(vista.eu);
+      const c = canonicoComOrdem(vista.pontos);
+      const posNoCanon = [0, 0, 0];
+      for (let k = 0; k < 3; k++) posNoCanon[c.ordem[k]] = k;
+      const j = posNoCanon[euOrig];
+      const lider =
+        vista.lider === null ? null : posNoCanon[E.JOGADORES.indexOf(vista.lider)];
+      return decidirDag(
+        j,
+        nota,
+        pArr,
+        vista.atual,
+        lider,
+        vista.passagens,
+        this._trans(c.canon, c.key),
+        this.qTab,
+        this.abTab,
+        this._antiMad(c.canon, c.key),
+        this.usarAntiMad
+      );
+    }
+
+    decidir(vista, nota) {
+      const pArr = pTabelaNota(this.coef, Math.round(nota * 100) / 100);
+      return this.decidirComProbs(vista, nota, pArr);
+    }
+  }
+
+  // --- Modelo Paramétrico P(T, v) 24 coef. + Hipergeométrica Exata (modelo_tv.py) ---
+
+  const TOTAL_NO_BARALHO = [20, 4, 4, 4, 4, 4];
+  const V_TO_IDX = { 0: 0, 2: 1, 3: 2, 4: 3, 10: 4, 11: 5 };
+
+  function extrairFeatures(mao, nota, posicao, historico, eu) {
+    const tr = escolherTrunfo(mao);
+    const grupos = { C: [], E: [], O: [], P: [] };
+    const contV = [0, 0, 0, 0, 0, 0];
+    let ptsMao = 0;
+    for (const c of mao) {
+      grupos[c[1]].push(c[0]);
+      const val = E.VALOR[c[0]];
+      ptsMao += val;
+      contV[V_TO_IDX[val]] += 1;
+    }
+    const trFs = grupos[tr];
+    const kTr = trFs.length;
+    let ptsTr = 0;
+    for (const f of trFs) ptsTr += E.VALOR[f];
+    let nFalhas = 0;
+    let nAsesLat = 0;
+    for (const n of E.NAIPES) {
+      if (n === tr) continue;
+      if (grupos[n].length === 0) nFalhas++;
+      if (grupos[n].includes("A")) nAsesLat++;
+    }
+    const kDesc = escolherDescartes(mao, tr).length;
+
+    let maxApRival = 0;
+    let rivaisLic = false;
+    const rivaisPassIni = new Set();
+    let jaHouveLance = false;
+    for (const [jog, ap] of historico || []) {
+      if (ap === null || ap === undefined) {
+        if (!jaHouveLance && jog !== eu) rivaisPassIni.add(jog);
+      } else {
+        jaHouveLance = true;
+        if (jog !== eu) {
+          rivaisLic = true;
+          if (ap > maxApRival) maxApRival = ap;
+        }
+      }
+    }
+
+    const feats = [
+      1.0,
+      (nota - 55.0) / 15.0,
+      (kTr - 3.0) / 2.0,
+      ptsTr / 25.0,
+      (ptsMao - 30.0) / 15.0,
+      nFalhas / 2.0,
+      nAsesLat / 3.0,
+      kDesc / 3.0,
+      (posicao || 0) / 2.0,
+      rivaisPassIni.size / 2.0,
+      rivaisLic ? 1.0 : 0.0,
+      rivaisLic ? (maxApRival - 45.0) / 30.0 : 0.0,
+    ];
+    const pV = [];
+    for (let i = 0; i < 6; i++) {
+      pV.push((TOTAL_NO_BARALHO[i] - contV[i]) / 30.0);
+    }
+    return { feats, pV };
+  }
+
+  function distribuicaoNormalDiscreta(mu, sigma) {
+    const inv2s2 = -0.5 / (sigma * sigma);
+    const pesos = new Array(121);
+    let tot = 0.0;
+    for (let t = 0; t <= 120; t++) {
+      const d = t - mu;
+      const w = Math.exp(d * d * inv2s2);
+      pesos[t] = w;
+      tot += w;
+    }
+    const inv = 1.0 / tot;
+    for (let t = 0; t <= 120; t++) pesos[t] *= inv;
+    return pesos;
+  }
+
+  function sumSlice(arr, lo, hi) {
+    let s = 0.0;
+    for (let i = lo; i <= hi; i++) s += arr[i];
+    return s;
+  }
+
+  function probCumprirDeTv(pT, pV, b) {
+    const [p0, p2, p3, p4, p10, p11] = pV;
+    const c0 = p0;
+    const c2 = c0 + p2;
+    const c3 = c2 + p3;
+    const c4 = c3 + p4;
+    const c10 = c4 + p10;
+
+    let prob = (b + 11 <= 120 ? sumSlice(pT, b + 11, 120) : 0.0) + pT[b];
+
+    // Lucky Card (t < b)
+    const g2 = 1.0 - c0;
+    const g3 = 1.0 - c2;
+    const g4 = 1.0 - c3;
+    const g10 = p10 + p11;
+    if (b >= 1) prob += pT[b - 1] * g2;
+    if (b >= 2) prob += pT[b - 2] * g2;
+    if (b >= 3) prob += pT[b - 3] * g3;
+    if (b >= 4) prob += pT[b - 4] * g4;
+    const lo10 = Math.max(0, b - 10);
+    const hi10 = b - 5;
+    if (hi10 >= lo10) prob += sumSlice(pT, lo10, hi10) * g10;
+    if (b >= 11) prob += pT[b - 11] * p11;
+
+    // Unlucky Card (t > b)
+    if (b + 1 <= 120) prob += pT[b + 1] * c0;
+    if (b + 2 <= 120) prob += pT[b + 2] * c2;
+    if (b + 3 <= 120) prob += pT[b + 3] * c3;
+    const loU4 = b + 4;
+    const hiU4 = Math.min(120, b + 9);
+    if (hiU4 >= loU4) prob += sumSlice(pT, loU4, hiU4) * c4;
+    if (b + 10 <= 120) prob += pT[b + 10] * c10;
+
+    return Math.max(0.0, Math.min(1.0, prob));
+  }
+
+  class ModeloTV {
+    constructor(dados) {
+      this.wMu = dados.w_mu;
+      this.wLogSigma = dados.w_log_sigma;
+      this.sigmaMin = dados.sigma_min || 6.0;
+      this.sigmaMax = dados.sigma_max || 35.0;
+    }
+
+    preverProbs(feats, pV) {
+      let mu = 0.0;
+      let logS = 0.0;
+      for (let i = 0; i < feats.length; i++) {
+        mu += this.wMu[i] * feats[i];
+        logS += this.wLogSigma[i] * feats[i];
+      }
+      const sigma = Math.max(this.sigmaMin, Math.min(this.sigmaMax, Math.exp(logS)));
+      const pT = distribuicaoNormalDiscreta(mu, sigma);
+      const out = new Array(71);
+      for (let b = 45; b <= 115; b++) {
+        out[b - 45] = probCumprirDeTv(pT, pV, b);
+      }
+      return out;
+    }
+  }
+
+  // Instâncias em cache dos agentes treinados (maior e todos)
+  const _cache = {
+    tv: null,
+    dagMaior: null,
+    dagTodos: null,
+  };
+
+  function getModels(desempate) {
+    const M = global.SUECA_MODELS;
+    if (!M) throw new Error("window.SUECA_MODELS não carregado!");
+    if (!_cache.tv) _cache.tv = new ModeloTV(M.tv);
+    if (desempate === "todos") {
+      if (!_cache.dagTodos) _cache.dagTodos = new AgenteDAG(M.dag_todos);
+      return { tv: _cache.tv, dag: _cache.dagTodos };
+    }
+    if (!_cache.dagMaior) _cache.dagMaior = new AgenteDAG(M.dag_maior);
+    return { tv: _cache.tv, dag: _cache.dagMaior };
+  }
+
+  function decideBid(botType, vista, desempate) {
+    const notas = planos(vista.mao);
+    const nota = Math.max(notas.C, notas.E, notas.O, notas.P);
+
+    if (botType === "HA-P2-DAG") {
+      const { tv, dag } = getModels(desempate || "maior");
+      const { feats, pV } = extrairFeatures(
+        vista.mao, nota, vista.posicao, vista.historico, vista.eu
+      );
+      const pArr = tv.preverProbs(feats, pV);
+      return dag.decidirComProbs(vista, nota, pArr);
+    }
+
+    if (botType === "HA-DAG") {
+      const { dag } = getModels(desempate || "maior");
+      return dag.decidir(vista, nota);
+    }
+
+    const perfil = PERFIS[botType] || PERFIS["HA-B"];
+    const euIdx = E.JOGADORES.indexOf(vista.eu);
+    const meus = vista.pontos[euIdx];
+    const rival = Math.max(
+      vista.pontos[(euIdx + 1) % 3],
+      vista.pontos[(euIdx + 2) % 3]
+    );
+    return licitarFixo(nota, vista.atual, meus, rival, perfil);
+  }
+
+  function decideTrump(botType, mao) {
+    return escolherTrunfo(mao);
+  }
+
+  function decideExchange(botType, mao, trump) {
+    return escolherDescartes(mao, trump);
+  }
+
+  function decidePlay(botType, vista) {
+    return jogarCarta(vista);
+  }
+
+  global.SuecaBots = {
+    BOT_CATALOG,
+    PERFIS,
+    avaliar,
+    planos,
+    escolherTrunfo,
+    escolherDescartes,
+    licitarFixo,
+    jogarCarta,
+    extrairFeatures,
+    distribuicaoNormalDiscreta,
+    probCumprirDeTv,
+    decideBid,
+    decideTrump,
+    decideExchange,
+    decidePlay,
+  };
+})(window);

@@ -1,0 +1,671 @@
+/* Sueca Nuggers — Motor de Jogo (port fiel de motor/sueca_ha.py + regulamento v1.0/v2) */
+(function (global) {
+  "use strict";
+
+  const NAIPES = ["C", "E", "O", "P"];
+  const SUIT_INFO = {
+    C: { code: "C", name: "Copas", symbol: "♥", color: "red" },
+    E: { code: "E", name: "Espadas", symbol: "♠", color: "black" },
+    O: { code: "O", name: "Ouros", symbol: "♦", color: "red" },
+    P: { code: "P", name: "Paus", symbol: "♣", color: "black" },
+  };
+  const ORDEM = ["2", "3", "4", "5", "6", "Q", "J", "K", "7", "A"];
+  const VALOR = {
+    "2": 0, "3": 0, "4": 0, "5": 0, "6": 0,
+    Q: 2, J: 3, K: 4, "7": 10, A: 11,
+  };
+  const RANK_LABEL = {
+    A: "A", "7": "7", K: "K", J: "J", Q: "Q",
+    "6": "6", "5": "5", "4": "4", "3": "3", "2": "2",
+  };
+  const BARALHO = [];
+  const PESO = {};
+  for (const n of NAIPES) {
+    for (let i = 0; i < ORDEM.length; i++) {
+      const c = ORDEM[i] + n;
+      BARALHO.push(c);
+      PESO[c] = i;
+    }
+  }
+  const JOGADORES = ["A", "B", "C"];
+  const LIMIARES = [45, 55, 65, 75, 85, 95, 105, 115];
+  const DESEMPATES = ["maior", "todos"];
+
+  function seguinte(j) {
+    return j === "A" ? "B" : j === "B" ? "C" : "A";
+  }
+
+  function anterior(j) {
+    return j === "A" ? "C" : j === "B" ? "A" : "B";
+  }
+
+  function premio(b) {
+    if (!Number.isInteger(b) || b < 45 || b > 115) {
+      throw new Error("Aposta inválida: " + b);
+    }
+    return 1 + Math.floor((b - 45) / 10);
+  }
+
+  function resolver(b, t, topo) {
+    if (t === b) {
+      return { tipo: "Bullseye", final: t, ganhou: true, v: 0 };
+    }
+    const v = VALOR[topo[0]];
+    const f = t < b ? t + v : t - v;
+    return {
+      tipo: t < b ? "Lucky" : "Unlucky",
+      final: f,
+      ganhou: f >= b,
+      v,
+    };
+  }
+
+  function legais(mao, mesa) {
+    if (!mesa || mesa.length === 0) {
+      return mao.slice();
+    }
+    const leadSuit = mesa[0].card[1];
+    const matching = mao.filter((c) => c[1] === leadSuit);
+    return matching.length > 0 ? matching : mao.slice();
+  }
+
+  function ganhar(mesa, tr) {
+    const leadSuit = mesa[0].card[1];
+    let best = mesa[0];
+    let bestKey = [
+      best.card[1] === tr ? 1 : 0,
+      best.card[1] === leadSuit ? 1 : 0,
+      PESO[best.card],
+    ];
+    for (let i = 1; i < mesa.length; i++) {
+      const cur = mesa[i];
+      const key = [
+        cur.card[1] === tr ? 1 : 0,
+        cur.card[1] === leadSuit ? 1 : 0,
+        PESO[cur.card],
+      ];
+      if (
+        key[0] > bestKey[0] ||
+        (key[0] === bestKey[0] && key[1] > bestKey[1]) ||
+        (key[0] === bestKey[0] && key[1] === bestKey[1] && key[2] > bestKey[2])
+      ) {
+        best = cur;
+        bestKey = key;
+      }
+    }
+    return best.seat;
+  }
+
+  function marcar(pontos, apostador, b, venceu) {
+    const p = premio(b);
+    const out = {};
+    for (const j of JOGADORES) {
+      out[j] = pontos[j] + ((j === apostador) === venceu ? p : 0);
+    }
+    return out;
+  }
+
+  function vencedoresPartida(pontos, desempate) {
+    const rule = desempate || "maior";
+    if (!DESEMPATES.includes(rule)) {
+      throw new Error("Regra de desempate inválida: " + rule);
+    }
+    const topo = Math.max(pontos.A, pontos.B, pontos.C);
+    if (topo < 10) return [];
+    if (rule === "maior") {
+      return JOGADORES.filter((j) => pontos[j] === topo);
+    }
+    return JOGADORES.filter((j) => pontos[j] >= 10);
+  }
+
+  function secureRandomInt(maxExclusive) {
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
+      const arr = new Uint32Array(1);
+      let x;
+      do {
+        crypto.getRandomValues(arr);
+        x = arr[0];
+      } while (x >= limit);
+      return x % maxExclusive;
+    }
+    return Math.floor(Math.random() * maxExclusive);
+  }
+
+  function shuffleDeck() {
+    const deck = BARALHO.slice();
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = secureRandomInt(i + 1);
+      const tmp = deck[i];
+      deck[i] = deck[j];
+      deck[j] = tmp;
+    }
+    return deck;
+  }
+
+  function sortHand(cards, trump) {
+    // Alternância visual vermelho/preto: C (vermelho), E (preto), O (vermelho), P (preto)
+    // Se houver trunfo, colocamos o trunfo à esquerda mantendo contraste
+    const baseOrder = ["C", "E", "O", "P"];
+    let order = baseOrder;
+    if (trump) {
+      if (trump === "C") order = ["C", "E", "O", "P"];
+      else if (trump === "E") order = ["E", "C", "P", "O"];
+      else if (trump === "O") order = ["O", "E", "C", "P"];
+      else if (trump === "P") order = ["P", "C", "E", "O"];
+    }
+    return cards.slice().sort((a, b) => {
+      const sa = order.indexOf(a[1]);
+      const sb = order.indexOf(b[1]);
+      if (sa !== sb) return sa - sb;
+      return PESO[b] - PESO[a]; // mais forte à esquerda (A, 7, K, J, Q, 6..2)
+    });
+  }
+
+  function formatCardText(card) {
+    if (!card) return "";
+    return card[0] + SUIT_INFO[card[1]].symbol;
+  }
+
+  /**
+   * Máquina de estados autoritativa de uma partida de Sueca Nuggers.
+   * Mantém privacidade estrita: cada jogador recebe apenas a sua própria Vista.
+   */
+  class MatchController {
+    constructor(config) {
+      this.config = Object.assign(
+        {
+          desempate: "maior",
+          showPoints: false, // false = como na original (pontos das vazas ocultos até ao fim)
+          seats: {
+            A: { name: "Jogador A", isBot: false, botType: null },
+            B: { name: "Bot Equilíbrio", isBot: true, botType: "HA-P2-DAG" },
+            C: { name: "Bot Estratégico", isBot: true, botType: "HA-DAG" },
+          },
+        },
+        config || {}
+      );
+      this.reset();
+    }
+
+    reset() {
+      this.matchId = Date.now().toString(36) + "-" + secureRandomInt(9999);
+      this.scores = { A: 0, B: 0, C: 0 };
+      this.roundNumber = 0;
+      this.dealer = JOGADORES[secureRandomInt(3)];
+      this.phase = "LOBBY"; // AUCTION | TRUMP | EXCHANGE | PLAY | TRICK_END | ROUND_END | MATCH_END
+      this.winners = [];
+      this.roundLogs = [];
+      this._clearRoundState();
+    }
+
+    _clearRoundState() {
+      this.deck = [];
+      this.monte = [];
+      this.hands = { A: [], B: [], C: [] };
+      this.initialHands = { A: [], B: [], C: [] };
+      this.opener = null;
+      this.currentTurn = null;
+      this.auctionHistory = []; // [{ seat, bid: int|null }]
+      this.currentBid = null;
+      this.currentLeader = null;
+      this.consecutivePasses = 0;
+      this.forcedAuction = false;
+      this.apostador = null;
+      this.aposta = null;
+      this.trump = null;
+      this.discards = [];
+      this.drawnCards = [];
+      this.exchangeCount = 0;
+      this.trickNumber = 0; // 1..10
+      this.currentTrick = []; // [{ seat, card }]
+      this.playedTricks = []; // [{ trickNumber, cards, winner, value }]
+      this.allPlaysFlat = []; // [{ seat, card }]
+      this.tricksWon = { A: 0, B: 0, C: 0 };
+      this.apostadorPoints = 0;
+      this.lastTrick = null;
+      this.resolution = null;
+      this.scoresBeforeRound = null;
+      this.bannerEvent = null;
+    }
+
+    startMatch() {
+      this.scores = { A: 0, B: 0, C: 0 };
+      this.roundNumber = 0;
+      this.winners = [];
+      this.roundLogs = [];
+      this.dealer = JOGADORES[secureRandomInt(3)];
+      this.startRound();
+    }
+
+    startRound() {
+      this._clearRoundState();
+      this.roundNumber += 1;
+      this.scoresBeforeRound = Object.assign({}, this.scores);
+      this.deck = shuffleDeck();
+
+      // Distribuir 10 cartas a cada jogador começando no seguinte ao distribuidor
+      let seat = seguinte(this.dealer);
+      for (let i = 0; i < 30; i++) {
+        this.hands[seat].push(this.deck[i]);
+        seat = seguinte(seat);
+      }
+      for (const j of JOGADORES) {
+        this.initialHands[j] = this.hands[j].slice();
+      }
+      this.monte = this.deck.slice(30); // 10 cartas, índice 0 = topo
+
+      // Leilão começa no jogador seguinte ao distribuidor (PDF v2 Sec. 1.2)
+      this.opener = seguinte(this.dealer);
+      this.currentTurn = this.opener;
+      this.phase = "AUCTION";
+      this.bannerEvent = {
+        type: "ROUND_START",
+        round: this.roundNumber,
+        dealer: this.dealer,
+        opener: this.opener,
+      };
+    }
+
+    getAuctionMinBid() {
+      return this.currentBid === null ? 45 : this.currentBid + 1;
+    }
+
+    getPositionInAuction(seat) {
+      if (seat === this.opener) return 0;
+      if (seat === seguinte(this.opener)) return 1;
+      return 2;
+    }
+
+    applyBid(seat, bid) {
+      if (this.phase !== "AUCTION") {
+        throw new Error("Não estamos na fase de leilão.");
+      }
+      if (seat !== this.currentTurn) {
+        throw new Error("Não é a vez de " + seat + " licitar.");
+      }
+      const minBid = this.getAuctionMinBid();
+
+      if (bid === null || bid === undefined) {
+        this.auctionHistory.push({ seat, bid: null });
+        this.consecutivePasses += 1;
+        this.bannerEvent = { type: "PASS", seat };
+
+        if (this.currentBid === null && this.consecutivePasses === 3) {
+          // Todos passaram -> sorteio obrigatório de 45
+          const drawn = JOGADORES[secureRandomInt(3)];
+          this.apostador = drawn;
+          this.aposta = 45;
+          this.forcedAuction = true;
+          this.currentTurn = drawn;
+          this.phase = "TRUMP";
+          this.bannerEvent = { type: "FORCED_45", seat: drawn };
+          return;
+        }
+        if (this.currentBid !== null && this.consecutivePasses === 2) {
+          this.apostador = this.currentLeader;
+          this.aposta = this.currentBid;
+          this.forcedAuction = false;
+          this.currentTurn = this.apostador;
+          this.phase = "TRUMP";
+          this.bannerEvent = {
+            type: "AUCTION_WON",
+            seat: this.apostador,
+            bid: this.aposta,
+            premio: premio(this.aposta),
+          };
+          return;
+        }
+        this.currentTurn = seguinte(seat);
+        return;
+      }
+
+      if (!Number.isInteger(bid) || bid < minBid || bid > 115) {
+        throw new Error("Aposta ilegal: " + bid + " (mínimo " + minBid + ")");
+      }
+      this.auctionHistory.push({ seat, bid });
+      this.currentBid = bid;
+      this.currentLeader = seat;
+      this.consecutivePasses = 0;
+      this.bannerEvent = { type: "BID", seat, bid, premio: premio(bid) };
+
+      if (bid === 115) {
+        this.apostador = seat;
+        this.aposta = 115;
+        this.forcedAuction = false;
+        this.currentTurn = seat;
+        this.phase = "TRUMP";
+        this.bannerEvent = {
+          type: "AUCTION_WON",
+          seat: this.apostador,
+          bid: 115,
+          premio: 8,
+        };
+        return;
+      }
+      this.currentTurn = seguinte(seat);
+    }
+
+    applyTrump(seat, suit) {
+      if (this.phase !== "TRUMP") {
+        throw new Error("Não estamos na fase de escolha de trunfo.");
+      }
+      if (seat !== this.apostador) {
+        throw new Error("Só o apostador pode escolher o trunfo.");
+      }
+      if (!NAIPES.includes(suit)) {
+        throw new Error("Naipe de trunfo inválido: " + suit);
+      }
+      this.trump = suit;
+      this.phase = "EXCHANGE";
+      this.currentTurn = this.apostador;
+      this.bannerEvent = { type: "TRUMP", seat, suit };
+    }
+
+    applyExchange(seat, discards) {
+      if (this.phase !== "EXCHANGE") {
+        throw new Error("Não estamos na fase de troca.");
+      }
+      if (seat !== this.apostador) {
+        throw new Error("Só o apostador pode trocar cartas.");
+      }
+      const list = Array.isArray(discards) ? discards : [];
+      if (list.length > 3) {
+        throw new Error("Máximo de 3 cartas para trocar.");
+      }
+      const seen = new Set();
+      const hand = this.hands[seat];
+      for (const c of list) {
+        if (seen.has(c) || !hand.includes(c)) {
+          throw new Error("Carta de descarte inválida: " + c);
+        }
+        seen.add(c);
+      }
+
+      // Remover descartes da mão e comprar k do topo do monte
+      for (const c of list) {
+        const idx = hand.indexOf(c);
+        hand.splice(idx, 1);
+      }
+      const k = list.length;
+      const drawn = this.monte.slice(0, k);
+      for (const c of drawn) {
+        hand.push(c);
+      }
+      this.discards = list.slice();
+      this.drawnCards = drawn.slice();
+      this.exchangeCount = k;
+
+      // Iniciar jogo das 10 vazas — apostador sai na 1.ª vaza
+      this.phase = "PLAY";
+      this.trickNumber = 1;
+      this.currentTrick = [];
+      this.currentTurn = this.apostador;
+      this.bannerEvent = { type: "EXCHANGE", seat, count: k };
+    }
+
+    applyPlay(seat, card) {
+      if (this.phase !== "PLAY") {
+        throw new Error("Não estamos na fase de jogo de vazas.");
+      }
+      if (seat !== this.currentTurn) {
+        throw new Error("Não é a vez de " + seat + " jogar.");
+      }
+      const hand = this.hands[seat];
+      const legal = legais(hand, this.currentTrick);
+      if (!legal.includes(card)) {
+        throw new Error("Jogada ilegal (" + card + "): tem de assistir ao naipe.");
+      }
+      const idx = hand.indexOf(card);
+      hand.splice(idx, 1);
+      this.currentTrick.push({ seat, card });
+      this.bannerEvent = null;
+
+      if (this.currentTrick.length < 3) {
+        this.currentTurn = seguinte(seat);
+        return { trickComplete: false };
+      }
+
+      // Vaza completa
+      const winner = ganhar(this.currentTrick, this.trump);
+      const value = this.currentTrick.reduce((acc, p) => acc + VALOR[p.card[0]], 0);
+      if (winner === this.apostador) {
+        this.apostadorPoints += value;
+      }
+      this.tricksWon[winner] += 1;
+
+      const trickRecord = {
+        trickNumber: this.trickNumber,
+        cards: this.currentTrick.map((p) => ({ seat: p.seat, card: p.card })),
+        winner,
+        value,
+      };
+      this.playedTricks.push(trickRecord);
+      for (const p of this.currentTrick) {
+        this.allPlaysFlat.push({ seat: p.seat, card: p.card });
+      }
+      this.lastTrick = trickRecord;
+      this.phase = "TRICK_END";
+      this.currentTurn = null;
+      this.bannerEvent = {
+        type: "TRICK_WON",
+        winner,
+        trickNumber: this.trickNumber,
+      };
+      return { trickComplete: true, winner, value };
+    }
+
+    advanceAfterTrick() {
+      if (this.phase !== "TRICK_END") return;
+      if (this.trickNumber < 10) {
+        const nextLead = this.lastTrick.winner;
+        this.currentTrick = [];
+        this.trickNumber += 1;
+        this.currentTurn = nextLead;
+        this.phase = "PLAY";
+        return;
+      }
+
+      // Fim das 10 vazas -> resolver Bullseye / Lucky / Unlucky
+      const t = this.apostadorPoints;
+      const b = this.aposta;
+      const topo = t === b ? null : this.monte[this.exchangeCount];
+      const res = resolver(b, t, topo);
+      const ptsAfter = marcar(this.scores, this.apostador, b, res.ganhou);
+      const rPremio = premio(b);
+
+      this.resolution = {
+        apostador: this.apostador,
+        aposta: b,
+        premio: rPremio,
+        total: t,
+        topo,
+        tipo: res.tipo,
+        v: res.v,
+        final: res.final,
+        ganhou: res.ganhou,
+        scoresBefore: Object.assign({}, this.scores),
+        scoresAfter: Object.assign({}, ptsAfter),
+        discards: this.discards.slice(),
+        exchangeCount: this.exchangeCount,
+      };
+      this.scores = ptsAfter;
+
+      // Registo JSONL compatível com sueca_ha.py (Fase 5 do ROADMAP!)
+      this.roundLogs.push({
+        versao: "web-1.0",
+        partida: this.matchId,
+        ronda: this.roundNumber,
+        desempate: this.config.desempate,
+        agentes: {
+          A: this.config.seats.A.isBot ? this.config.seats.A.botType : "HUMANO",
+          B: this.config.seats.B.isBot ? this.config.seats.B.botType : "HUMANO",
+          C: this.config.seats.C.isBot ? this.config.seats.C.botType : "HUMANO",
+        },
+        distribuidor: this.dealer,
+        abertura: this.opener,
+        maos: this.initialHands,
+        leilao: this.auctionHistory.map((h) => ({ jogador: h.seat, aposta: h.bid })),
+        forcada: this.forcedAuction,
+        apostador: this.apostador,
+        aposta: this.aposta,
+        trunfo: this.trump,
+        descarte: this.discards,
+        recebidas: this.drawnCards,
+        vazas: this.playedTricks.map((tr) => ({
+          mesa: tr.cards.map((p) => [p.seat, p.card]),
+          vencedor: tr.winner,
+          valor: tr.value,
+        })),
+        total: t,
+        tipo: res.tipo,
+        carta: topo,
+        final: res.final,
+        ganhou: res.ganhou,
+        premio: rPremio,
+        antes: this.resolution.scoresBefore,
+        depois: this.resolution.scoresAfter,
+      });
+
+      const wins = vencedoresPartida(this.scores, this.config.desempate);
+      if (wins.length > 0) {
+        this.winners = wins;
+        this.phase = "MATCH_END";
+      } else {
+        this.phase = "ROUND_END";
+      }
+      this.currentTrick = [];
+      this.currentTurn = null;
+    }
+
+    nextRound() {
+      if (this.phase !== "ROUND_END") return;
+      this.dealer = seguinte(this.dealer);
+      this.startRound();
+    }
+
+    /**
+     * Constrói a Vista estritamente privada para o bot (compatível com bots.js).
+     */
+    getBotAuctionVista(seat) {
+      return {
+        eu: seat,
+        mao: this.hands[seat].slice(),
+        pontos: [this.scores.A, this.scores.B, this.scores.C],
+        atual: this.currentBid,
+        lider: this.currentLeader,
+        passagens: this.consecutivePasses,
+        posicao: this.getPositionInAuction(seat),
+        historico: this.auctionHistory.map((h) => [h.seat, h.bid]),
+      };
+    }
+
+    getBotPlayVista(seat) {
+      return {
+        eu: seat,
+        mao: this.hands[seat].slice(),
+        apostador: this.apostador,
+        aposta: this.aposta,
+        tr: this.trump,
+        mesa: this.currentTrick.map((p) => [p.seat, p.card]),
+        jogadas: this.allPlaysFlat.map((p) => [p.seat, p.card]),
+        total: this.apostadorPoints,
+        descartes: seat === this.apostador ? this.discards.slice() : [],
+      };
+    }
+
+    /**
+     * Estado sanitizado para enviar ao cliente de um lugar específico.
+     * Nunca inclui cartas de outros jogadores nem o monte oculto!
+     */
+    getSanitizedView(viewerSeat) {
+      const hand = viewerSeat && this.hands[viewerSeat]
+        ? sortHand(this.hands[viewerSeat], this.trump)
+        : [];
+      const legalCards =
+        this.phase === "PLAY" && this.currentTurn === viewerSeat
+          ? legais(this.hands[viewerSeat], this.currentTrick)
+          : [];
+
+      const handCounts = {
+        A: this.hands.A.length,
+        B: this.hands.B.length,
+        C: this.hands.C.length,
+      };
+
+      const isEndPhase = this.phase === "ROUND_END" || this.phase === "MATCH_END";
+
+      return {
+        viewerSeat,
+        phase: this.phase,
+        roundNumber: this.roundNumber,
+        desempate: this.config.desempate,
+        showPoints: !!this.config.showPoints,
+        seats: this.config.seats,
+        scores: Object.assign({}, this.scores),
+        dealer: this.dealer,
+        opener: this.opener,
+        currentTurn: this.currentTurn,
+        auctionHistory: this.auctionHistory.slice(),
+        currentBid: this.currentBid,
+        currentLeader: this.currentLeader,
+        minBid: this.getAuctionMinBid(),
+        forcedAuction: this.forcedAuction,
+        apostador: this.apostador,
+        aposta: this.aposta,
+        premio: this.aposta ? premio(this.aposta) : null,
+        trump: this.trump,
+        exchangeCount: this.exchangeCount,
+        monteRemaining: Math.max(0, 10 - this.exchangeCount),
+        myHand: hand,
+        legalCards,
+        myDiscards: viewerSeat === this.apostador ? this.discards.slice() : [],
+        myDrawnCards:
+          viewerSeat === this.apostador && this.trickNumber <= 1 && this.phase === "PLAY"
+            ? this.drawnCards.slice()
+            : [],
+        handCounts,
+        trickNumber: this.trickNumber,
+        currentTrick: this.currentTrick.slice(),
+        lastTrick: this.lastTrick,
+        tricksWon: Object.assign({}, this.tricksWon),
+        // Pontos das vazas: só visíveis se showPoints estiver ligado OU no fim da ronda!
+        visibleTrickPoints:
+          this.config.showPoints || isEndPhase ? this.apostadorPoints : null,
+        resolution: isEndPhase ? this.resolution : null,
+        winners: this.winners.slice(),
+        bannerEvent: this.bannerEvent,
+        totalRoundsLogged: this.roundLogs.length,
+      };
+    }
+
+    exportJSONL() {
+      return this.roundLogs.map((r) => JSON.stringify(r)).join("\n") + "\n";
+    }
+  }
+
+  global.SuecaEngine = {
+    NAIPES,
+    SUIT_INFO,
+    ORDEM,
+    VALOR,
+    RANK_LABEL,
+    BARALHO,
+    PESO,
+    JOGADORES,
+    LIMIARES,
+    DESEMPATES,
+    seguinte,
+    anterior,
+    premio,
+    resolver,
+    legais,
+    ganhar,
+    marcar,
+    vencedoresPartida,
+    shuffleDeck,
+    sortHand,
+    formatCardText,
+    MatchController,
+  };
+})(window);

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <title>Sueca Nuggers — Verificação Automática</title>
+  <style>
+    body { font-family: monospace; background: #0a1f17; color: #e8f3ec; padding: 20px; }
+    .pass { color: #52e58c; }
+    .fail { color: #ff6b6b; font-weight: bold; }
+    h1 { color: #f4d378; }
+    pre { background: rgba(0,0,0,0.35); padding: 14px; border-radius: 10px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Sueca Nuggers — Suite de Testes JS (port de tests/test_ha.py)</h1>
+  <div id="summary">A correr testes...</div>
+  <pre id="log"></pre>
+
+  <script src="app/js/models-data.js"></script>
+  <script src="app/js/engine.js"></script>
+  <script src="app/js/bots.js"></script>
+  <script>
+    (function () {
+      const E = window.SuecaEngine;
+      const B = window.SuecaBots;
+      const lines = [];
+      let passed = 0;
+      let failed = 0;
+
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || "Assertion failed");
+      }
+      function assertEq(a, b, msg) {
+        const sa = JSON.stringify(a);
+        const sb = JSON.stringify(b);
+        if (sa !== sb) throw new Error((msg || "Mismatch") + ": expected " + sb + ", got " + sa);
+      }
+      function assertClose(a, b, eps, msg) {
+        if (Math.abs(a - b) > (eps || 1e-9)) {
+          throw new Error((msg || "Not close") + ": expected " + b + ", got " + a);
+        }
+      }
+
+      function test(name, fn) {
+        try {
+          fn();
+          passed++;
+          lines.push("PASS  " + name);
+        } catch (err) {
+          failed++;
+          lines.push("FAIL  " + name + " -> " + err.message);
+        }
+      }
+
+      const maoRef = "AC 7C KC 4C AO 3O 7E 5E 2E 3P".split(" ");
+
+      test("test_premios (45..115)", () => {
+        for (let b = 45; b <= 115; b++) {
+          const expected = E.LIMIARES.filter((x) => x <= b).length;
+          assertEq(E.premio(b), expected, "premio(" + b + ")");
+        }
+      });
+
+      test("test_alvo (Bullseye / Lucky / Unlucky)", () => {
+        const cases = [
+          [54, "AO", 65, true, "Lucky"],
+          [60, "KO", 64, false, "Lucky"],
+          [65, null, 65, true, "Bullseye"],
+          [69, "KE", 65, true, "Unlucky"],
+          [70, "7E", 60, false, "Unlucky"],
+          [75, "6C", 75, true, "Unlucky"],
+        ];
+        for (const [t, c, f, ok, tipo] of cases) {
+          const r = E.resolver(65, t, c);
+          assertEq(r.final, f, "final t=" + t);
+          assertEq(r.ganhou, ok, "ganhou t=" + t);
+          assertEq(r.tipo, tipo, "tipo t=" + t);
+        }
+      });
+
+      test("test_marcar_e_desempate_maior_vs_todos", () => {
+        assertEq(E.marcar({ A: 6, B: 8, C: 7 }, "A", 75, false), { A: 6, B: 12, C: 11 });
+        assertEq(E.vencedoresPartida({ A: 4, B: 10, C: 11 }, "todos"), ["B", "C"]);
+        assertEq(E.vencedoresPartida({ A: 4, B: 10, C: 11 }, "maior"), ["C"]);
+        assertEq(E.vencedoresPartida({ A: 4, B: 10, C: 10 }, "maior"), ["B", "C"]);
+        assertEq(E.vencedoresPartida({ A: 6, B: 12, C: 11 }, "maior"), ["B"]);
+        assertEq(E.vencedoresPartida({ A: 9, B: 9, C: 9 }, "maior"), []);
+      });
+
+      test("test_trunfo_e_trocas", () => {
+        assertEq(B.escolherTrunfo(maoRef), "C");
+        const ds = B.escolherDescartes(maoRef, "C").slice().sort();
+        assertEq(ds, ["2E", "3O", "3P"]);
+        const allC = E.ORDEM.map((f) => f + "C");
+        assertEq(B.escolherDescartes(allC, "C"), []);
+      });
+
+      test("test_perfis_licitacao", () => {
+        assertEq(B.licitarFixo(66, 52, 0, 0, B.PERFIS["HA-B"]), 55);
+        assertEq(B.licitarFixo(66, 52, 9, 0, B.PERFIS["HA-B"]), 53);
+        assertEq(B.licitarFixo(66, 63, 0, 0, B.PERFIS["HA-B"]), null);
+        assertEq(B.licitarFixo(130, 115, 0, 0, B.PERFIS["HA-B"]), null);
+        assertEq(B.licitarFixo(66, null, 0, 0, B.PERFIS["HA-C"]), 45);
+        assertEq(B.licitarFixo(66, null, 0, 0, B.PERFIS["HA-A"]), 65);
+        assertEq(B.licitarFixo(66, 54, 0, 0, B.PERFIS["HA-D"]), null);
+      });
+
+      test("test_assistir_e_ganhar", () => {
+        assertEq(E.legais(maoRef, [{ seat: "B", card: "AP" }]), ["3P"]);
+        assertEq(E.ganhar([{ seat: "B", card: "AC" }, { seat: "C", card: "2E" }, { seat: "A", card: "7C" }], "E"), "C");
+        assertEq(E.ganhar([{ seat: "B", card: "KC" }, { seat: "C", card: "7C" }, { seat: "A", card: "AE" }], "P"), "C");
+      });
+
+      test("test_poupar_as_e_carregar_parceiro", () => {
+        const v1 = { eu: "A", mao: ["QC", "AC", "6C", "KC"], apostador: "A", aposta: 55, tr: "P", mesa: [["B", "2C"], ["C", "4C"]], jogadas: [], total: 0, descartes: [] };
+        assertEq(B.jogarCarta(v1), "6C");
+        const v2 = { eu: "A", mao: ["QC", "7C", "6C", "KC"], apostador: "B", aposta: 55, tr: "P", mesa: [["B", "2C"], ["C", "AC"]], jogadas: [], total: 0, descartes: [] };
+        assertEq(B.jogarCarta(v2), "7C");
+      });
+
+      test("test_alvo_provisorio_bullseye", () => {
+        const v1 = { eu: "A", mao: ["6P", "3O"], apostador: "A", aposta: 65, tr: "P", mesa: [["B", "2C"], ["C", "KC"]], jogadas: [], total: 61, descartes: [] };
+        assertEq(B.jogarCarta(v1), "6P");
+        const v2 = { eu: "A", mao: ["6P", "3O"], apostador: "A", aposta: 65, tr: "P", mesa: [["B", "2C"], ["C", "KC"]], jogadas: [], total: 65, descartes: [] };
+        assertEq(B.jogarCarta(v2), "3O");
+      });
+
+      test("test_modelo_tv_features_e_hipergeometrica", () => {
+        const mao4Ases = ["AC", "AE", "AO", "AP", "7C", "KC", "4C", "3O", "2E", "5P"];
+        const { feats, pV } = B.extrairFeatures(mao4Ases, 78.0, 2, [["A", null], ["B", 55]], "C");
+        assertEq(feats.length, 12);
+        assertEq(pV.length, 6);
+        assertClose(pV.reduce((a, b) => a + b, 0), 1.0, 1e-12);
+        assertEq(pV[5], 0.0, "0 Ases restantes");
+        assertClose(pV[4], 3.0 / 30.0, 1e-12, "3 setes restantes");
+        assertEq(feats[8], 1.0);
+        assertEq(feats[9], 0.5);
+        assertEq(feats[10], 1.0);
+        assertClose(feats[11], (55.0 - 45.0) / 30.0, 1e-12);
+      });
+
+      test("test_modelo_tv_convolucao_analitica_exata", () => {
+        const VALS = [0, 2, 3, 4, 10, 11];
+        const pV = [15 / 30, 3 / 30, 3 / 30, 3 / 30, 3 / 30, 3 / 30];
+        const pT = B.distribuicaoNormalDiscreta(62.0, 16.0);
+        assertClose(pT.reduce((a, b) => a + b, 0), 1.0, 1e-12);
+        for (const b of [45, 55, 65, 85, 110, 115]) {
+          let bruta = 0;
+          for (let t = 0; t <= 120; t++) {
+            for (let i = 0; i < 6; i++) {
+              const v = VALS[i];
+              const ok = t === b ? true : (t < b ? t + v : t - v) >= b;
+              if (ok) bruta += pT[t] * pV[i];
+            }
+          }
+          assertClose(B.probCumprirDeTv(pT, pV, b), bruta, 1e-11, "b=" + b);
+        }
+      });
+
+      test("test_simulacao_25_partidas_completas_com_bots_oficiais", () => {
+        const combos = [
+          ["HA-P2-DAG", "HA-DAG", "HA-B", "maior"],
+          ["HA-P2-DAG", "HA-P2-DAG", "HA-P2-DAG", "maior"],
+          ["HA-P2-DAG", "HA-C", "HA-A", "todos"],
+        ];
+        let totalRondas = 0;
+        for (let mIdx = 0; mIdx < 25; mIdx++) {
+          const [bA, bB, bC, rule] = combos[mIdx % combos.length];
+          const mc = new E.MatchController({
+            desempate: rule,
+            showPoints: false,
+            seats: {
+              A: { name: "A", isBot: true, botType: bA },
+              B: { name: "B", isBot: true, botType: bB },
+              C: { name: "C", isBot: true, botType: bC },
+            },
+          });
+          mc.startMatch();
+          let guard = 0;
+          while (mc.phase !== "MATCH_END" && guard++ < 2500) {
+            if (mc.phase === "AUCTION") {
+              const seat = mc.currentTurn;
+              const vista = mc.getBotAuctionVista(seat);
+              const bid = B.decideBid(mc.config.seats[seat].botType, vista, rule);
+              mc.applyBid(seat, bid);
+            } else if (mc.phase === "TRUMP") {
+              const seat = mc.apostador;
+              mc.applyTrump(seat, B.decideTrump(mc.config.seats[seat].botType, mc.hands[seat]));
+            } else if (mc.phase === "EXCHANGE") {
+              const seat = mc.apostador;
+              mc.applyExchange(seat, B.decideExchange(mc.config.seats[seat].botType, mc.hands[seat], mc.trump));
+            } else if (mc.phase === "PLAY") {
+              const seat = mc.currentTurn;
+              // Verificar privacidade da vista sanitizada
+              const pubView = mc.getSanitizedView(seat);
+              assertEq(pubView.visibleTrickPoints, null, "Pontos devem estar ocultos no modo Original!");
+              const card = B.decidePlay(mc.config.seats[seat].botType, mc.getBotPlayVista(seat));
+              mc.applyPlay(seat, card);
+            } else if (mc.phase === "TRICK_END") {
+              mc.advanceAfterTrick();
+            } else if (mc.phase === "ROUND_END") {
+              // Verificar invariante das 40 cartas e 120 pontos
+              const log = mc.roundLogs[mc.roundLogs.length - 1];
+              const seen = new Set();
+              for (const tr of log.vazas) for (const [, c] of tr.mesa) seen.add(c);
+              for (const c of log.descarte) seen.add(c);
+              const restoMonte = mc.monte.slice(mc.exchangeCount);
+              for (const c of restoMonte) seen.add(c);
+              assertEq(seen.size, 40, "40 cartas distintas");
+              let sumPts = 0;
+              for (const c of seen) sumPts += E.VALOR[c[0]];
+              assertEq(sumPts, 120, "120 pontos totais");
+              totalRondas++;
+              mc.nextRound();
+            }
+          }
+          assertEq(mc.phase, "MATCH_END", "Partida terminou corretamente");
+          assert(mc.winners.length >= 1, "Tem vencedor(es)");
+          totalRondas++;
+        }
+        lines.push("      (25 partidas completas simuladas = " + totalRondas + " rondas, 0 erros!)");
+      });
+
+      const sumEl = document.getElementById("summary");
+      sumEl.className = failed === 0 ? "pass" : "fail";
+      sumEl.textContent = (failed === 0 ? "TUDO PASSOU: " : "FALHAS: ") + passed + " passaram, " + failed + " falharam.";
+      document.getElementById("log").textContent = lines.join("\n");
+      window.__VERIFY_RESULT__ = { passed, failed, lines };
+    })();
+  </script>
+</body>
+</html>
