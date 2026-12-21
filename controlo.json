@@ -1,0 +1,45 @@
+{
+  "versao": "HA 1.0",
+  "python": "3.12.16",
+  "seed": 2027,
+  "agentes": [
+    "curta",
+    "curta",
+    "curta"
+  ],
+  "rotacao": false,
+  "partidas": 1000,
+  "rondas": 5282,
+  "apostas_forcadas": 686,
+  "aposta_media": 62.82,
+  "resolucoes": {
+    "Lucky": 4726,
+    "Unlucky": 531,
+    "Bullseye": 25
+  },
+  "trocas": {
+    "2": 1282,
+    "0": 1299,
+    "3": 1383,
+    "1": 1318
+  },
+  "vencedores": {
+    "C": 213,
+    "B": 242,
+    "AC": 99,
+    "A": 243,
+    "BC": 106,
+    "AB": 97
+  },
+  "desempenho": {
+    "curta": {
+      "presencas": 3000,
+      "vitorias_isoladas": 698,
+      "vitorias_partilhadas": 604,
+      "percentagem_com_vitoria": 43.4,
+      "rondas_a_solo": 5282,
+      "ganhas_a_solo": 598,
+      "percentagem_a_solo": 11.32
+    }
+  }
+}

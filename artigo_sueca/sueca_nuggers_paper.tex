@@ -1,0 +1,145 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=21mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,graphicx,booktabs,amsmath,xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue,pdftitle={Sueca Nuggers: uma primeira análise por simulação}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\abovecaptionskip}{5pt}
+\setlength{\belowcaptionskip}{2pt}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\arraystretch}{1.12}
+\definecolor{azul}{HTML}{205C77}
+\newcommand{\seca}[1]{\vspace{3pt}\section{#1}}
+\newcommand{\smallcap}[1]{\par\smallskip{\small #1}\par}
+\begin{document}
+{\small\color{azul}\textsc{Nota de investigação · Versão preliminar}}\par
+\vspace{5pt}
+{\LARGE\bfseries Sueca Nuggers: como decidir entre apostar e defender?}\par
+{\large Uma primeira análise do jogo por simulação}\par
+\vspace{3pt}
+{\color{azul}\rule{\linewidth}{0.8pt}}
+
+\textbf{Resumo.} A Sueca Nuggers é um jogo de cartas para três pessoas em que um leilão define quem joga sozinho contra os outros dois e qual o prémio da ronda. Neste trabalho estudamos a ligação entre a força da mão, o valor da aposta e a pontuação acumulada. Comparámos estratégias simuladas com diferentes níveis de agressividade e um agente que decide usando probabilidades e o marcador. Esse agente venceu 44,50\% das partidas contra um jogador equilibrado e um conservador, face a 35,77\% do equilibrado colocado na mesma posição experimental. Numa análise posterior de mais de um milhão de decisões de licitação, o limiar mediano de sucesso necessário para aceitar a menor aposta legal foi 42\%. O limiar variou sobretudo com a posição no marcador. Os resultados constituem uma primeira leitura do equilíbrio do jogo e ajudam a definir experiências futuras com jogadores humanos, agentes mais fortes e variantes de regras.
+
+\textbf{Palavras-chave:} jogos de cartas, estratégia de licitação, simulação, decisão sob incerteza.
+
+\seca{O jogo e as suas regras}
+A Sueca Nuggers conserva a força e os valores das cartas da sueca, acrescentando um leilão individual e uma última carta que pode alterar o resultado. O baralho tem 40 cartas e vale 120 pontos. Em cada naipe, a ordem da mais forte para a mais fraca é ás, sete, rei, valete, dama, seis, cinco, quatro, três e dois. As cinco primeiras valem 11, 10, 4, 3 e 2 pontos, respetivamente. As restantes valem zero.
+
+Cada pessoa recebe dez cartas e ficam dez no monte, de face para baixo. O leilão começa com uma aposta inteira entre 45 e 115. Quem licita tem de superar a aposta anterior e pode voltar a licitar depois de passar. Duas passagens consecutivas após uma aposta encerram o leilão. Se todos passarem sem aposta, um jogador sorteado assume 45. O apostador anuncia o trunfo, pode trocar até três cartas com o topo do monte e sai na primeira vaza. Jogam-se dez vazas, sendo obrigatório assistir ao naipe de saída quando possível. Ganha o trunfo mais forte, ou a carta mais forte do naipe de saída caso não haja trunfos.
+
+Se $T$ for o total das vazas do apostador e $B$ a aposta, um acerto exato ($T=B$) garante a ronda, o \emph{Bullseye}. Caso contrário revela-se a carta do topo que restou após a troca. O seu valor $v$ é somado a $T$ se $T<B$ (\emph{Lucky Card}) e subtraído se $T>B$ (\emph{Unlucky Card}). O apostador ganha se o total final for pelo menos $B$.
+
+O prémio em pontos de partida é $r=1+\lfloor(B-45)/10\rfloor$, entre 1 e 8. Se o apostador ganhar, recebe sozinho o prémio. Se perder, cada defensor recebe o prémio integral. Todos começam a zero e vence quem chegar a 10 ou mais. Se ambos os defensores chegarem à meta na mesma ronda, partilham a vitória. A pontuação acumulada dos três jogadores constitui o \emph{marcador}.
+
+\clearpage
+\seca{Metodologia}
+A pergunta central é quando vale a pena jogar sozinho e quando é preferível jogar em dupla. A hipótese inicial é que uma mão forte favorece a aposta, mas que a posição no marcador e o prémio podem alterar essa decisão. Utilizámos um simulador em Python que aplica as regras anteriores e separa a informação pública da informação privada de cada jogador [1].
+
+Num ensaio preliminar, um HA enfrentou dois agentes aleatórios e venceu 96,4\% das 1\,500 partidas (incluindo empates). A comparação seguinte utiliza agentes heurísticos, com a mesma competência a jogar as cartas.
+
+\textbf{Agentes.} O mesmo algoritmo heurístico (HA) avalia a mão, escolhe o trunfo, troca cartas e joga as vazas. A experiência altera apenas a política de licitação. Assim, as diferenças de desempenho dizem respeito às decisões de aposta, dentro da competência comum do simulador.
+\begin{center}
+\small
+\begin{tabular}{@{}lp{0.75\linewidth}@{}}
+\toprule Perfil & Decisão de licitação \\
+\midrule
+HA-B & Equilibrado, com desconto de 3 à nota da mão e reserva de 3 para subir de escalão. \\
+HA-C & Conservador, com desconto de 8 e reserva de 5. \\
+HA-M & Intermédio, com desconto de 5 e reserva de 4. \\
+HA-P0 & Estima probabilidades de vitória, usando o marcador fixo de 0--0--0. \\
+HA-P & Usa o mesmo modelo probabilístico com o marcador real. \\
+\bottomrule
+\end{tabular}
+\end{center}
+Os três primeiros perfis incluem ainda a regra original de urgência e de fim de partida. Para comparar os perfis, usaram-se as mesmas distribuições por ronda e lugar, rodando também as posições dos agentes. Os intervalos de confiança (IC) de 95\% foram estimados reamostrando os grupos emparelhados.
+
+\textbf{Probabilidade de sucesso.} Ajustámos uma regressão logística a 36\,000 contratos atribuídos experimentalmente, incluindo mãos e apostas pouco adequadas, e validámos o modelo noutros 12\,000 contratos. Para uma nota heurística $N$ e uma aposta $B$, a probabilidade estimada $p$ de cumprir o contrato é
+\[
+ p=\frac{1}{1+e^{-z}},\qquad z=-0{,}4533+1{,}2961\frac{N-55}{15}-1{,}5699\frac{B-55}{15}.
+\]
+Na validação, a frequência observada de sucesso foi 23,73\%, face a 23,58\% de previsão média. A média é baixa porque o protocolo atribui também apostas altas a mãos fracas. O modelo fornece uma primeira estimativa condicional à nota e à aposta.
+
+\textbf{Valor da partida.} Para cada marcador $s$, definimos $V(s)$ como a probabilidade de vencer a partida, incluindo uma vitória partilhada. Se $V_g$ e $V_p$ são os valores após ganhar ou perder a aposta e $V_d$ o valor esperado de passar, apostar tem valor $pV_g+(1-p)V_p$. Quando $V_g>V_p$, o limiar mínimo é
+\[
+ p_{\min}=\frac{V_d-V_p}{V_g-V_p}.
+\]
+O agente avalia a menor aposta legal e os escalões superiores, escolhendo a alternativa com maior probabilidade estimada de vencer a partida. O modelo inicial estima a distribuição de transições do marcador por uma política de referência. Na experiência mais extensa, a distribuição de transições foi simulada para cada marcador de forma explícita, e o efeito de passar foi estimado repetindo a decisão no mesmo estado do leilão.
+
+\clearpage
+\seca{Resultados: qual a estratégia mais eficaz?}
+A comparação inicial de 8\,800 partidas favoreceu a política equilibrada face às políticas agressiva e defensiva, com o conservador muito próximo [2].
+
+Foram então simuladas 27\,200 partidas distintas em três composições de mesa, correspondendo a 36\,000 observações do jogador em análise. Cada perfil enfrentou um HA-B e um HA-C em 4\,800 observações, além de 1\,200 contra dois HA-B e 1\,200 contra dois HA-C. Os mesmos índices de distribuição foram usados nas comparações [3].
+
+\begin{center}
+\includegraphics[width=\linewidth]{figuras/perfis.pdf}
+\smallcap{\textbf{Figura 1.} Desempenho de cinco perfis perante um HA-B e um HA-C. A soma das vitórias individuais e partilhadas dá a taxa total de vitória. O sucesso a solo é a fração dos contratos do perfil que este cumpre.}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule Perfil & Dois HA-B & Um HA-B e um HA-C & Dois HA-C \\
+\midrule
+HA-B & 35,67\% & 35,77\% & 35,17\% \\
+HA-C & 36,33\% & 37,15\% & 36,25\% \\
+HA-M & 38,42\% & 38,42\% & 37,25\% \\
+HA-P0 & 39,33\% & 39,77\% & 39,92\% \\
+\textbf{HA-P} & \textbf{42,50\%} & \textbf{44,50\%} & \textbf{42,58\%} \\
+\bottomrule
+\end{tabular}
+\smallcap{\textbf{Tabela 1.} Probabilidade de vitória individual ou partilhada, por composição de mesa.}
+\end{center}
+
+O HA-P apresentou a melhor taxa de vitória nas três composições. Perante um HA-B e um HA-C, melhorou em 8,73 pontos percentuais (pp) face ao equilibrado (IC 95\%: 7,31 a 10,10 pp). A utilização do marcador aumentou o desempenho em 4,73 pp face ao HA-P0 (IC: 3,62 a 5,85 pp). O perfil intermédio também melhorou face ao equilibrado.
+
+O HA-P foi apostador em 44,33\% das rondas (aposta média 50,95). O conservador foi apostador em 28,14\% (aposta média 50,14) e cumpriu mais contratos proporcionalmente: 66,26\% face a 58,31\%.
+
+\noindent\makebox[\linewidth]{\includegraphics[width=0.76\linewidth]{figuras/diferencas.pdf}}
+\smallcap{\textbf{Figura 2.} Diferenças emparelhadas na taxa de vitória e IC 95\%. As quatro primeiras comparações usam a mesa mista de 4\,800 observações por perfil. A última usa 15\,000 pares novos, na mesa de lugares fixos.}
+\clearpage
+\seca{O limiar varia com o marcador e a aposta}
+Para estudar a variação ao longo da partida, simulámos cada um dos 1\,000 marcadores não terminais com 5\,000 distribuições comuns (5 milhões de leilões). Reutilizaram-se os resultados de contratos idênticos na mesma distribuição, num total de 46\,643 contratos distintos jogados. A amostra de desenvolvimento de 20\,000 partidas permitiu repetir a ação de passar em 434\,137 decisões, mantendo a distribuição e as políticas posteriores.
+
+Numa nova amostra de 50\,000 partidas entre HA-P, HA-B e HA-C, com lugares fixos, observaram-se todos os 1\,000 marcadores, 1\,083\,668 decisões de licitação do HA-P e 8\,368\,307 alternativas representativas de prémios legais. A mediana do limiar na menor aposta legal foi 42\%, com 50\% das observações entre 37\% e 48\% e 90\% entre 28\% e 62\% [4]. Estes intervalos descrevem a distribuição das decisões.
+
+\begin{center}
+\includegraphics[width=\linewidth]{figuras/limiares.pdf}
+\smallcap{\textbf{Figura 3.} a) Mediana e intervalo central de 50\% para a menor aposta legal, por posição e maior pontuação no marcador. b) Mediana, percentis 5 e 95 e intervalo central de 50\% por escalão das propostas representativas legais. A linha laranja apresenta a probabilidade de sucesso estimada média. Os limiares exteriores a 0--100\% foram saturados para mostrar os quantis.}
+\end{center}
+
+A diferença entre posições aumenta com o progresso da partida. Quando o maior marcador está entre 7 e 8 pontos, a mediana é 49\% para quem está em vantagem e 35\% para quem está em desvantagem. Quando perder a menor aposta legal terminaria a partida mas ganhar permitiria continuar, a mediana desce para 32\%. Quando apenas ganhar termina a partida, sobe para 54\%.
+
+A dispersão cresce com o prémio. Entre as propostas legais avaliadas no primeiro escalão (45--54), 63,95\% superavam o limiar. No escalão de 65--74 eram 5,32\%, e no de 85--94 eram 0,84\%. Aproximadamente 96\% das propostas efetivamente feitas pelo HA-P ficaram nos dois escalões inferiores. Os contratos muito altos aparecem sobretudo nas situações em que passar tem pouco valor estratégico.
+
+Importa distinguir a distribuição dos limiares das probabilidades de sucesso. Um limiar reduzido pode justificar aceitar um risco elevado numa determinada situação, mas a aposta escolhida depende também do valor esperado das restantes alternativas legais.
+
+\clearpage
+\seca{Discussão e conclusões intermédias}
+
+
+\textbf{O que parece funcionar.} A estrutura de pontuação cria uma tensão entre tomar a iniciativa e defender. A presença de dois vencedores potenciais na defesa torna o risco de uma aposta alta especialmente relevante. A intenção de proteger uma vantagem ou recuperar de uma desvantagem modifica a decisão racional de licitar. O efeito do marcador é apoiado pela comparação entre HA-P e HA-P0. O jogo apresenta, portanto, uma dimensão de decisão que vai além da força imediata da mão.
+
+\textbf{O que a experiência põe em causa.} Uma política que aposta demasiado alto cede frequentemente prémios maiores aos adversários. Uma política muito conservadora ganha mais contratos em proporção, mas tem menos oportunidades de pontuar. E aumentar a precisão do cálculo dos limiares, mantendo a avaliação da mão, pode ter um retorno limitado. A estimativa de valor por marcador e de passar mais detalhada alterou 10,37\% das decisões originais. Em 15\,000 pares novos de partidas, o HA-P venceu 43,087\% e a nova política 43,093\% (diferença de 0,007 pp, IC 95\% de $-0,52$ a $+0,53$ pp). A diferença global ficou essencialmente nula.
+
+\textbf{Limitações.} Os jogadores simulados partilham um único algoritmo de jogo de cartas. O modelo de sucesso resume a mão numa nota e ignora parte da informação que os adversários revelam ao licitar. As apostas extremas têm poucas ocorrências efetivas, e o valor da partida depende da política dos jogadores. As vitórias partilhadas contam integralmente para cada vencedor. Os leilões de marcadores comuns reutilizam distribuições e, portanto, não representam milhões de observações de cartas independentes. Seria prematuro inferir equilíbrio universal ou desempenho humano a partir destas amostras.
+
+\textbf{Propostas para investigação futura.} (i) Jogar partidas com pessoas de experiência diversa, registando mãos, decisões, duração e perceção de justiça ou diversão. (ii) Calibrar o sucesso a solo usando características adicionais da mão, a informação das apostas e agentes adversários de competência diferente. (iii) Comparar a regra da última carta com versões sem correção e com outras correções, usando as mesmas distribuições. (iv) Variar isoladamente os escalões de prémio, a aposta mínima e máxima, o número de trocas e a meta de 10 pontos. (v) Repetir a avaliação contabilizando uma vitória partilhada com meia vitória e estudar jogo em mesas de três agentes semelhantes. Cada alteração deverá ser comparada com a versão original, em partidas emparelhadas e com sementes de avaliação separadas.
+
+\textbf{Conclusão.} A principal descoberta inicial é que a licitação adaptativa melhora o desempenho nos cenários estudados. Uma estratégia que aceita contratos relativamente acessíveis, protegendo a vantagem e aumentando o risco em desvantagem, demonstrou eficácia. Os resultados fornecem uma base quantitativa para investigar refinamentos das regras e para organizar testes humanos.
+
+\vspace{3pt}{\small\color{azul}\textbf{Fontes e reprodução}}\par
+{\footnotesize
+[1] Sueca Nuggers, regulamento v. 1.0 e motor HA (\texttt{Sueca\_Nuggers.md}, \texttt{sueca\_ha.py}).\par
+[2] Experiência 1.1, \texttt{resultados\_licitacao.json}, semente 2028.\par
+[3] Experiência 1.2, \texttt{EXPERIENCIA\_MARCADOR.md}, sementes 2029--2031.\par
+[4] Experiência 1.3, \texttt{EXPERIENCIA\_LIMIARES.md}, sementes 2034--2037.\par
+Os dados e scripts integram o projeto Sueca Nuggers. Figuras de \texttt{gerar\_figuras.py} em Matplotlib e Seaborn.}
+\end{document}
+
+
