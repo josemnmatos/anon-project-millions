@@ -2,6 +2,7 @@
 import argparse
 import json
 import random
+import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
@@ -9,15 +10,19 @@ from itertools import combinations, permutations
 from pathlib import Path
 from statistics import mean
 
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "motor") not in sys.path:
+    sys.path.insert(0, str(ROOT / "motor"))
+
 import sueca_ha as s
 
 PERFIS = tuple(t for t in s.PERFIS if t != "HA")
 BASE = "HA-B"
 
 
-def medir(seed, indice, tipos, politicas=None, marcador=False):
+def medir(seed, indice, tipos, politicas=None, marcador=False, desempate="todos"):
     agentes = dict(zip(s.JOGADORES, tipos))
-    vencedores, rondas = s.partida(seed, indice, agentes, politicas=politicas)
+    vencedores, rondas = s.partida(seed, indice, agentes, politicas=politicas, desempate=desempate)
     dados = {j: Counter(partidas=1, isoladas=int(vencedores == j),
                         partilhadas=int(j in vencedores and len(vencedores) > 1),
                         derrotas=int(j not in vencedores), rondas=len(rondas))

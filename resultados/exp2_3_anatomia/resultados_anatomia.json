@@ -1,0 +1,1157 @@
+{
+  "experiencia": "2.3-anatomia-do-jogo-e-estilos",
+  "seed": 2045,
+  "n_autojogo_por_regra": 6000,
+  "grupos_estilos_bc": 500,
+  "grupos_estilos_forte": 600,
+  "duracao_execucao_s": 240.3,
+  "autojogo_equilibrio": {
+    "maior": {
+      "partidas": 6000,
+      "rondas": 44244,
+      "duracao_partida": {
+        "media": 7.37,
+        "mediana": 7,
+        "p5": 5,
+        "p25": 6,
+        "p75": 9,
+        "p95": 10,
+        "min": 3,
+        "max": 15,
+        "distribuicao_pct": {
+          "3": 0.15,
+          "4": 3.85,
+          "5": 11.7,
+          "6": 18.03,
+          "7": 21.77,
+          "8": 18.57,
+          "9": 13.22,
+          "10": 7.73,
+          "11": 2.9,
+          "12": 1.52,
+          "13": 0.4,
+          "14": 0.13,
+          "15": 0.03
+        }
+      },
+      "final_marcador_pct": {
+        "empate_exato": 32.62,
+        "empate_desigual": 0.0,
+        "margem_1": 11.82,
+        "margem_2_3": 26.1,
+        "margem_4_mais": 29.47
+      },
+      "lideranca_e_reviravolta": {
+        "primeiro_a_pontuar_equidade_pct": 48.67,
+        "primeiro_aos_5_equidade_pct": 71.2,
+        "primeiro_aos_8_equidade_pct": 80.66,
+        "partidas_com_reviravolta_2pts_pct": 19.75,
+        "partidas_com_reviravolta_4pts_pct": 3.35
+      },
+      "dinamica_leilao": {
+        "todos_passam_pct": 0.71,
+        "sem_oposicao_pct": 26.94,
+        "disputa_2_pct": 54.52,
+        "disputa_3_pct": 17.83,
+        "reentrada_pct": 5.55,
+        "lances_medios_por_ronda": 4.73,
+        "aposta_abertura_media": 49.01,
+        "subida_media_em_disputa": 11.34
+      },
+      "destinos_contratos": {
+        "global_contratos": {
+          "vitoria_blindada": 22.5,
+          "sobreviveu_unlucky": 15.62,
+          "bullseye": 2.18,
+          "salvo_lucky": 6.95,
+          "afundado_unlucky": 5.31,
+          "derrota_clara": 47.43,
+          "n": 44244,
+          "sucesso_total_pct": 47.26,
+          "inversao_pela_carta_pct": 12.26
+        },
+        "por_faixa": {
+          "1_45_54": {
+            "vitoria_blindada": 29.27,
+            "sobreviveu_unlucky": 17.84,
+            "bullseye": 2.51,
+            "salvo_lucky": 8.83,
+            "afundado_unlucky": 7.29,
+            "derrota_clara": 34.26,
+            "n": 12822,
+            "sucesso_total_pct": 58.45,
+            "inversao_pela_carta_pct": 16.12
+          },
+          "2_55_64": {
+            "vitoria_blindada": 23.18,
+            "sobreviveu_unlucky": 16.45,
+            "bullseye": 2.28,
+            "salvo_lucky": 6.88,
+            "afundado_unlucky": 5.4,
+            "derrota_clara": 45.81,
+            "n": 20885,
+            "sucesso_total_pct": 48.8,
+            "inversao_pela_carta_pct": 12.28
+          },
+          "3_65_74": {
+            "vitoria_blindada": 15.74,
+            "sobreviveu_unlucky": 13.3,
+            "bullseye": 1.86,
+            "salvo_lucky": 5.57,
+            "afundado_unlucky": 3.29,
+            "derrota_clara": 60.25,
+            "n": 7579,
+            "sucesso_total_pct": 36.47,
+            "inversao_pela_carta_pct": 8.85
+          },
+          "4_75_84": {
+            "vitoria_blindada": 8.61,
+            "sobreviveu_unlucky": 8.56,
+            "bullseye": 1.29,
+            "salvo_lucky": 4.19,
+            "afundado_unlucky": 1.9,
+            "derrota_clara": 75.45,
+            "n": 1788,
+            "sucesso_total_pct": 22.65,
+            "inversao_pela_carta_pct": 6.1
+          },
+          "5p_85_115": {
+            "vitoria_blindada": 1.2,
+            "sobreviveu_unlucky": 2.31,
+            "bullseye": 0.26,
+            "salvo_lucky": 0.94,
+            "afundado_unlucky": 0.34,
+            "derrota_clara": 94.96,
+            "n": 1170,
+            "sucesso_total_pct": 4.7,
+            "inversao_pela_carta_pct": 1.28
+          }
+        },
+        "carta_virada_pct": {
+          "zero_0": 49.67,
+          "figura_2_4": 30.2,
+          "alta_10_11": 20.13
+        }
+      },
+      "anatomia_cartas": {
+        "pontos_vaza_T": {
+          "media": 54.43,
+          "std": 16.62,
+          "p10": 34,
+          "p25": 43,
+          "mediana": 54,
+          "p75": 65,
+          "p90": 76
+        },
+        "vazas_ganhas_dist_pct": {
+          "0": 0.0,
+          "1": 0.04,
+          "2": 0.29,
+          "3": 2.58,
+          "4": 8.83,
+          "5": 18.81,
+          "6": 25.75,
+          "7": 23.65,
+          "8": 14.05,
+          "9": 4.67,
+          "10": 1.33
+        },
+        "por_trunfos_iniciais": {
+          "ate_2": {
+            "n": 64,
+            "quota_pct": 0.14,
+            "aposta_media": 57.06,
+            "t_medio": 55.47,
+            "t_std": 15.82,
+            "vazas_medias": 5.41,
+            "sucesso_pct": 46.88,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "3": {
+            "n": 9604,
+            "quota_pct": 21.71,
+            "aposta_media": 54.01,
+            "t_medio": 50.89,
+            "t_std": 15.47,
+            "vazas_medias": 5.48,
+            "sucesso_pct": 46.73,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "4": {
+            "n": 22702,
+            "quota_pct": 51.31,
+            "aposta_media": 56.71,
+            "t_medio": 54.64,
+            "t_std": 16.43,
+            "vazas_medias": 6.23,
+            "sucesso_pct": 48.66,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "5": {
+            "n": 9720,
+            "quota_pct": 21.97,
+            "aposta_media": 60.14,
+            "t_medio": 56.66,
+            "t_std": 17.14,
+            "vazas_medias": 6.84,
+            "sucesso_pct": 45.43,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "6_mais": {
+            "n": 2154,
+            "quota_pct": 4.87,
+            "aposta_media": 63.17,
+            "t_medio": 57.87,
+            "t_std": 18.28,
+            "vazas_medias": 7.37,
+            "sucesso_pct": 43.13,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          }
+        },
+        "por_comando_trunfo": {
+          "A_e_7": {
+            "n": 10047,
+            "quota_pct": 22.71,
+            "aposta_media": 60.78,
+            "t_medio": 61.54,
+            "t_std": 17.24,
+            "vazas_medias": 7.06,
+            "sucesso_pct": 53.74,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "so_A": {
+            "n": 12600,
+            "quota_pct": 28.48,
+            "aposta_media": 57.14,
+            "t_medio": 55.02,
+            "t_std": 15.9,
+            "vazas_medias": 6.39,
+            "sucesso_pct": 48.06,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "so_7": {
+            "n": 13893,
+            "quota_pct": 31.4,
+            "aposta_media": 56.35,
+            "t_medio": 52.82,
+            "t_std": 15.27,
+            "vazas_medias": 5.89,
+            "sucesso_pct": 45.97,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "sem_A_nem_7": {
+            "n": 7704,
+            "quota_pct": 17.41,
+            "aposta_media": 54.1,
+            "t_medio": 47.1,
+            "t_std": 15.46,
+            "vazas_medias": 5.66,
+            "sucesso_pct": 39.82,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          }
+        },
+        "por_ases_laterais": {
+          "0": {
+            "n": 11610,
+            "quota_pct": 26.24,
+            "aposta_media": 57.15,
+            "t_medio": 48.62,
+            "t_std": 16.72,
+            "vazas_medias": 6.1,
+            "sucesso_pct": 36.41,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "1": {
+            "n": 21557,
+            "quota_pct": 48.72,
+            "aposta_media": 57.0,
+            "t_medio": 54.79,
+            "t_std": 16.03,
+            "vazas_medias": 6.29,
+            "sucesso_pct": 47.65,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "2": {
+            "n": 10063,
+            "quota_pct": 22.74,
+            "aposta_media": 57.49,
+            "t_medio": 59.36,
+            "t_std": 15.68,
+            "vazas_medias": 6.32,
+            "sucesso_pct": 56.85,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "3": {
+            "n": 1014,
+            "quota_pct": 2.29,
+            "aposta_media": 58.77,
+            "t_medio": 64.39,
+            "t_std": 14.52,
+            "vazas_medias": 6.5,
+            "sucesso_pct": 67.95,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          }
+        },
+        "por_falhas_iniciais": {
+          "0": {
+            "n": 36764,
+            "quota_pct": 83.09,
+            "aposta_media": 56.6,
+            "t_medio": 54.07,
+            "t_std": 16.4,
+            "vazas_medias": 6.17,
+            "sucesso_pct": 47.7,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "1": {
+            "n": 7381,
+            "quota_pct": 16.68,
+            "aposta_media": 60.04,
+            "t_medio": 56.12,
+            "t_std": 17.51,
+            "vazas_medias": 6.67,
+            "sucesso_pct": 45.01,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "2_mais": {
+            "n": 99,
+            "quota_pct": 0.22,
+            "aposta_media": 64.09,
+            "t_medio": 60.47,
+            "t_std": 19.16,
+            "vazas_medias": 7.6,
+            "sucesso_pct": 50.51,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          }
+        },
+        "por_trocas": {
+          "0": {
+            "n": 462,
+            "quota_pct": 1.04,
+            "aposta_media": 56.99,
+            "t_medio": 59.24,
+            "t_std": 15.02,
+            "vazas_medias": 6.86,
+            "sucesso_pct": 56.71,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "1": {
+            "n": 2914,
+            "quota_pct": 6.59,
+            "aposta_media": 57.72,
+            "t_medio": 59.31,
+            "t_std": 15.51,
+            "vazas_medias": 6.7,
+            "sucesso_pct": 56.28,
+            "pts_descartados_medios": 0.47,
+            "pts_comprados_medios": 2.5,
+            "trunfos_comprados_medios": 0.21,
+            "compra_carta_util_pct": 31.81
+          },
+          "2": {
+            "n": 8126,
+            "quota_pct": 18.37,
+            "aposta_media": 57.64,
+            "t_medio": 58.12,
+            "t_std": 16.0,
+            "vazas_medias": 6.57,
+            "sucesso_pct": 54.12,
+            "pts_descartados_medios": 1.25,
+            "pts_comprados_medios": 5.48,
+            "trunfos_comprados_medios": 0.39,
+            "compra_carta_util_pct": 55.75
+          },
+          "3": {
+            "n": 32742,
+            "quota_pct": 74.0,
+            "aposta_media": 57.03,
+            "t_medio": 53.01,
+            "t_std": 16.65,
+            "vazas_medias": 6.13,
+            "sucesso_pct": 44.62,
+            "pts_descartados_medios": 2.21,
+            "pts_comprados_medios": 9.36,
+            "trunfos_comprados_medios": 0.59,
+            "compra_carta_util_pct": 76.53
+          }
+        }
+      }
+    },
+    "todos": {
+      "partidas": 6000,
+      "rondas": 58630,
+      "duracao_partida": {
+        "media": 9.77,
+        "mediana": 10,
+        "p5": 6,
+        "p25": 8,
+        "p75": 11,
+        "p95": 13,
+        "min": 3,
+        "max": 18,
+        "distribuicao_pct": {
+          "3": 0.02,
+          "4": 0.08,
+          "5": 1.28,
+          "6": 4.55,
+          "7": 9.58,
+          "8": 13.87,
+          "9": 16.82,
+          "10": 16.93,
+          "11": 15.68,
+          "12": 10.17,
+          "13": 6.38,
+          "14": 3.07,
+          "15": 1.25,
+          "16": 0.22,
+          "17": 0.08,
+          "18": 0.02
+        }
+      },
+      "final_marcador_pct": {
+        "empate_exato": 11.85,
+        "empate_desigual": 35.63,
+        "margem_1": 4.48,
+        "margem_2_3": 22.75,
+        "margem_4_mais": 25.28
+      },
+      "lideranca_e_reviravolta": {
+        "primeiro_a_pontuar_equidade_pct": 44.25,
+        "primeiro_aos_5_equidade_pct": 60.95,
+        "primeiro_aos_8_equidade_pct": 71.13,
+        "partidas_com_reviravolta_2pts_pct": 19.37,
+        "partidas_com_reviravolta_4pts_pct": 4.0
+      },
+      "dinamica_leilao": {
+        "todos_passam_pct": 0.29,
+        "sem_oposicao_pct": 27.3,
+        "disputa_2_pct": 56.16,
+        "disputa_3_pct": 16.25,
+        "reentrada_pct": 1.94,
+        "lances_medios_por_ronda": 3.73,
+        "aposta_abertura_media": 47.52,
+        "subida_media_em_disputa": 8.0
+      },
+      "destinos_contratos": {
+        "global_contratos": {
+          "vitoria_blindada": 29.87,
+          "sobreviveu_unlucky": 18.26,
+          "bullseye": 2.27,
+          "salvo_lucky": 7.22,
+          "afundado_unlucky": 6.29,
+          "derrota_clara": 36.09,
+          "n": 58630,
+          "sucesso_total_pct": 57.62,
+          "inversao_pela_carta_pct": 13.51
+        },
+        "por_faixa": {
+          "1_45_54": {
+            "vitoria_blindada": 31.14,
+            "sobreviveu_unlucky": 18.92,
+            "bullseye": 2.45,
+            "salvo_lucky": 8.72,
+            "afundado_unlucky": 7.8,
+            "derrota_clara": 30.96,
+            "n": 25863,
+            "sucesso_total_pct": 61.23,
+            "inversao_pela_carta_pct": 16.52
+          },
+          "2_55_64": {
+            "vitoria_blindada": 30.82,
+            "sobreviveu_unlucky": 18.68,
+            "bullseye": 2.24,
+            "salvo_lucky": 6.51,
+            "afundado_unlucky": 5.55,
+            "derrota_clara": 36.2,
+            "n": 26997,
+            "sucesso_total_pct": 58.25,
+            "inversao_pela_carta_pct": 12.06
+          },
+          "3_65_74": {
+            "vitoria_blindada": 23.03,
+            "sobreviveu_unlucky": 15.2,
+            "bullseye": 1.8,
+            "salvo_lucky": 4.22,
+            "afundado_unlucky": 3.2,
+            "derrota_clara": 52.55,
+            "n": 4599,
+            "sucesso_total_pct": 44.25,
+            "inversao_pela_carta_pct": 7.41
+          },
+          "4_75_84": {
+            "vitoria_blindada": 8.15,
+            "sobreviveu_unlucky": 7.0,
+            "bullseye": 0.8,
+            "salvo_lucky": 2.76,
+            "afundado_unlucky": 2.76,
+            "derrota_clara": 78.53,
+            "n": 871,
+            "sucesso_total_pct": 18.71,
+            "inversao_pela_carta_pct": 5.51
+          },
+          "5p_85_115": {
+            "vitoria_blindada": 2.33,
+            "sobreviveu_unlucky": 3.0,
+            "bullseye": 0.0,
+            "salvo_lucky": 1.33,
+            "afundado_unlucky": 0.0,
+            "derrota_clara": 93.33,
+            "n": 300,
+            "sucesso_total_pct": 6.67,
+            "inversao_pela_carta_pct": 1.33
+          }
+        },
+        "carta_virada_pct": {
+          "zero_0": 49.72,
+          "figura_2_4": 30.41,
+          "alta_10_11": 19.87
+        }
+      },
+      "anatomia_cartas": {
+        "pontos_vaza_T": {
+          "media": 55.66,
+          "std": 16.15,
+          "p10": 36,
+          "p25": 44,
+          "mediana": 55,
+          "p75": 66,
+          "p90": 77
+        },
+        "vazas_ganhas_dist_pct": {
+          "0": 0.0,
+          "1": 0.02,
+          "2": 0.18,
+          "3": 1.69,
+          "4": 7.55,
+          "5": 18.19,
+          "6": 26.2,
+          "7": 24.68,
+          "8": 14.95,
+          "9": 5.14,
+          "10": 1.41
+        },
+        "por_trunfos_iniciais": {
+          "ate_2": {
+            "n": 91,
+            "quota_pct": 0.16,
+            "aposta_media": 54.63,
+            "t_medio": 55.03,
+            "t_std": 17.0,
+            "vazas_medias": 5.32,
+            "sucesso_pct": 47.25,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "3": {
+            "n": 12468,
+            "quota_pct": 21.27,
+            "aposta_media": 51.19,
+            "t_medio": 52.45,
+            "t_std": 14.82,
+            "vazas_medias": 5.6,
+            "sucesso_pct": 56.0,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "4": {
+            "n": 29990,
+            "quota_pct": 51.15,
+            "aposta_media": 52.96,
+            "t_medio": 55.91,
+            "t_std": 15.99,
+            "vazas_medias": 6.34,
+            "sucesso_pct": 59.36,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "5": {
+            "n": 13098,
+            "quota_pct": 22.34,
+            "aposta_media": 55.12,
+            "t_medio": 57.46,
+            "t_std": 16.73,
+            "vazas_medias": 6.91,
+            "sucesso_pct": 56.59,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "6_mais": {
+            "n": 2983,
+            "quota_pct": 5.09,
+            "aposta_media": 57.67,
+            "t_medio": 58.69,
+            "t_std": 18.28,
+            "vazas_medias": 7.45,
+            "sucesso_pct": 51.69,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          }
+        },
+        "por_comando_trunfo": {
+          "A_e_7": {
+            "n": 14477,
+            "quota_pct": 24.69,
+            "aposta_media": 56.24,
+            "t_medio": 61.69,
+            "t_std": 17.09,
+            "vazas_medias": 7.08,
+            "sucesso_pct": 63.15,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "so_A": {
+            "n": 17374,
+            "quota_pct": 29.63,
+            "aposta_media": 53.03,
+            "t_medio": 55.76,
+            "t_std": 15.67,
+            "vazas_medias": 6.45,
+            "sucesso_pct": 58.02,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "so_7": {
+            "n": 18173,
+            "quota_pct": 31.0,
+            "aposta_media": 52.39,
+            "t_medio": 53.7,
+            "t_std": 14.86,
+            "vazas_medias": 5.96,
+            "sucesso_pct": 55.71,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "sem_A_nem_7": {
+            "n": 8606,
+            "quota_pct": 14.68,
+            "aposta_media": 50.84,
+            "t_medio": 49.44,
+            "t_std": 14.71,
+            "vazas_medias": 5.84,
+            "sucesso_pct": 51.51,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          }
+        },
+        "por_ases_laterais": {
+          "0": {
+            "n": 13471,
+            "quota_pct": 22.98,
+            "aposta_media": 52.86,
+            "t_medio": 50.48,
+            "t_std": 16.24,
+            "vazas_medias": 6.33,
+            "sucesso_pct": 47.03,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "1": {
+            "n": 29355,
+            "quota_pct": 50.07,
+            "aposta_media": 53.05,
+            "t_medio": 55.77,
+            "t_std": 15.75,
+            "vazas_medias": 6.39,
+            "sucesso_pct": 58.18,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "2": {
+            "n": 14353,
+            "quota_pct": 24.48,
+            "aposta_media": 54.0,
+            "t_medio": 59.43,
+            "t_std": 15.58,
+            "vazas_medias": 6.33,
+            "sucesso_pct": 64.68,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "3": {
+            "n": 1451,
+            "quota_pct": 2.47,
+            "aposta_media": 55.8,
+            "t_medio": 64.27,
+            "t_std": 14.51,
+            "vazas_medias": 6.5,
+            "sucesso_pct": 74.71,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          }
+        },
+        "por_falhas_iniciais": {
+          "0": {
+            "n": 48805,
+            "quota_pct": 83.24,
+            "aposta_media": 52.94,
+            "t_medio": 55.32,
+            "t_std": 15.91,
+            "vazas_medias": 6.28,
+            "sucesso_pct": 57.92,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "1": {
+            "n": 9692,
+            "quota_pct": 16.53,
+            "aposta_media": 55.07,
+            "t_medio": 57.3,
+            "t_std": 17.21,
+            "vazas_medias": 6.79,
+            "sucesso_pct": 56.12,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "2_mais": {
+            "n": 133,
+            "quota_pct": 0.23,
+            "aposta_media": 57.43,
+            "t_medio": 59.45,
+            "t_std": 19.21,
+            "vazas_medias": 7.58,
+            "sucesso_pct": 54.89,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          }
+        },
+        "por_trocas": {
+          "0": {
+            "n": 660,
+            "quota_pct": 1.13,
+            "aposta_media": 54.56,
+            "t_medio": 59.46,
+            "t_std": 14.69,
+            "vazas_medias": 6.86,
+            "sucesso_pct": 62.42,
+            "pts_descartados_medios": 0.0,
+            "pts_comprados_medios": 0.0,
+            "trunfos_comprados_medios": 0.0,
+            "compra_carta_util_pct": 0.0
+          },
+          "1": {
+            "n": 4121,
+            "quota_pct": 7.03,
+            "aposta_media": 54.26,
+            "t_medio": 59.69,
+            "t_std": 15.51,
+            "vazas_medias": 6.73,
+            "sucesso_pct": 66.42,
+            "pts_descartados_medios": 0.48,
+            "pts_comprados_medios": 2.57,
+            "trunfos_comprados_medios": 0.2,
+            "compra_carta_util_pct": 32.2
+          },
+          "2": {
+            "n": 11481,
+            "quota_pct": 19.58,
+            "aposta_media": 53.98,
+            "t_medio": 58.34,
+            "t_std": 15.85,
+            "vazas_medias": 6.59,
+            "sucesso_pct": 62.19,
+            "pts_descartados_medios": 1.25,
+            "pts_comprados_medios": 5.47,
+            "trunfos_comprados_medios": 0.37,
+            "compra_carta_util_pct": 55.2
+          },
+          "3": {
+            "n": 42368,
+            "quota_pct": 72.26,
+            "aposta_media": 53.01,
+            "t_medio": 54.48,
+            "t_std": 16.16,
+            "vazas_medias": 6.26,
+            "sucesso_pct": 55.45,
+            "pts_descartados_medios": 2.25,
+            "pts_comprados_medios": 9.39,
+            "trunfos_comprados_medios": 0.58,
+            "compra_carta_util_pct": 76.77
+          }
+        }
+      }
+    }
+  },
+  "comparacao_estilos_maior": {
+    "contra_HA_B_e_HA_C": {
+      "curta": {
+        "grupos": 500,
+        "partidas": 3000,
+        "equidade_pct": 0.1,
+        "equidade_ic95": [
+          0.0,
+          0.23
+        ],
+        "vitoria_isolada_pct": 0.1,
+        "empate_pct": 0.0,
+        "ataques_pct": 47.71,
+        "aposta_media": 54.9,
+        "premio_medio": 1.54,
+        "sucesso_ataque_pct": 5.89,
+        "salvo_lucky_pct": 2.08,
+        "afundado_unlucky_pct": 0.66,
+        "pts_ataque_por_partida": 0.25,
+        "pts_defesa_por_partida": 1.68,
+        "quota_pts_ataque_pct": 12.97,
+        "pts_oferecidos_aos_rivais_por_partida": 11.69
+      },
+      "HA-A": {
+        "grupos": 500,
+        "partidas": 3000,
+        "equidade_pct": 26.42,
+        "equidade_ic95": [
+          24.68,
+          28.12
+        ],
+        "vitoria_isolada_pct": 25.6,
+        "empate_pct": 1.63,
+        "ataques_pct": 49.21,
+        "aposta_media": 56.83,
+        "premio_medio": 2.11,
+        "sucesso_ataque_pct": 43.96,
+        "salvo_lucky_pct": 8.34,
+        "afundado_unlucky_pct": 5.32,
+        "pts_ataque_por_partida": 3.33,
+        "pts_defesa_por_partida": 2.78,
+        "quota_pts_ataque_pct": 54.46,
+        "pts_oferecidos_aos_rivais_por_partida": 9.47
+      },
+      "HA-D": {
+        "grupos": 500,
+        "partidas": 3000,
+        "equidade_pct": 30.13,
+        "equidade_ic95": [
+          29.0,
+          31.43
+        ],
+        "vitoria_isolada_pct": 28.6,
+        "empate_pct": 3.07,
+        "ataques_pct": 26.72,
+        "aposta_media": 52.09,
+        "premio_medio": 1.67,
+        "sucesso_ataque_pct": 61.89,
+        "salvo_lucky_pct": 7.34,
+        "afundado_unlucky_pct": 6.89,
+        "pts_ataque_por_partida": 2.7,
+        "pts_defesa_por_partida": 4.55,
+        "quota_pts_ataque_pct": 37.22,
+        "pts_oferecidos_aos_rivais_por_partida": 3.72
+      },
+      "HA-C": {
+        "grupos": 500,
+        "partidas": 3000,
+        "equidade_pct": 33.27,
+        "equidade_ic95": [
+          32.37,
+          34.18
+        ],
+        "vitoria_isolada_pct": 31.2,
+        "empate_pct": 4.13,
+        "ataques_pct": 28.21,
+        "aposta_media": 50.0,
+        "premio_medio": 1.38,
+        "sucesso_ataque_pct": 67.31,
+        "salvo_lucky_pct": 6.76,
+        "afundado_unlucky_pct": 6.57,
+        "pts_ataque_por_partida": 2.82,
+        "pts_defesa_por_partida": 4.81,
+        "quota_pts_ataque_pct": 36.98,
+        "pts_oferecidos_aos_rivais_por_partida": 2.84
+      },
+      "HA-B": {
+        "grupos": 500,
+        "partidas": 3000,
+        "equidade_pct": 33.05,
+        "equidade_ic95": [
+          32.07,
+          33.93
+        ],
+        "vitoria_isolada_pct": 31.73,
+        "empate_pct": 2.63,
+        "ataques_pct": 37.93,
+        "aposta_media": 52.79,
+        "premio_medio": 1.67,
+        "sucesso_ataque_pct": 57.12,
+        "salvo_lucky_pct": 7.41,
+        "afundado_unlucky_pct": 6.41,
+        "pts_ataque_por_partida": 3.37,
+        "pts_defesa_por_partida": 3.88,
+        "quota_pts_ataque_pct": 46.48,
+        "pts_oferecidos_aos_rivais_por_partida": 5.5
+      },
+      "HA-P2-DAG": {
+        "grupos": 500,
+        "partidas": 3000,
+        "equidade_pct": 36.35,
+        "equidade_ic95": [
+          34.9,
+          37.88
+        ],
+        "vitoria_isolada_pct": 35.07,
+        "empate_pct": 2.57,
+        "ataques_pct": 44.15,
+        "aposta_media": 52.84,
+        "premio_medio": 1.69,
+        "sucesso_ataque_pct": 53.05,
+        "salvo_lucky_pct": 7.3,
+        "afundado_unlucky_pct": 5.62,
+        "pts_ataque_por_partida": 3.39,
+        "pts_defesa_por_partida": 3.55,
+        "quota_pts_ataque_pct": 48.83,
+        "pts_oferecidos_aos_rivais_por_partida": 7.43
+      },
+      "HA-P2": {
+        "grupos": 500,
+        "partidas": 3000,
+        "equidade_pct": 41.65,
+        "equidade_ic95": [
+          40.2,
+          43.15
+        ],
+        "vitoria_isolada_pct": 40.37,
+        "empate_pct": 2.57,
+        "ataques_pct": 46.73,
+        "aposta_media": 51.53,
+        "premio_medio": 1.53,
+        "sucesso_ataque_pct": 56.35,
+        "salvo_lucky_pct": 7.43,
+        "afundado_unlucky_pct": 5.87,
+        "pts_ataque_por_partida": 3.81,
+        "pts_defesa_por_partida": 3.62,
+        "quota_pts_ataque_pct": 51.28,
+        "pts_oferecidos_aos_rivais_por_partida": 6.54
+      }
+    },
+    "contra_2x_HA_P2_DAG": {
+      "curta": {
+        "grupos": 600,
+        "partidas": 1800,
+        "equidade_pct": 0.47,
+        "equidade_ic95": [
+          0.25,
+          0.72
+        ],
+        "vitoria_isolada_pct": 0.0,
+        "empate_pct": 0.94,
+        "ataques_pct": 34.74,
+        "aposta_media": 57.23,
+        "premio_medio": 1.75,
+        "sucesso_ataque_pct": 5.4,
+        "salvo_lucky_pct": 1.59,
+        "afundado_unlucky_pct": 0.6,
+        "pts_ataque_por_partida": 0.16,
+        "pts_defesa_por_partida": 3.49,
+        "quota_pts_ataque_pct": 4.28,
+        "pts_oferecidos_aos_rivais_por_partida": 8.72
+      },
+      "HA-A": {
+        "grupos": 600,
+        "partidas": 1800,
+        "equidade_pct": 21.86,
+        "equidade_ic95": [
+          20.39,
+          23.39
+        ],
+        "vitoria_isolada_pct": 13.94,
+        "empate_pct": 15.83,
+        "ataques_pct": 32.9,
+        "aposta_media": 59.36,
+        "premio_medio": 2.35,
+        "sucesso_ataque_pct": 41.07,
+        "salvo_lucky_pct": 7.81,
+        "afundado_unlucky_pct": 4.53,
+        "pts_ataque_por_partida": 2.02,
+        "pts_defesa_por_partida": 5.38,
+        "quota_pts_ataque_pct": 27.25,
+        "pts_oferecidos_aos_rivais_por_partida": 6.45
+      },
+      "HA-D": {
+        "grupos": 600,
+        "partidas": 1800,
+        "equidade_pct": 22.72,
+        "equidade_ic95": [
+          21.31,
+          24.19
+        ],
+        "vitoria_isolada_pct": 13.22,
+        "empate_pct": 19.0,
+        "ataques_pct": 13.38,
+        "aposta_media": 54.17,
+        "premio_medio": 1.84,
+        "sucesso_ataque_pct": 63.53,
+        "salvo_lucky_pct": 7.31,
+        "afundado_unlucky_pct": 6.32,
+        "pts_ataque_por_partida": 1.3,
+        "pts_defesa_por_partida": 6.91,
+        "quota_pts_ataque_pct": 15.81,
+        "pts_oferecidos_aos_rivais_por_partida": 1.71
+      },
+      "HA-C": {
+        "grupos": 600,
+        "partidas": 1800,
+        "equidade_pct": 26.28,
+        "equidade_ic95": [
+          24.89,
+          27.72
+        ],
+        "vitoria_isolada_pct": 14.83,
+        "empate_pct": 22.89,
+        "ataques_pct": 17.31,
+        "aposta_media": 52.16,
+        "premio_medio": 1.53,
+        "sucesso_ataque_pct": 67.77,
+        "salvo_lucky_pct": 6.58,
+        "afundado_unlucky_pct": 6.22,
+        "pts_ataque_por_partida": 1.54,
+        "pts_defesa_por_partida": 7.07,
+        "quota_pts_ataque_pct": 17.89,
+        "pts_oferecidos_aos_rivais_por_partida": 1.58
+      },
+      "HA-B": {
+        "grupos": 600,
+        "partidas": 1800,
+        "equidade_pct": 25.69,
+        "equidade_ic95": [
+          24.25,
+          27.11
+        ],
+        "vitoria_isolada_pct": 16.06,
+        "empate_pct": 19.28,
+        "ataques_pct": 24.61,
+        "aposta_media": 54.86,
+        "premio_medio": 1.83,
+        "sucesso_ataque_pct": 55.79,
+        "salvo_lucky_pct": 7.6,
+        "afundado_unlucky_pct": 6.14,
+        "pts_ataque_por_partida": 1.92,
+        "pts_defesa_por_partida": 6.45,
+        "quota_pts_ataque_pct": 22.97,
+        "pts_oferecidos_aos_rivais_por_partida": 3.36
+      },
+      "HA-P2-DAG": {
+        "grupos": 600,
+        "partidas": 1800,
+        "equidade_pct": 33.33,
+        "equidade_ic95": [
+          33.33,
+          33.33
+        ],
+        "vitoria_isolada_pct": 21.94,
+        "empate_pct": 22.78,
+        "ataques_pct": 33.33,
+        "aposta_media": 57.27,
+        "premio_medio": 2.08,
+        "sucesso_ataque_pct": 47.63,
+        "salvo_lucky_pct": 7.05,
+        "afundado_unlucky_pct": 4.99,
+        "pts_ataque_por_partida": 2.15,
+        "pts_defesa_por_partida": 5.94,
+        "quota_pts_ataque_pct": 26.58,
+        "pts_oferecidos_aos_rivais_por_partida": 5.94
+      },
+      "HA-P2": {
+        "grupos": 600,
+        "partidas": 1800,
+        "equidade_pct": 30.94,
+        "equidade_ic95": [
+          29.72,
+          32.17
+        ],
+        "vitoria_isolada_pct": 19.11,
+        "empate_pct": 23.67,
+        "ataques_pct": 31.02,
+        "aposta_media": 55.03,
+        "premio_medio": 1.83,
+        "sucesso_ataque_pct": 52.65,
+        "salvo_lucky_pct": 7.11,
+        "afundado_unlucky_pct": 5.88,
+        "pts_ataque_por_partida": 2.12,
+        "pts_defesa_por_partida": 6.72,
+        "quota_pts_ataque_pct": 24.0,
+        "pts_oferecidos_aos_rivais_por_partida": 4.55
+      }
+    }
+  }
+}

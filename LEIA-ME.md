@@ -1,124 +1,131 @@
-# Sueca Nuggers | Agentes heurísticos HA 1.0
+# Sueca Nuggers — Motor de Simulação e Investigação
 
-A versão HA é autónoma. Funciona com Python 3.10 ou superior, sem instalar pacotes. Mantém as regras da versão 1.0 e acrescenta decisões determinísticas e registo das partidas. Para correr os exemplos, abrir um terminal na pasta que contém o ficheiro sueca_ha.py.
+Estudo computacional do jogo de cartas original **Sueca Nuggers** (3 jogadores, 40 cartas, leilão 45–115, trocas 0–3, *Bullseye / Lucky Card / Unlucky Card*, meta aos 10 pontos). O núcleo do simulador funciona em **Python 3.10+ sem dependências externas** (apenas biblioteca padrão).
 
-## Primeira partida
+---
 
-```sh
-python sueca_ha.py --partidas 1 --seed 42 --registo minha_partida.jsonl
-python -m unittest -v
+## Estrutura do Repositório
+
+```text
+sueca-n/
+├── LEIA-ME.md                    # Este guia (mapa do projeto e comandos principais)
+├── ROADMAP.md                    # Plano de evolução v1.0 → v2.0 (Fases 0–5, KPIs, sementes)
+├── motor/                        # Núcleo do simulador e modelos (stdlib apenas)
+│   ├── sueca_ha.py               # Motor autónomo HA 1.0 + --desempate + --soma-constante
+│   ├── licitacao_prob.py         # Modelo probabilístico HA-P / HA-P0 / HA-M
+│   ├── dag_equilibrio.py         # Solver retroativo no DAG (S=27->0) + anti-MAD (HA-DAG)
+│   ├── modelo_tv.py              # Preditor paramétrico P(T,v) 24 coef. (HA-P2 / HA-P2-DAG)
+│   └── sueca_nuggers.py          # Simulador aleatório original v1.0 (preservado)
+├── experiencias/                 # Scripts reproduzíveis das experiências
+│   ├── experiencia_licitacao.py  # Exp. 1.1 — Estilos fixos (B, C, A, D)
+│   ├── experiencia_marcador.py   # Exp. 1.2 — Probabilidade e marcador (HA-P) + consulta
+│   ├── experiencia_limiares.py   # Exp. 1.3 — Grelha 1 000 marcadores + limiares + consulta
+│   ├── experiencia_desempate.py  # Exp. 1.4 — Regra V1a (--desempate todos vs. maior)
+│   ├── experiencia_base_hap.py   # Exp. 1.5 (Fase 0) — 100 000 partidas em autojogo 3× HA-P
+│   ├── experiencia_dag.py        # Exp. 2.1 (Fase 1) — Soma constante + DAG (HA-DAG)
+│   ├── experiencia_tv.py         # Exp. 2.2 (Fase 1) — Preditor P(T,v) (HA-P2 / HA-P2-DAG)
+│   └── experiencia_anatomia.py   # Exp. 2.3 (Fase 1) — Anatomia de partidas e 7 estilos
+├── tests/                        # Testes unitários (regras, privacidade, modelos)
+│   └── test_ha.py
+├── modelos/                      # Modelos treinados e grelhas serializadas (JSON)
+├── resultados/                   # Resultados imutáveis organizados por experiência
+│   ├── referencia_ha1/           # Referências HA 1.0 (seed 2027 e exemplo seed 42)
+│   ├── exp1_1_licitacao/
+│   ├── exp1_2_marcador/
+│   ├── exp1_3_limiares/
+│   ├── exp1_4_desempate/
+│   ├── fase0_base_hap/
+│   ├── exp2_1_dag/
+│   ├── exp2_2_tv_hap2/
+│   └── exp2_3_anatomia/
+├── docs/                         # Regulamento, relatórios, caderno e decisões
+│   ├── CADERNO_EXPERIENCIAS.md   # ★ Registo cronológico completo de todas as experiências
+│   ├── DECISOES.md               # ★ Registo de decisões técnicas, metodológicas e de regras
+│   ├── NOTAS_ARTIGOS.md          # ★ Mapa de evidências e campos JSON para artigos
+│   ├── HANDOVER.md               # Histórico de passagem de testemunho
+│   ├── regulamento/              # Sueca_Nuggers.md e Sueca_Nuggers.pdf (v1.0)
+│   └── experiencias/             # Relatórios detalhados (Exp. 1.2, 1.3, 1.4 e Fase 0)
+└── artigos/                      # Artigos científicos e figuras
+    ├── artigo_v1_short_paper/    # Short paper v1 (5 pp., Exp. 1.0–1.3)
+    └── artigo_v2/                # Artigo v2 completo (Exp. 1.4, Fase 0, Fase 1 e Anatomia)
 ```
 
-Usar um nome novo para cada registo. O ficheiro exemplo.jsonl mostra a partida deste comando em CPython 3.12.16. Cada linha contém uma ronda completa. A saída do terminal resume a experiência. Sem argumentos jogam-se 100 partidas com três HA.
+### Por onde começar a ler
+* **Regras do jogo:** [docs/regulamento/Sueca_Nuggers.md](docs/regulamento/Sueca_Nuggers.md)
+* **Resumo de todas as experiências feitas:** [docs/CADERNO_EXPERIENCIAS.md](docs/CADERNO_EXPERIENCIAS.md)
+* **Porquê de cada decisão:** [docs/DECISOES.md](docs/DECISOES.md)
+* **Próximos passos (Fases 1–5):** [ROADMAP.md](ROADMAP.md)
+* **Escrever artigos / citar números exatos:** [docs/NOTAS_ARTIGOS.md](docs/NOTAS_ARTIGOS.md)
 
-Na primeira ronda do exemplo, B tem 6C, 5O, 7E, 4E, AC, AE, 6E, 2C, 5E e 2O. Os naipes recebem 53, 71, 48 e 50 pontos heurísticos, respetivamente para copas, espadas, ouros e paus. A passa. B abre com 65, C sobe para 66 e B acaba por ganhar o leilão com 67. B escolhe espadas, descarta 5O, 2C e 2O, fica sem ouros e recebe 2E, JE e KC. Começa pelo ás e pela bisca de espadas. Soma 88, perde 10 com o 7C e ganha 3 pontos de partida.
+---
 
-Os códigos usam a figura seguida do naipe. A, 7, K, J e Q designam ás, bisca, rei, valete e dama. Os naipes C, E, O e P designam copas, espadas, ouros e paus.
+## Comandos Rápidos (a partir da raiz do repositório)
 
-## Como decide o HA
+```sh
+# 1. Correr todos os 30 testes unitários
+python -B -m unittest -v
 
-Os pesos foram escolhidos à mão. Cada decisão é calculada a partir da informação disponível no momento. Estes valores não são probabilidades calibradas nem estimativas obtidas por treino.
+# 2. Simular uma partida com registo JSONL detalhado
+python -B motor/sueca_ha.py --partidas 1 --seed 42 --registo minha_partida.jsonl
+
+# 3. Simular agentes probabilísticos e da Fase 1 (HA-P, HA-DAG, HA-P2, HA-P2-DAG)
+python -B motor/sueca_ha.py --agentes HA-P HA-B HA-C --partidas 500 --seed 2033 --rodar
+python -B motor/sueca_ha.py --agentes HA-P2-DAG HA-DAG HA-P --partidas 500 --seed 2044 --desempate maior --soma-constante --rodar
+
+# 4. Consultar limiares de licitação num marcador arbitrário
+python -B experiencias/experiencia_marcador.py consulta --pontos 8 4 9 --nota 65 --atual 55 --q 0.6 --desempate maior
+python -B experiencias/experiencia_limiares.py consulta --pontos 7 3 3 --nota 65 --atual 54 --passagens 1
+```
+
+Os códigos das cartas combinam figura e naipe: `A, 7, K, J, Q, 6, 5, 4, 3, 2` e `C, E, O, P` (copas, espadas, ouros e paus). Todos os ficheiros de saída usam criação exclusiva (`open(..., "x")`) para nunca sobrescrever resultados anteriores.
+
+---
+
+## Como decide o agente heurístico base (`HA 1.0`)
+
+Os pesos foram escolhidos à mão e cada decisão utiliza exclusivamente informação disponível no momento, sem acesso às cartas ocultas nem à semente.
 
 ### Leilão e trunfo
+A função `avaliar` testa cada naipe como trunfo. Para $k$ trunfos começa em `6 + 6k + 2 × max(0, k − 3)`, soma `9, 7, 3, 1.5, 1` por `A, 7, K, J, Q` de trunfo e acrescenta controlo lateral nos restantes naipes:
 
-A função `avaliar` testa cada naipe como trunfo. Para k trunfos começa em 6 + 6k + 2 × max(0, k − 3). Soma 9 pelo ás de trunfo, 7 pela bisca, 3 pelo rei, 1,5 pelo valete e 1 pela dama. Em cada outro naipe soma os seguintes valores.
-
-| Situação | Bónus |
+| Situação (naipe lateral) | Bónus |
 |---|---:|
-| Sem cartas | Menor de k e 4 |
-| Ás com até três cartas no naipe, contando o ás | 11 |
-| Ás com quatro ou mais cartas | 9 |
-| Bisca com ás | 8 |
-| Bisca sem ás, acompanhada / isolada | 4 / 1 |
-| Rei com ás ou bisca | 2 |
+| Sem cartas (falha) | `min(k, 4)` |
+| Ás com até 3 cartas / 4 ou mais cartas | `11` / `9` |
+| Bisca (7) com Ás | `8` |
+| Bisca sem Ás, acompanhada / isolada | `4` / `1` |
+| Rei com Ás ou Bisca | `2` |
 
-O HA escolhe o naipe com maior nota. Em caso de igualdade usa a ordem C, E, O, P. Para o teto da aposta, subtrai 3 à nota máxima, acrescenta 4 se um rival tiver pelo menos 8 pontos e o HA menos de 8, arredonda para baixo e limita a 115.
-
-Se a menor aposta legal exceder o teto, passa. Se puder chegar aos 10 pontos, escolhe a menor aposta dentro do teto que o permita. Caso contrário escolhe o maior início de escalão legal com pelo menos 3 pontos de folga face ao teto, ou a menor aposta legal quando não houver esse escalão. A heurística de urgência pode aumentar o risco de entregar a vitória aos defensores.
-
-### Trocas
-
-`escolher_descartes` percorre as possibilidades de trocar 0, 1, 2 ou 3 cartas, num total de 176. Elimina cedo as que, mesmo com todos os bónus possíveis, não podem melhorar a melhor opção. Preserva trunfos, ases e biscas. Favorece cartas baixas e naipes que possa esgotar para cortar. Penaliza deixar uma bisca isolada. A mão sem trocas parte de zero. Só troca quando encontra uma melhoria. A escolha ocorre antes de receber as cartas do monte.
-
-### Vazas
-
-A função `jogar` só recebe uma `Vista`. Esta contém a mão do jogador, os seus próprios descartes, o apostador, a aposta, o trunfo, as jogadas públicas e o total do apostador. Não inclui as cartas dos parceiros ou adversários, o baralho nem a semente.
-
-- Ao abrir, o HA procura cartas dominantes. No ataque tenta retirar os trunfos adversários. Na defesa favorece saídas que permitam ao parceiro cortar.
-- Em segundo lugar estima o risco de perder a vaza com base nas cartas superiores ainda desconhecidas, na possibilidade de corte e nas faltas de naipe observadas.
-- Em último lugar sabe quem ganhará a vaza para cada carta legal. Tenta poupar cartas fortes e carregar o parceiro.
-- Quando o total do apostador está entre B − 11 e B + 10, avalia o efeito imediato da vaza na hipótese de cumprir a aposta. Supõe que cada carta desconhecida tem a mesma hipótese de ser a carta do topo e dá mais peso a este efeito nas últimas vazas. A defesa aplica a preferência inversa. O Bullseye só se confirma no fim das dez vazas.
-
-A avaliação é local. Não antecipa sequências completas nem modela as intenções dos outros jogadores. O campo `motivos` é uma etiqueta resumida da ação escolhida. O registo inclui dados privados para análise posterior e não deve ser entregue aos agentes.
-
-## Reproduzir as comparações
-
-```sh
-python sueca_ha.py --partidas 1000 --seed 2027
-python sueca_ha.py --partidas 1000 --seed 2027 --agentes curta curta curta
-python sueca_ha.py --partidas 500 --seed 2027 --agentes HA curta curta --rodar
-python sueca_ha.py --partidas 500 --seed 2027 --agentes HA HA curta --rodar
-```
-
-Os quatro resumos em JSON são iguais.json, controlo.json, mistos.json e dupla.json, pela ordem dos comandos. A opção --rodar executa três configurações cíclicas por partida pedida. As três rotações de um mesmo índice usam as mesmas distribuições por ronda e lugar. Logo, as 1 500 partidas de cada comparação mista formam 500 grupos de três. Os lugares não são observações independentes.
-
-A política curta passa metade das vezes quando existe aposta legal e, se apostar, escolhe entre os dez valores legais mais baixos. A política uniforme sorteia entre passar e cada aposta legal. Ambas escolhem trunfo, quantidade de trocas, descartes e cartas legais ao acaso. As políticas aleatórias mantêm o comportamento da versão anterior, mas os fluxos de aleatoriedade agora estão separados por ronda e jogador. A mesma semente não recria os baralhos da versão anterior.
-
-| Mesa | Partidas | Rondas | Aposta média | Vitórias do apostador HA | Vitórias do apostador curta |
-|---|---:|---:|---:|---:|---:|
-| 3 HA | 1 000 | 8 661 | 53,94 | 56,64% | — |
-| 3 curta | 1 000 | 5 282 | 62,82 | — | 11,32% |
-| 1 HA e 2 curta | 1 500 | 9 340 | 56,96 | 80,30% | 8,69% |
-| 2 HA e 1 curta | 1 500 | 11 097 | 54,77 | 72,20% | 5,65% |
-
-A percentagem a solo divide as rondas ganhas como apostador pelas rondas em que a política ficou com a aposta, incluindo as forçadas. A percentagem com vitória divide as vitórias isoladas e partilhadas pelas presenças individuais dessa política. Se dois jogadores empatarem, ambos contam como vencedores. O campo vencedores identifica lugares e não tipos de agente.
-
-O HA único ganhou sozinho 1 280 partidas, partilhou 166 vitórias e perdeu 54. Esta comparação mede a vantagem sobre jogadores aleatórios. Mistura a capacidade de selecionar mãos, apostar, trocar e jogar. Não isola a contribuição de cada uma e não permite inferir a taxa de vitória contra humanos.
-
-## Experiência de licitação 1.1 — quatro perfis
-
-Os quatro perfis partilham a avaliação da mão, escolha do trunfo, descartes e jogo de cartas do HA 1.0. O identificador `HA` continua a designar o perfil equilibrado `HA-B`.
-
-O teto é `min(115, int(nota - desconto - desconto_disputa + urgencia))`, em que o desconto de disputa só se aplica quando já existe uma aposta. A urgência continua a valer 4 quando um rival tem pelo menos 8 pontos e o próprio jogador tem menos de 8. Para saltar voluntariamente um escalão, exige-se uma reserva face ao teto. As regras para tentar fechar a partida continuam comuns.
+O teto de aposta é `min(115, int(nota - desconto - desconto_disputa + urgencia))`, onde `urgencia = 4` quando um rival tem ≥ 8 pontos e o próprio < 8:
 
 | Perfil | Desconto | Reserva para salto | Desconto de disputa |
 |---|---:|---:|---:|
-| HA-B (equilibrado) | 3 | 3 | 0 |
-| HA-C (conservador) | 8 | 5 | 0 |
-| HA-A (agressivo) | −2 | 0 | 0 |
-| HA-D (defensivo) | 3 | 3 | 10 |
+| `HA-B` (`HA`, equilibrado) | 3 | 3 | 0 |
+| `HA-C` (conservador) | 8 | 5 | 0 |
+| `HA-M` (intermédio, Exp. 1.2) | 5 | 4 | 0 |
+| `HA-A` (agressivo) | −2 | 0 | 0 |
+| `HA-D` (defensivo) | 3 | 3 | 10 |
 
-Parâmetros definidos antes da avaliação. A semente 303 serviu para verificar a execução do protocolo, sem ajustar os perfis. A semente 2027 serve para verificar a referência HA 1.0 e a 2028 para avaliar os perfis.
+Os agentes `HA-P` e `HA-P0` ([motor/licitacao_prob.py](motor/licitacao_prob.py)) substituem estas regras fixas por uma regressão logística $p(N, B)$ e maximização do valor recursivo do marcador $V(s)$.
 
-```sh
-python -B -m unittest -v
-python -B experiencia_licitacao.py --seed 2028 --grupos 400 --diretos 200 --workers 6 --saida resultados_novos.json
-```
+### Trocas e vazas
+* **`escolher_descartes`:** avalia as 176 combinações de trocar 0 a 3 cartas (com poda antecipada), preservando trunfos, ases e biscas, favorecendo falhas para corte e penalizando biscas isoladas.
+* **`jogar` (via `Vista`):** recebe apenas a mão própria, descartes próprios e histórico público. Procura cartas dominantes na abertura, estima risco de corte/falhas em 2.º lugar, carrega o parceiro ou poupa cartas em último lugar, e entre `B − 11` e `B + 10` pondera o impacto imediato da vaza face à carta desconhecida do topo.
 
-A experiência tem 8 800 partidas distintas. São 400 partidas de controlo, cada uma com três observações por lugar, e 1 200 partidas para cada variante contra dois HA-B (400 índices × 3 lugares). As quatro mesas com três perfis distintos têm 1 200 partidas cada (200 índices × 6 permutações). As distribuições correspondem por índice, ronda e lugar, mesmo quando o leilão ou o fim da partida divergem.
+---
 
-O resultado `resultados_licitacao.json` guarda os parâmetros, a semente, a versão do Python, os índices, a configuração dos lugares, os vencedores, contratos voluntários/forçados, prémios e desempenho por escalão. A métrica principal é a percentagem de presenças com vitória individual ou partilhada. Os intervalos de confiança de 95% da diferença face ao controlo usam 5 000 reamostragens dos 400 índices, mantendo juntas as três observações por lugar.
+## Resumo das Experiências Concluídas
 
-| Perfil avaliado | Vitórias isoladas | Partilhadas | Derrotas | Vitória total | Diferença face a HA-B (IC 95%) | Contratos por ronda | Sucesso a solo |
-|---|---:|---:|---:|---:|---|---:|---:|
-| HA-B | 30,67% | 5,33% | 64,00% | 36,00% | referência | 33,33% | 58,81% |
-| HA-C | 28,17% | 7,50% | 64,33% | 35,67% | −0,33 pp [−2,67; +2,08] | 24,72% | 68,24% |
-| HA-A | 24,17% | 3,50% | 72,33% | 27,67% | −8,33 pp [−10,58; −6,08] | 44,40% | 43,18% |
-| HA-D | 26,58% | 6,92% | 66,50% | 33,50% | −2,50 pp [−4,50; −0,50] | 21,78% | 65,13% |
+Para a tabela completa com sementes, amostras, ICs e conclusões detalhadas, consultar [docs/CADERNO_EXPERIENCIAS.md](docs/CADERNO_EXPERIENCIAS.md).
 
-| Mesa de três perfis | HA-B | HA-C | HA-A | HA-D |
-|---|---:|---:|---:|---:|
-| B, C, A | 46,17% | 44,75% | 26,58% | — |
-| B, C, D | 37,58% | 35,92% | — | 35,17% |
-| B, A, D | 46,08% | — | 28,42% | 42,83% |
-| C, A, D | — | 48,25% | 26,75% | 44,25% |
-
-Nesta comparação, o aumento da frequência e altura das apostas do HA-A não compensou a redução de sucesso a solo. O HA-C seleciona contratos com maior sucesso, mas participa menos como apostador e recebe prémios menores. A sua taxa de vitória em partida é compatível com a do HA-B. O HA-D também ganhou mais contratos proporcionalmente, mas teve uma taxa de vitória em partida inferior à do controlo. Estes resultados dizem respeito aos parâmetros testados, aos adversários heurísticos e à métrica de vitória incluindo empates.
-
-## Experiência de licitação 1.2 — influência do marcador
-
-Ver [EXPERIENCIA_MARCADOR.md](EXPERIENCIA_MARCADOR.md) para a calibração probabilística, limiares em função da aposta e do marcador, e resultados de 27 200 partidas distintas. HA-P, que estima a probabilidade de vencer a partida a partir do marcador real, atingiu 44,50% contra um HA-B e um HA-C, face a 39,77% para a mesma política com o marcador congelado em 0–0–0. A consulta interativa dos limiares está disponível em `experiencia_marcador.py consulta` e o perfil pode ser escolhido com `--agentes HA-P HA-B HA-C` no simulador.
-
-## Experiência de licitação 1.3 — distribuição dos limiares
-
-Consulta o [relatório completo](EXPERIENCIA_LIMIARES.md). Foram simulados todos os 1 000 marcadores com 5 000 distribuições comuns e realizadas 100 000 partidas completas adicionais. A amostra de 50 000 partidas de avaliação observou todos os marcadores e registou 1 083 668 decisões e 8 368 307 alternativas. A mediana do limiar para a menor aposta legal foi 42%, com 50% central entre 37% e 48%. A nova estimativa do valor do marcador/passar não melhorou de forma mensurável o HA-P na comparação emparelhada de 15 000 pares. Os resultados estão em `resultados_limiares.json` e `distribuicoes_marcador.json`.
+| Experiência | Foco | Resultado principal | Relatório |
+|---|---|---|---|
+| **Exp. 1.0** | `HA 1.0` vs. aleatório `curta` (5 000 partidas) | `HA` único vence **96,4%** contra `2× curta` (`80,30%` a solo) | `resultados/referencia_ha1/` |
+| **Exp. 1.1** | 4 perfis fixos (8 800 partidas) | `HA-B` (36,0%) ≈ `HA-C` (35,7%) > `HA-D` (33,5%) ≫ `HA-A` (27,7%) | [docs/CADERNO_EXPERIENCIAS.md](docs/CADERNO_EXPERIENCIAS.md) |
+| **Exp. 1.2** | Modelo probabilístico + marcador (27 200 partidas) | `HA-P` atinge **44,50%** vs. `B+C` (`+8,73 pp` vs. `B`, `+4,73 pp` vs. `HA-P0`) | [docs/experiencias/EXPERIENCIA_MARCADOR.md](docs/experiencias/EXPERIENCIA_MARCADOR.md) |
+| **Exp. 1.3** | Grelha de 1 000 estados + 100 000 partidas | Limiar mediano **42%** (`HA-P vs B+C`); refinamento rendeu `+0,007 pp` | [docs/experiencias/EXPERIENCIA_LIMIARES.md](docs/experiencias/EXPERIENCIA_LIMIARES.md) |
+| **Exp. 1.4** | Regra `V1a` (`--desempate maior`, 32 800 partidas) | Empates caem **54%–70%** mantendo equidade ponderada idêntica | [docs/experiencias/EXPERIENCIA_DESEMPATE.md](docs/experiencias/EXPERIENCIA_DESEMPATE.md) |
+| **Exp. 1.5 (Fase 0)** | Autojogo `3× HA-P` (100 000 partidas, 8,92M decisões) | Base completa dos 5 KPIs; deteta guerra de `115` (`2,95%` em `maior`) e baixa *Comeback Tension* (`2,8%–3,7%` em `3–8–8`) | [docs/experiencias/EXPERIENCIA_FASE0_HAP.md](docs/experiencias/EXPERIENCIA_FASE0_HAP.md) |
+| **Exp. 2.1 (Fase 1)** | Soma constante + DAG retroativo (`HA-DAG`) | `MAE` cai `8,7×–19,3×`; zera `115` em `8–8–9` (`96,5% → 0,0%`); vence **10/10** duelos vs. `HA-P` | [docs/experiencias/EXPERIENCIA_DAG.md](docs/experiencias/EXPERIENCIA_DAG.md) |
+| **Exp. 2.2 (Fase 1)** | Preditor paramétrico $P(T, v)$ (`HA-P2` / `HA-P2-DAG`) | 24 coef. + hipergeométrica exata; vence **12/12** duelos; novo recorde vs. `B+C` (`41,80%` / `41,18%`); `115` cai para `0,277%` | [docs/experiencias/EXPERIENCIA_TV_HAP2.md](docs/experiencias/EXPERIENCIA_TV_HAP2.md) |
+| **Exp. 2.3 (Fase 1)** | Anatomia de partidas e 7 estilos (seed 2045) | Duração `7,37` rondas (`maior`), `12,26%` de inversões pela última carta, `76,5%` de trocas de 3 cartas úteis e colapso dos estilos fixos contra `2× HA-P2-DAG` | [artigos/artigo_v2/sueca_nuggers_v2.pdf](artigos/artigo_v2/sueca_nuggers_v2.pdf) |

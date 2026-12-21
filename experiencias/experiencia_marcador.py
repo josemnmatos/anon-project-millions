@@ -2,11 +2,17 @@
 import argparse
 import json
 import random
+import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from itertools import permutations
 from pathlib import Path
 from statistics import mean
+
+ROOT = Path(__file__).resolve().parent.parent
+for _p in (ROOT / "motor", ROOT / "experiencias"):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 import sueca_ha as s
 from experiencia_licitacao import ganhou, intervalo, medir, resumir
@@ -116,11 +122,13 @@ def treinar(args):
 
 MODELO = None
 POLITICAS = None
+DESEMPATE = 'todos'
 
 
-def preparar(dados):
-    global MODELO, POLITICAS
-    MODELO = Modelo(dados)
+def preparar(dados, desempate='todos'):
+    global MODELO, POLITICAS, DESEMPATE
+    DESEMPATE = desempate
+    MODELO = Modelo(dados, desempate=desempate)
     POLITICAS = MODELO.politicas()
     MODELO.v((0, 0, 0))
 
@@ -141,7 +149,7 @@ def grupo(args):
                 tipos = tuple(nomes[x] for x in ordem)
                 lugar = s.JOGADORES[ordem.index(0)]
                 if tipos not in cache:
-                    cache[tipos] = medir(AVALIACAO, i, tipos, POLITICAS, marcador=True)
+                    cache[tipos] = medir(AVALIACAO, i, tipos, POLITICAS, marcador=True, desempate=DESEMPATE)
                 resultados.append(('/'.join(rivais), perfil, tipos, lugar, cache[tipos][lugar]))
     return i, resultados, len(cache)
 
@@ -165,7 +173,8 @@ def avaliar(args):
     diferencas = defaultdict(lambda: defaultdict(list))
     partidas = []
     distintas = 0
-    with ProcessPoolExecutor(max_workers=args.workers, initializer=preparar, initargs=(dados,)) as pool:
+    with ProcessPoolExecutor(max_workers=args.workers, initializer=preparar,
+                             initargs=(dados, args.desempate)) as pool:
         for i, rs, n in pool.map(grupo, ((i, i <= args.homogeneas) for i in range(1, args.grupos+1)), chunksize=4):
             distintas += n
             part = defaultdict(lambda: defaultdict(list))
@@ -183,8 +192,9 @@ def avaliar(args):
                 diferencas[mesa]['HA-P - HA-P0'].append(taxas['HA-P']-taxas['HA-P0'])
             if i % 50 == 0:
                 print(f'{i}/{args.grupos} grupos', flush=True)
-    modelo = Modelo(dados)
+    modelo = Modelo(dados, desempate=args.desempate)
     resultado = dict(versao='1.2', python=s.sys.version.split()[0], modelo=args.modelo.name,
+                     desempate=args.desempate,
                      desenvolvimento=dados['seed_desenvolvimento'], validacao=dados['seed_validacao'],
                      seed=AVALIACAO, grupos=args.grupos, grupos_homogeneos=args.homogeneas,
                      partidas_distintas=distintas, observacoes=len(partidas),
@@ -226,7 +236,7 @@ def repetir_decisao(i, numero, r, agentes, vista, chamada, acao):
         numero += 1
         d = s.seguinte(d)
         pontos = s.ronda(f'{CONTRAFACTUAL}/{i}/{numero}', d, pontos, agentes)['depois']
-    return int(pontos[vista.eu] >= 10), novo['apostador'] == vista.eu, novo['ganhou'], novo['aposta']
+    return int(vista.eu in s.vencedores_partida(pontos, DESEMPATE)), novo['apostador'] == vista.eu, novo['ganhou'], novo['aposta']
 
 
 def grupo_contrafactual(i):
@@ -273,7 +283,8 @@ def grupo_contrafactual(i):
 def contrafactual(args):
     dados = json.loads(args.modelo.read_text(encoding='utf-8'))
     casos = defaultdict(list)
-    with ProcessPoolExecutor(max_workers=args.workers, initializer=preparar, initargs=(dados,)) as pool:
+    with ProcessPoolExecutor(max_workers=args.workers, initializer=preparar,
+                             initargs=(dados, args.desempate)) as pool:
         for i, rs in enumerate(pool.map(grupo_contrafactual, range(1, args.grupos+1), chunksize=4), 1):
             for r in rs:
                 casos[r['caso']].append(r)
@@ -291,13 +302,13 @@ def contrafactual(args):
                             sucesso_solo=mean(r['ataque'][2] for r in solo) if solo else None,
                             casos=rs)
     with args.saida.open('x', encoding='utf-8') as f:
-        json.dump(dict(versao='1.2', seed=CONTRAFACTUAL, grupos=args.grupos, resumo=resumo),
+        json.dump(dict(versao='1.2', desempate=args.desempate, seed=CONTRAFACTUAL, grupos=args.grupos, resumo=resumo),
                   f, ensure_ascii=False, separators=(',', ':'))
     print('Resultado:', args.saida, flush=True)
 
 
 def consulta(args):
-    modelo = Modelo(json.loads(args.modelo.read_text(encoding='utf-8')))
+    modelo = Modelo(json.loads(args.modelo.read_text(encoding='utf-8')), desempate=args.desempate)
     pontos = tuple(args.pontos)
     atual = args.atual
     vp = modelo.valor_passar(pontos, args.nota, atual, None if atual is None else 1, args.passagens)
@@ -315,7 +326,7 @@ def consulta(args):
                            limiar=modelo.limiar(pontos, b, vp), probabilidade_partida=v))
         if v > melhor + 1e-12:
             melhor, escolha = v, b
-    print(json.dumps(dict(pontos=pontos, nota=args.nota, atual=atual, q_rival=q,
+    print(json.dumps(dict(pontos=pontos, desempate=args.desempate, nota=args.nota, atual=atual, q_rival=q,
                           probabilidade_partida_ao_passar=vp, aposta_escolhida=escolha,
                           probabilidade_partida_melhor=melhor, alternativas=linhas), indent=2))
 
@@ -323,8 +334,9 @@ def consulta(args):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('fase', choices=['treinar', 'avaliar', 'contrafactual', 'consulta'])
-    p.add_argument('--modelo', type=Path, default=Path('modelo_licitacao.json'))
-    p.add_argument('--saida', type=Path, default=Path('resultados_marcador.json'))
+    p.add_argument('--modelo', type=Path, default=ROOT / 'modelos' / 'modelo_licitacao.json')
+    p.add_argument('--desempate', choices=s.DESEMPATES, default='todos')
+    p.add_argument('--saida', type=Path, default=ROOT / 'resultados' / 'exp1_2_marcador' / 'resultados_marcador.json')
     p.add_argument('--workers', type=int, default=6)
     p.add_argument('--contratos', type=int, default=36000)
     p.add_argument('--validacao', type=int, default=12000)

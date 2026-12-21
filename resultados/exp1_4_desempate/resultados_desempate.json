@@ -1,0 +1,1097 @@
+{
+  "versao": "desempate-1.0",
+  "python": "3.14.4",
+  "modelo": "modelo_licitacao.json",
+  "seed": 2038,
+  "homogeneas_partidas": 1000,
+  "grupos_bc": 800,
+  "presencas_por_perfil": 4800,
+  "analise_modelo": {
+    "v_000_todos": 0.3619,
+    "v_000_maior": 0.3472,
+    "dif_000_pp": -1.47,
+    "n_estados": 1000,
+    "n_diminui": 900,
+    "n_igual": 100,
+    "n_aumenta": 0,
+    "dif_media_pp": -1.39,
+    "dif_mediana_pp": -1.29,
+    "maiores_quedas": [
+      {
+        "pontos": [
+          8,
+          9,
+          9
+        ],
+        "v_todos": 0.2556,
+        "v_maior": 0.1379,
+        "dif_pp": -11.77
+      },
+      {
+        "pontos": [
+          8,
+          7,
+          9
+        ],
+        "v_todos": 0.3591,
+        "v_maior": 0.2841,
+        "dif_pp": -7.5
+      },
+      {
+        "pontos": [
+          8,
+          9,
+          7
+        ],
+        "v_todos": 0.3591,
+        "v_maior": 0.2841,
+        "dif_pp": -7.5
+      },
+      {
+        "pontos": [
+          8,
+          6,
+          9
+        ],
+        "v_todos": 0.3763,
+        "v_maior": 0.3016,
+        "dif_pp": -7.47
+      },
+      {
+        "pontos": [
+          8,
+          9,
+          6
+        ],
+        "v_todos": 0.3763,
+        "v_maior": 0.3016,
+        "dif_pp": -7.47
+      },
+      {
+        "pontos": [
+          8,
+          5,
+          9
+        ],
+        "v_todos": 0.3842,
+        "v_maior": 0.31,
+        "dif_pp": -7.43
+      },
+      {
+        "pontos": [
+          8,
+          9,
+          5
+        ],
+        "v_todos": 0.3842,
+        "v_maior": 0.31,
+        "dif_pp": -7.43
+      },
+      {
+        "pontos": [
+          8,
+          4,
+          9
+        ],
+        "v_todos": 0.3879,
+        "v_maior": 0.3137,
+        "dif_pp": -7.41
+      }
+    ],
+    "maiores_subidas": [
+      {
+        "pontos": [
+          9,
+          9,
+          9
+        ],
+        "v_todos": 0.4614,
+        "v_maior": 0.4614,
+        "dif_pp": 0.0
+      },
+      {
+        "pontos": [
+          9,
+          9,
+          8
+        ],
+        "v_todos": 0.5191,
+        "v_maior": 0.5191,
+        "dif_pp": 0.0
+      },
+      {
+        "pontos": [
+          9,
+          9,
+          7
+        ],
+        "v_todos": 0.5536,
+        "v_maior": 0.5536,
+        "dif_pp": 0.0
+      },
+      {
+        "pontos": [
+          9,
+          9,
+          6
+        ],
+        "v_todos": 0.5696,
+        "v_maior": 0.5696,
+        "dif_pp": 0.0
+      },
+      {
+        "pontos": [
+          9,
+          9,
+          5
+        ],
+        "v_todos": 0.576,
+        "v_maior": 0.576,
+        "dif_pp": 0.0
+      },
+      {
+        "pontos": [
+          9,
+          9,
+          4
+        ],
+        "v_todos": 0.5786,
+        "v_maior": 0.5786,
+        "dif_pp": 0.0
+      },
+      {
+        "pontos": [
+          9,
+          9,
+          3
+        ],
+        "v_todos": 0.5798,
+        "v_maior": 0.5798,
+        "dif_pp": 0.0
+      },
+      {
+        "pontos": [
+          9,
+          9,
+          2
+        ],
+        "v_todos": 0.5802,
+        "v_maior": 0.5802,
+        "dif_pp": 0.0
+      }
+    ],
+    "cenarios": [
+      {
+        "cenario": "Inicio 0-0-0",
+        "pontos": [
+          0,
+          0,
+          0
+        ],
+        "atual": 54,
+        "proposta": 55,
+        "q": 0.6,
+        "v_todos": 0.3619,
+        "v_maior": 0.3472,
+        "vp_todos": 0.3522,
+        "vp_maior": 0.3371,
+        "limiar_todos": 0.4324,
+        "limiar_maior": 0.4294
+      },
+      {
+        "cenario": "Vantagem 7-3-3",
+        "pontos": [
+          7,
+          3,
+          3
+        ],
+        "atual": 54,
+        "proposta": 55,
+        "q": 0.6,
+        "v_todos": 0.8262,
+        "v_maior": 0.8189,
+        "vp_todos": 0.8279,
+        "vp_maior": 0.8208,
+        "limiar_todos": 0.543,
+        "limiar_maior": 0.5438
+      },
+      {
+        "cenario": "Desvantagem 3-7-3",
+        "pontos": [
+          3,
+          7,
+          3
+        ],
+        "atual": 54,
+        "proposta": 55,
+        "q": 0.6,
+        "v_todos": 0.12,
+        "v_maior": 0.1061,
+        "vp_todos": 0.1063,
+        "vp_maior": 0.0932,
+        "limiar_todos": 0.3395,
+        "limiar_maior": 0.3306
+      },
+      {
+        "cenario": "Empate topo 8-8-3",
+        "pontos": [
+          8,
+          8,
+          3
+        ],
+        "atual": 54,
+        "proposta": 55,
+        "q": 0.6,
+        "v_todos": 0.5681,
+        "v_maior": 0.5498,
+        "vp_todos": 0.521,
+        "vp_maior": 0.4766,
+        "limiar_todos": 0.521,
+        "limiar_maior": 0.4766
+      },
+      {
+        "cenario": "Quase meta 9-3-3",
+        "pontos": [
+          9,
+          3,
+          3
+        ],
+        "atual": 54,
+        "proposta": 55,
+        "q": 0.6,
+        "v_todos": 0.9633,
+        "v_maior": 0.9633,
+        "vp_todos": 0.9707,
+        "vp_maior": 0.9707,
+        "limiar_todos": 0.6919,
+        "limiar_maior": 0.6919
+      },
+      {
+        "cenario": "Dilema 8-4-9 (aposta 2 pts do 4)",
+        "pontos": [
+          8,
+          4,
+          9
+        ],
+        "atual": 55,
+        "proposta": 56,
+        "q": 0.6,
+        "v_todos": 0.3879,
+        "v_maior": 0.3137,
+        "vp_todos": 0.6258,
+        "vp_maior": 0.181,
+        "limiar_todos": 0.6258,
+        "limiar_maior": 0.181
+      },
+      {
+        "cenario": "Dilema 8-4-9 (aposta 1 pt do 4)",
+        "pontos": [
+          8,
+          4,
+          9
+        ],
+        "atual": 54,
+        "proposta": 55,
+        "q": 0.6,
+        "v_todos": 0.3879,
+        "v_maior": 0.3137,
+        "vp_todos": 0.2305,
+        "vp_maior": 0.186,
+        "limiar_todos": 0.2305,
+        "limiar_maior": 0.186
+      },
+      {
+        "cenario": "Lider defesa 9-4-8 (aposta 2 pts do 4)",
+        "pontos": [
+          9,
+          4,
+          8
+        ],
+        "atual": 55,
+        "proposta": 56,
+        "q": 0.6,
+        "v_todos": 0.7182,
+        "v_maior": 0.7182,
+        "vp_todos": 0.8209,
+        "vp_maior": 0.8209,
+        "limiar_todos": 0.8209,
+        "limiar_maior": 0.8209
+      },
+      {
+        "cenario": "Apostador 4-8-9 (aposta 2 pts do 8)",
+        "pontos": [
+          4,
+          8,
+          9
+        ],
+        "atual": 55,
+        "proposta": 56,
+        "q": 0.6,
+        "v_todos": 0.0149,
+        "v_maior": 0.0097,
+        "vp_todos": 0.0,
+        "vp_maior": 0.0,
+        "limiar_todos": 0.0,
+        "limiar_maior": 0.0
+      },
+      {
+        "cenario": "Topo 8-8-4 (aposta 2 pts do 4)",
+        "pontos": [
+          8,
+          4,
+          8
+        ],
+        "atual": 55,
+        "proposta": 56,
+        "q": 0.6,
+        "v_todos": 0.564,
+        "v_maior": 0.5456,
+        "vp_todos": 0.7236,
+        "vp_maior": 0.7115,
+        "limiar_todos": 0.7236,
+        "limiar_maior": 0.7115
+      }
+    ]
+  },
+  "mesas_homogeneas": {
+    "3x HA-B": {
+      "partidas": 1000,
+      "rondas_media_todos": 8.8,
+      "rondas_media_maior": 8.8,
+      "aposta_media_todos": 53.79,
+      "aposta_media_maior": 53.79,
+      "empate_todos_pct": 10.2,
+      "empate_maior_pct": 4.4,
+      "empate_desigual_todos_pct": 5.8,
+      "empate_igual_todos_pct": 4.4,
+      "reducao_empates_rel_pct": 56.9,
+      "mudou_vencedor_pct": 5.8,
+      "dilema_partidas_todos_pct": 9.8,
+      "dilema_partidas_maior_pct": 9.8,
+      "dilema_rondas_todos_pct": 1.19,
+      "dilema_rondas_maior_pct": 1.19
+    },
+    "3x HA-C": {
+      "partidas": 1000,
+      "rondas_media_todos": 12.57,
+      "rondas_media_maior": 12.57,
+      "aposta_media_todos": 49.26,
+      "aposta_media_maior": 49.26,
+      "empate_todos_pct": 7.4,
+      "empate_maior_pct": 3.4,
+      "empate_desigual_todos_pct": 4.0,
+      "empate_igual_todos_pct": 3.4,
+      "reducao_empates_rel_pct": 54.1,
+      "mudou_vencedor_pct": 4.0,
+      "dilema_partidas_todos_pct": 7.8,
+      "dilema_partidas_maior_pct": 7.8,
+      "dilema_rondas_todos_pct": 0.64,
+      "dilema_rondas_maior_pct": 0.64
+    },
+    "3x curta": {
+      "partidas": 1000,
+      "rondas_media_todos": 5.31,
+      "rondas_media_maior": 5.31,
+      "aposta_media_todos": 62.81,
+      "aposta_media_maior": 62.81,
+      "empate_todos_pct": 30.7,
+      "empate_maior_pct": 11.3,
+      "empate_desigual_todos_pct": 19.4,
+      "empate_igual_todos_pct": 11.3,
+      "reducao_empates_rel_pct": 63.2,
+      "mudou_vencedor_pct": 19.4,
+      "dilema_partidas_todos_pct": 19.8,
+      "dilema_partidas_maior_pct": 19.8,
+      "dilema_rondas_todos_pct": 3.75,
+      "dilema_rondas_maior_pct": 3.75
+    },
+    "3x HA-P": {
+      "partidas": 1000,
+      "rondas_media_todos": 9.42,
+      "rondas_media_maior": 9.03,
+      "aposta_media_todos": 54.31,
+      "aposta_media_maior": 56.17,
+      "empate_todos_pct": 57.8,
+      "empate_maior_pct": 17.5,
+      "empate_desigual_todos_pct": 43.9,
+      "empate_igual_todos_pct": 13.9,
+      "reducao_empates_rel_pct": 69.7,
+      "mudou_vencedor_pct": 53.0,
+      "dilema_partidas_todos_pct": 49.8,
+      "dilema_partidas_maior_pct": 52.4,
+      "dilema_rondas_todos_pct": 5.79,
+      "dilema_rondas_maior_pct": 5.99
+    }
+  },
+  "bc_todos": {
+    "HA-B": {
+      "partidas": 4800,
+      "isoladas": 1467,
+      "partilhadas": 292,
+      "derrotas": 3041,
+      "rondas": 46226,
+      "decisoes": 87118,
+      "lances": 41667,
+      "rondas_com_lance": 24437,
+      "contratos": 17499,
+      "ganhos": 10018,
+      "contratos_voluntaria": 16697,
+      "ganhos_voluntaria": 9621,
+      "soma_apostas": 925420,
+      "soma_premios": 29369,
+      "contratos_forcada": 802,
+      "ganhos_forcada": 397,
+      "vitoria_pct": 36.65,
+      "isoladas_pct": 30.56,
+      "partilhadas_pct": 6.08,
+      "derrotas_pct": 63.35,
+      "ataques_pct": 37.86,
+      "participa_leilao_pct": 52.86,
+      "sucesso_pct": 57.25,
+      "sucesso_voluntario_pct": 57.62,
+      "sucesso_forcado_pct": 49.5,
+      "aposta_media": 52.88,
+      "premio_medio": 1.68,
+      "ponderada_pct": 33.6
+    },
+    "HA-C": {
+      "partidas": 4800,
+      "isoladas": 1411,
+      "partilhadas": 403,
+      "derrotas": 2986,
+      "rondas": 52142,
+      "decisoes": 96610,
+      "lances": 34974,
+      "rondas_com_lance": 19920,
+      "contratos": 14791,
+      "ganhos": 9983,
+      "contratos_voluntaria": 13292,
+      "ganhos_voluntaria": 9184,
+      "soma_apostas": 740822,
+      "soma_premios": 20551,
+      "contratos_forcada": 1499,
+      "ganhos_forcada": 799,
+      "vitoria_pct": 37.79,
+      "isoladas_pct": 29.4,
+      "partilhadas_pct": 8.4,
+      "derrotas_pct": 62.21,
+      "ataques_pct": 28.37,
+      "participa_leilao_pct": 38.2,
+      "sucesso_pct": 67.49,
+      "sucesso_voluntario_pct": 69.09,
+      "sucesso_forcado_pct": 53.3,
+      "aposta_media": 50.09,
+      "premio_medio": 1.39,
+      "ponderada_pct": 33.59
+    },
+    "HA-M": {
+      "partidas": 4800,
+      "isoladas": 1480,
+      "partilhadas": 335,
+      "derrotas": 2985,
+      "rondas": 49107,
+      "decisoes": 92578,
+      "lances": 40104,
+      "rondas_com_lance": 23038,
+      "contratos": 16575,
+      "ganhos": 10237,
+      "contratos_voluntaria": 15525,
+      "ganhos_voluntaria": 9706,
+      "soma_apostas": 855219,
+      "soma_premios": 25572,
+      "contratos_forcada": 1050,
+      "ganhos_forcada": 531,
+      "vitoria_pct": 37.81,
+      "isoladas_pct": 30.83,
+      "partilhadas_pct": 6.98,
+      "derrotas_pct": 62.19,
+      "ataques_pct": 33.75,
+      "participa_leilao_pct": 46.91,
+      "sucesso_pct": 61.76,
+      "sucesso_voluntario_pct": 62.52,
+      "sucesso_forcado_pct": 50.57,
+      "aposta_media": 51.6,
+      "premio_medio": 1.54,
+      "ponderada_pct": 34.32
+    },
+    "HA-P0": {
+      "partidas": 4800,
+      "isoladas": 1586,
+      "partilhadas": 369,
+      "derrotas": 2845,
+      "rondas": 50866,
+      "decisoes": 107689,
+      "lances": 64400,
+      "rondas_com_lance": 32931,
+      "contratos": 21361,
+      "ganhos": 13265,
+      "contratos_voluntaria": 20717,
+      "ganhos_voluntaria": 12962,
+      "soma_apostas": 1065636,
+      "soma_premios": 28673,
+      "contratos_forcada": 644,
+      "ganhos_forcada": 303,
+      "vitoria_pct": 40.73,
+      "isoladas_pct": 33.04,
+      "partilhadas_pct": 7.69,
+      "derrotas_pct": 59.27,
+      "ataques_pct": 41.99,
+      "participa_leilao_pct": 64.74,
+      "sucesso_pct": 62.1,
+      "sucesso_voluntario_pct": 62.57,
+      "sucesso_forcado_pct": 47.05,
+      "aposta_media": 49.89,
+      "premio_medio": 1.34,
+      "ponderada_pct": 36.89
+    },
+    "HA-P": {
+      "partidas": 4800,
+      "isoladas": 1711,
+      "partilhadas": 422,
+      "derrotas": 2667,
+      "rondas": 49361,
+      "decisoes": 102972,
+      "lances": 62293,
+      "rondas_com_lance": 32426,
+      "contratos": 21708,
+      "ganhos": 12725,
+      "contratos_voluntaria": 21092,
+      "ganhos_voluntaria": 12428,
+      "soma_apostas": 1104593,
+      "soma_premios": 31639,
+      "contratos_forcada": 616,
+      "ganhos_forcada": 297,
+      "vitoria_pct": 44.44,
+      "isoladas_pct": 35.65,
+      "partilhadas_pct": 8.79,
+      "derrotas_pct": 55.56,
+      "ataques_pct": 43.98,
+      "participa_leilao_pct": 65.69,
+      "sucesso_pct": 58.62,
+      "sucesso_voluntario_pct": 58.92,
+      "sucesso_forcado_pct": 48.21,
+      "aposta_media": 50.88,
+      "premio_medio": 1.46,
+      "ponderada_pct": 40.04
+    }
+  },
+  "bc_maior": {
+    "HA-B": {
+      "partidas": 4800,
+      "isoladas": 1547,
+      "partilhadas": 131,
+      "derrotas": 3122,
+      "rondas": 46226,
+      "decisoes": 87118,
+      "lances": 41667,
+      "rondas_com_lance": 24437,
+      "contratos": 17499,
+      "ganhos": 10018,
+      "contratos_voluntaria": 16697,
+      "ganhos_voluntaria": 9621,
+      "soma_apostas": 925420,
+      "soma_premios": 29369,
+      "contratos_forcada": 802,
+      "ganhos_forcada": 397,
+      "vitoria_pct": 34.96,
+      "isoladas_pct": 32.23,
+      "partilhadas_pct": 2.73,
+      "derrotas_pct": 65.04,
+      "ataques_pct": 37.86,
+      "participa_leilao_pct": 52.86,
+      "sucesso_pct": 57.25,
+      "sucesso_voluntario_pct": 57.62,
+      "sucesso_forcado_pct": 49.5,
+      "aposta_media": 52.88,
+      "premio_medio": 1.68,
+      "ponderada_pct": 33.59
+    },
+    "HA-C": {
+      "partidas": 4800,
+      "isoladas": 1515,
+      "partilhadas": 197,
+      "derrotas": 3088,
+      "rondas": 52142,
+      "decisoes": 96610,
+      "lances": 34974,
+      "rondas_com_lance": 19920,
+      "contratos": 14791,
+      "ganhos": 9983,
+      "contratos_voluntaria": 13292,
+      "ganhos_voluntaria": 9184,
+      "soma_apostas": 740822,
+      "soma_premios": 20551,
+      "contratos_forcada": 1499,
+      "ganhos_forcada": 799,
+      "vitoria_pct": 35.67,
+      "isoladas_pct": 31.56,
+      "partilhadas_pct": 4.1,
+      "derrotas_pct": 64.33,
+      "ataques_pct": 28.37,
+      "participa_leilao_pct": 38.2,
+      "sucesso_pct": 67.49,
+      "sucesso_voluntario_pct": 69.09,
+      "sucesso_forcado_pct": 53.3,
+      "aposta_media": 50.09,
+      "premio_medio": 1.39,
+      "ponderada_pct": 33.61
+    },
+    "HA-M": {
+      "partidas": 4800,
+      "isoladas": 1565,
+      "partilhadas": 158,
+      "derrotas": 3077,
+      "rondas": 49107,
+      "decisoes": 92578,
+      "lances": 40104,
+      "rondas_com_lance": 23038,
+      "contratos": 16575,
+      "ganhos": 10237,
+      "contratos_voluntaria": 15525,
+      "ganhos_voluntaria": 9706,
+      "soma_apostas": 855219,
+      "soma_premios": 25572,
+      "contratos_forcada": 1050,
+      "ganhos_forcada": 531,
+      "vitoria_pct": 35.9,
+      "isoladas_pct": 32.6,
+      "partilhadas_pct": 3.29,
+      "derrotas_pct": 64.1,
+      "ataques_pct": 33.75,
+      "participa_leilao_pct": 46.91,
+      "sucesso_pct": 61.76,
+      "sucesso_voluntario_pct": 62.52,
+      "sucesso_forcado_pct": 50.57,
+      "aposta_media": 51.6,
+      "premio_medio": 1.54,
+      "ponderada_pct": 34.25
+    },
+    "HA-P0": {
+      "partidas": 4800,
+      "isoladas": 1688,
+      "partilhadas": 156,
+      "derrotas": 2956,
+      "rondas": 50795,
+      "decisoes": 107544,
+      "lances": 64723,
+      "rondas_com_lance": 33165,
+      "contratos": 21527,
+      "ganhos": 13326,
+      "contratos_voluntaria": 20925,
+      "ganhos_voluntaria": 13043,
+      "soma_apostas": 1074292,
+      "soma_premios": 28989,
+      "contratos_forcada": 602,
+      "ganhos_forcada": 283,
+      "vitoria_pct": 38.42,
+      "isoladas_pct": 35.17,
+      "partilhadas_pct": 3.25,
+      "derrotas_pct": 61.58,
+      "ataques_pct": 42.38,
+      "participa_leilao_pct": 65.29,
+      "sucesso_pct": 61.9,
+      "sucesso_voluntario_pct": 62.33,
+      "sucesso_forcado_pct": 47.01,
+      "aposta_media": 49.9,
+      "premio_medio": 1.35,
+      "ponderada_pct": 36.79
+    },
+    "HA-P": {
+      "partidas": 4800,
+      "isoladas": 1837,
+      "partilhadas": 181,
+      "derrotas": 2782,
+      "rondas": 48844,
+      "decisoes": 101875,
+      "lances": 62128,
+      "rondas_com_lance": 32286,
+      "contratos": 21850,
+      "ganhos": 12622,
+      "contratos_voluntaria": 21249,
+      "ganhos_voluntaria": 12332,
+      "soma_apostas": 1118864,
+      "soma_premios": 32580,
+      "contratos_forcada": 601,
+      "ganhos_forcada": 290,
+      "vitoria_pct": 42.04,
+      "isoladas_pct": 38.27,
+      "partilhadas_pct": 3.77,
+      "derrotas_pct": 57.96,
+      "ataques_pct": 44.73,
+      "participa_leilao_pct": 66.1,
+      "sucesso_pct": 57.77,
+      "sucesso_voluntario_pct": 58.04,
+      "sucesso_forcado_pct": 48.25,
+      "aposta_media": 51.21,
+      "premio_medio": 1.49,
+      "ponderada_pct": 40.16
+    },
+    "HA-P_v1": {
+      "partidas": 4800,
+      "isoladas": 1838,
+      "partilhadas": 182,
+      "derrotas": 2780,
+      "rondas": 49361,
+      "decisoes": 102972,
+      "lances": 62293,
+      "rondas_com_lance": 32426,
+      "contratos": 21708,
+      "ganhos": 12725,
+      "contratos_voluntaria": 21092,
+      "ganhos_voluntaria": 12428,
+      "soma_apostas": 1104593,
+      "soma_premios": 31639,
+      "contratos_forcada": 616,
+      "ganhos_forcada": 297,
+      "vitoria_pct": 42.08,
+      "isoladas_pct": 38.29,
+      "partilhadas_pct": 3.79,
+      "derrotas_pct": 57.92,
+      "ataques_pct": 43.98,
+      "participa_leilao_pct": 65.69,
+      "sucesso_pct": 58.62,
+      "sucesso_voluntario_pct": 58.92,
+      "sucesso_forcado_pct": 48.21,
+      "aposta_media": 50.88,
+      "premio_medio": 1.46,
+      "ponderada_pct": 40.19
+    }
+  },
+  "diferencas_bc": {
+    "todos_total": {
+      "HA-C - HA-B": {
+        "media_pp": 1.15,
+        "ic95": [
+          -0.23,
+          2.56
+        ]
+      },
+      "HA-M - HA-B": {
+        "media_pp": 1.17,
+        "ic95": [
+          0.06,
+          2.25
+        ]
+      },
+      "HA-M - HA-C": {
+        "media_pp": 0.02,
+        "ic95": [
+          -1.12,
+          1.17
+        ]
+      },
+      "HA-P0 - HA-B": {
+        "media_pp": 4.08,
+        "ic95": [
+          2.73,
+          5.42
+        ]
+      },
+      "HA-P - HA-B": {
+        "media_pp": 7.79,
+        "ic95": [
+          6.42,
+          9.17
+        ]
+      },
+      "HA-P - HA-C": {
+        "media_pp": 6.65,
+        "ic95": [
+          5.31,
+          7.92
+        ]
+      },
+      "HA-P - HA-P0": {
+        "media_pp": 3.71,
+        "ic95": [
+          2.67,
+          4.77
+        ]
+      }
+    },
+    "maior_total": {
+      "HA-C - HA-B": {
+        "media_pp": 0.71,
+        "ic95": [
+          -0.65,
+          2.08
+        ]
+      },
+      "HA-M - HA-B": {
+        "media_pp": 0.94,
+        "ic95": [
+          -0.15,
+          2.0
+        ]
+      },
+      "HA-M - HA-C": {
+        "media_pp": 0.23,
+        "ic95": [
+          -0.88,
+          1.29
+        ]
+      },
+      "HA-P0 - HA-B": {
+        "media_pp": 3.46,
+        "ic95": [
+          2.15,
+          4.75
+        ]
+      },
+      "HA-P - HA-B": {
+        "media_pp": 7.08,
+        "ic95": [
+          5.71,
+          8.46
+        ]
+      },
+      "HA-P - HA-C": {
+        "media_pp": 6.38,
+        "ic95": [
+          5.06,
+          7.62
+        ]
+      },
+      "HA-P - HA-P0": {
+        "media_pp": 3.62,
+        "ic95": [
+          2.58,
+          4.67
+        ]
+      },
+      "HA-P - HA-P_v1": {
+        "media_pp": -0.04,
+        "ic95": [
+          -0.56,
+          0.5
+        ]
+      }
+    },
+    "todos_ponderada": {
+      "HA-C - HA-B": {
+        "media_pp": -0.01,
+        "ic95": [
+          -1.26,
+          1.26
+        ]
+      },
+      "HA-M - HA-B": {
+        "media_pp": 0.72,
+        "ic95": [
+          -0.29,
+          1.71
+        ]
+      },
+      "HA-M - HA-C": {
+        "media_pp": 0.73,
+        "ic95": [
+          -0.28,
+          1.74
+        ]
+      },
+      "HA-P0 - HA-B": {
+        "media_pp": 3.28,
+        "ic95": [
+          2.01,
+          4.55
+        ]
+      },
+      "HA-P - HA-B": {
+        "media_pp": 6.44,
+        "ic95": [
+          5.15,
+          7.71
+        ]
+      },
+      "HA-P - HA-C": {
+        "media_pp": 6.45,
+        "ic95": [
+          5.28,
+          7.59
+        ]
+      },
+      "HA-P - HA-P0": {
+        "media_pp": 3.16,
+        "ic95": [
+          2.21,
+          4.09
+        ]
+      }
+    },
+    "maior_ponderada": {
+      "HA-C - HA-B": {
+        "media_pp": 0.02,
+        "ic95": [
+          -1.26,
+          1.31
+        ]
+      },
+      "HA-M - HA-B": {
+        "media_pp": 0.66,
+        "ic95": [
+          -0.39,
+          1.71
+        ]
+      },
+      "HA-M - HA-C": {
+        "media_pp": 0.64,
+        "ic95": [
+          -0.4,
+          1.65
+        ]
+      },
+      "HA-P0 - HA-B": {
+        "media_pp": 3.2,
+        "ic95": [
+          1.91,
+          4.48
+        ]
+      },
+      "HA-P - HA-B": {
+        "media_pp": 6.56,
+        "ic95": [
+          5.25,
+          7.9
+        ]
+      },
+      "HA-P - HA-C": {
+        "media_pp": 6.54,
+        "ic95": [
+          5.32,
+          7.72
+        ]
+      },
+      "HA-P - HA-P0": {
+        "media_pp": 3.36,
+        "ic95": [
+          2.36,
+          4.34
+        ]
+      },
+      "HA-P - HA-P_v1": {
+        "media_pp": -0.03,
+        "ic95": [
+          -0.52,
+          0.47
+        ]
+      }
+    },
+    "maior_menos_todos_total": {
+      "HA-B": {
+        "media_pp": -1.69,
+        "ic95": [
+          -2.08,
+          -1.31
+        ]
+      },
+      "HA-C": {
+        "media_pp": -2.12,
+        "ic95": [
+          -2.56,
+          -1.73
+        ]
+      },
+      "HA-M": {
+        "media_pp": -1.92,
+        "ic95": [
+          -2.33,
+          -1.5
+        ]
+      },
+      "HA-P0": {
+        "media_pp": -2.31,
+        "ic95": [
+          -2.83,
+          -1.79
+        ]
+      },
+      "HA-P": {
+        "media_pp": -2.4,
+        "ic95": [
+          -3.08,
+          -1.75
+        ]
+      }
+    },
+    "maior_menos_todos_ponderada": {
+      "HA-B": {
+        "media_pp": -0.01,
+        "ic95": [
+          -0.24,
+          0.21
+        ]
+      },
+      "HA-C": {
+        "media_pp": 0.02,
+        "ic95": [
+          -0.13,
+          0.17
+        ]
+      },
+      "HA-M": {
+        "media_pp": -0.07,
+        "ic95": [
+          -0.32,
+          0.19
+        ]
+      },
+      "HA-P0": {
+        "media_pp": -0.09,
+        "ic95": [
+          -0.47,
+          0.29
+        ]
+      },
+      "HA-P": {
+        "media_pp": 0.11,
+        "ic95": [
+          -0.47,
+          0.72
+        ]
+      }
+    },
+    "maior_menos_todos_partilhadas": {
+      "HA-B": {
+        "media_pp": -3.35,
+        "ic95": [
+          -4.0,
+          -2.77
+        ]
+      },
+      "HA-C": {
+        "media_pp": -4.29,
+        "ic95": [
+          -5.1,
+          -3.52
+        ]
+      },
+      "HA-M": {
+        "media_pp": -3.69,
+        "ic95": [
+          -4.33,
+          -3.06
+        ]
+      },
+      "HA-P0": {
+        "media_pp": -4.44,
+        "ic95": [
+          -5.12,
+          -3.79
+        ]
+      },
+      "HA-P": {
+        "media_pp": -5.02,
+        "ic95": [
+          -5.79,
+          -4.29
+        ]
+      }
+    }
+  },
+  "dilema_bc_ha_p_maior": {
+    "partidas": 4800,
+    "rondas": 48844,
+    "dilema_partidas_pct": 14.81,
+    "dilema_rondas_pct": 1.59
+  }
+}

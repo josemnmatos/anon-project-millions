@@ -4,12 +4,17 @@ import csv
 import gzip
 import json
 import random
+import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from itertools import product
 from pathlib import Path
 from statistics import mean
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "motor") not in sys.path:
+    sys.path.insert(0, str(ROOT / "motor"))
 
 import sueca_ha as s
 from licitacao_prob import Modelo, classe_nota, estado
@@ -33,10 +38,12 @@ def codigo(p):
     return p[0]*100 + p[1]*10 + p[2]
 
 
-def destino(p, transicao):
+def destino(p, transicao, desempate="todos"):
     novo = estado(p, *transicao)
-    if max(novo) >= 10:
-        return -2 if novo[0] >= 10 else -1
+    topo = max(novo)
+    if topo >= 10:
+        venceu = novo[0] == topo if desempate == "maior" else novo[0] >= 10
+        return -2 if venceu else -1
     return codigo(novo)
 
 
@@ -475,11 +482,11 @@ def detalhar(args):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('fase',choices=['grelha','passe','avaliar','comparar','consulta','detalhar'])
-    p.add_argument('--modelo',type=Path,default=Path('modelo_licitacao.json'))
-    p.add_argument('--grelha',type=Path,default=Path('modelo_marcador_simulado.json'))
-    p.add_argument('--passe-modelo',type=Path,default=Path('modelo_passe_simulado.json'))
-    p.add_argument('--saida',type=Path,default=Path('resultados_limiares.json'))
-    p.add_argument('--registo',type=Path,default=Path('registo_limiares.csv.gz'))
+    p.add_argument('--modelo',type=Path,default=ROOT / 'modelos' / 'modelo_licitacao.json')
+    p.add_argument('--grelha',type=Path,default=ROOT / 'modelos' / 'modelo_marcador_simulado.json')
+    p.add_argument('--passe-modelo',type=Path,default=ROOT / 'modelos' / 'modelo_passe_simulado.json')
+    p.add_argument('--saida',type=Path,default=ROOT / 'resultados' / 'exp1_3_limiares' / 'resultados_limiares.json')
+    p.add_argument('--registo',type=Path,default=ROOT / 'resultados' / 'exp1_3_limiares' / 'registo_limiares.csv.gz')
     p.add_argument('--workers',type=int,default=6)
     p.add_argument('--distribuicoes',type=int,default=5000)
     p.add_argument('--bloco',type=int,default=250)

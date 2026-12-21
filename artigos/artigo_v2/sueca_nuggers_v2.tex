@@ -1,0 +1,434 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=18.5mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,graphicx,booktabs,amsmath,xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=azul,
+  urlcolor=azul,
+  pdftitle={Sueca Nuggers: regras, equilíbrio no marcador, anatomia do jogo e estratégia prática}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\belowcaptionskip}{2pt}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\arraystretch}{1.15}
+
+\definecolor{azul}{HTML}{205C77}
+\definecolor{fundo}{HTML}{F4F8FA}
+\definecolor{cinza}{HTML}{4A5965}
+
+\newcommand{\seca}[1]{\vspace{4pt}\section{#1}}
+\newcommand{\subseca}[1]{\vspace{2pt}\subsection*{#1}}
+\newcommand{\smallcap}[1]{\par\smallskip{\small\color{cinza} #1}\par}
+
+% Caixa limpa sem dependências externas, para destacar conceitos e guias práticos
+\newcommand{\caixa}[2]{%
+  \par\smallskip
+  \noindent\colorbox{fundo}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{2pt}
+      {\color{azul}\textbf{#1}}\par\smallskip
+      #2
+      \vspace{2pt}
+    }%
+  }%
+  \par\smallskip
+}
+
+\begin{document}
+
+{\small\color{azul}\textsc{Artigo de investigação · Versão 2 (Regras, Equilíbrio e Anatomia do Jogo)}}\par
+\vspace{5pt}
+{\LARGE\bfseries Sueca Nuggers: regras de desempate, equilíbrio no marcador e o que funciona na mesa}\par
+{\large Da resolução matemática do leilão à anatomia real de mais de 350\,000 partidas simuladas}\par
+\vspace{4pt}
+{\color{azul}\rule{\linewidth}{0.9pt}}
+
+\textbf{Resumo.}
+A Sueca Nuggers é um jogo de cartas para três pessoas em que um leilão inicial decide quem joga sozinho (o \emph{apostador}) contra os outros dois (os \emph{defensores}) e quantos pontos de partida estão em jogo nessa ronda. Num primeiro estudo exploratório, mostrámos que um jogador artificial capaz de estimar probabilidades e olhar para o marcador (\texttt{HA-P}) batia facilmente jogadores com regras fixas, mas deparámo-nos com um bloqueio: recalcular a sua tabela de decisões com mais cinco milhões de leilões produziu um ganho praticamente nulo ($+0{,}007$ pontos percentuais).
+
+Neste artigo explicamos por que surgiu esse teto, como o superámos com ferramentas simples e o que as simulações revelam sobre \emph{como jogar bem Sueca Nuggers na prática}. Primeiro, avaliámos uma melhoria direta às regras de fim de jogo: quando dois defensores chegam juntos aos 10 pontos com totais diferentes (como \mbox{4--10--11}), passa a vencer sozinho quem tiver a maior pontuação (regra \texttt{maior}), cortando os empates em $54\%$ a $70\%$ e tornando as partidas mais rápidas ($7{,}4$ rondas em média). Segundo, simulámos 100\,000 partidas entre três jogadores iguais (\emph{autojogo}), descobrindo uma espiral suicida de apostas até ao teto de 115 pontos que permanecia invisível contra adversários fracos. Terceiro, resolvemos o valor exato de cada marcador de trás para a frente (\texttt{HA-DAG}) e substituímos a nota única da mão por um modelo estatístico transparente de apenas 24 coeficientes combinado com a contagem exata das cartas por ver (\texttt{HA-P2-DAG}), vencendo todos os 22 confrontos diretos realizados em baralhos novos.
+
+Por fim, abrimos a «caixa» de dezenas de milhares de partidas para mostrar o que realmente tende a acontecer na mesa: em $12{,}3\%$ das rondas a última carta do monte inverte o resultado das vazas; ter o Ás e o 7 de trunfo vale mais $14{,}4$ pontos médios do que trunfos sem comando; trocar 3 cartas traz pelo menos um trunfo, Ás ou Sete em $76{,}5\%$ das vezes; e sobrelicitar de forma agressiva é o erro mais caro do jogo porque cada derrota entrega pontos a dois adversários em simultâneo. Concluímos com oito regras práticas para jogadores humanos.
+
+\textbf{Palavras-chave:} Sueca Nuggers, jogos de cartas, leilão sob incerteza, desenho de regras, equilíbrio de jogo, anatomia de partidas, estratégia prática.
+
+% ============================================================================
+\seca{O jogo e as suas regras (explicadas do zero)}
+% ============================================================================
+
+A Sueca Nuggers nasce da tradição da sueca portuguesa — usando o mesmo baralho de 40 cartas e os mesmos valores — mas substitui as equipas fixas de dois contra dois por um jogo individual para \textbf{três jogadores}. Em cada ronda, um leilão define quem arrisca jogar sozinho contra a aliança temporária dos outros dois.
+
+\subseca{1.1. O baralho de 40 cartas e onde estão os 120 pontos}
+O baralho tem quatro naipes — copas, espadas, ouros e paus — com dez cartas cada um, somando exatamente \textbf{120 pontos} no total (30 pontos por naipe). Tal como na sueca tradicional, o \textbf{Sete (7)} (frequentemente chamado \emph{bisca} ou \emph{manilha}) ocupa o segundo lugar na hierarquia, logo abaixo do Ás e acima das figuras:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+Ordem (da mais forte à mais fraca) & Ás (A) & Sete (7) & Rei (K) & Valete (J) & Dama (Q) & 6 & 5 & 4 & 3 & 2 \\
+\midrule
+Valor em pontos de vaza & \textbf{11} & \textbf{10} & 4 & 3 & 2 & 0 & 0 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Vale a pena fixar desde já duas proporções simples que governam toda a tática do jogo:
+\begin{itemize}
+  \item \textbf{70\% dos pontos estão em apenas 8 cartas:} os quatro Ases ($4 \times 11 = 44$) e os quatro Setes ($4 \times 10 = 40$) concentram \textbf{84 dos 120 pontos} do baralho.
+  \item \textbf{Metade do baralho vale zero pontos:} as vinte cartas baixas (\texttt{2, 3, 4, 5, 6} dos quatro naipes) não somam pontos, servindo apenas para assistir ao naipe ou, se forem do naipe de trunfo, para cortar cartas valiosas dos adversários.
+\end{itemize}
+
+No início de cada ronda, cada um dos três jogadores recebe \textbf{10 cartas} para a sua mão; as restantes \textbf{10 cartas} ficam empilhadas de face para baixo no centro da mesa, formando o \emph{monte}.
+
+\subseca{1.2. O leilão, a escolha do trunfo, as trocas e as 10 vazas}
+Antes de se jogar qualquer carta, realiza-se um leilão falado no sentido dos ponteiros do relógio, começando no jogador à direita de quem deu as cartas. As apostas são números inteiros entre \textbf{45 e 115} (representando os pontos que o jogador promete atingir nessa ronda):
+\begin{itemize}
+  \item O primeiro jogador a falar pode \textbf{passar} ou abrir com uma aposta de pelo menos \textbf{45}.
+  \item Cada jogador seguinte pode \textbf{passar} ou propor um número estritamente superior à aposta atual (pelo menos $+1$ ponto).
+  \item \textbf{Passar não elimina do leilão:} um jogador que tenha passado pode voltar a entrar e subir a parada mais tarde, desde que o leilão ainda esteja aberto (\emph{reentrada}).
+  \item O leilão termina quando dois jogadores passarem seguidamente após uma proposta, ou imediatamente se alguém licitar o máximo de \textbf{115}. Se os três jogadores passarem logo à primeira sem qualquer aposta («todos passam»), sorteia-se um dos três para assumir obrigatoriamente o contrato mínimo de 45.
+\end{itemize}
+
+Quem vence o leilão com a proposta mais alta (que designamos por $B$) torna-se o \textbf{apostador} e enfrenta sozinho os outros dois jogadores, que jogam em equipa como \textbf{defensores} durante essa ronda:
+\begin{enumerate}
+  \item \textbf{Anúncio do trunfo:} antes de tocar no monte, o apostador escolhe e anuncia em voz alta qual dos quatro naipes será o \textbf{trunfo} da ronda (o naipe dominante que vence os outros três).
+  \item \textbf{Troca com o monte (0 a 3 cartas):} o apostador pode manter a mão intacta («ir de mão», 0 trocas) ou descartar 1, 2 ou 3 cartas da sua mão, colocando-as de face para baixo no fundo do monte — \emph{os pontos descartados ficam fora das vazas e não contam para o total do apostador} — e comprando igual número de cartas do topo do monte.
+  \item \textbf{Jogo das 10 vazas:} uma \emph{vaza} consiste numa volta em que cada jogador coloca uma carta aberta na mesa. O apostador joga a primeira carta da 1.ª vaza. Quem abre cada vaza define o \emph{naipe de saída}: os dois jogadores seguintes são obrigados a jogar uma carta desse mesmo naipe (\emph{assistir}), se a tiverem. Só quem não tiver nenhuma carta do naipe de saída — situação chamada ter uma \emph{falha} nesse naipe — é livre de jogar qualquer outra carta, podendo lançar um trunfo para \emph{cortar} e ganhar a vaza. Ganha a vaza o trunfo mais forte jogado ou, se ninguém jogou trunfo, a carta mais forte do naipe de saída. O vencedor recolhe as três cartas e abre a vaza seguinte.
+\end{enumerate}
+
+\subseca{1.3. A última carta do monte: \emph{Bullseye}, \emph{Lucky Card} e \emph{Unlucky Card}}
+Terminadas as 10 vazas, o apostador soma os pontos das cartas que recolheu. Ao longo do artigo usamos apenas quatro letras simples para descrever o desfecho de uma ronda:
+\begin{itemize}
+  \item $B$ (\emph{aposta}): os pontos prometidos pelo apostador no leilão ($45$ a $115$).
+  \item $T$ (\emph{total nas vazas}): os pontos efetivamente ganhos pelo apostador nas 10 vazas ($0$ a $120$).
+  \item $v$ (\emph{carta do topo}): o valor em pontos da primeira carta que ficou por virar no topo do monte após as trocas ($v$ só pode valer $0, 2, 3, 4, 10$ ou $11$ pontos).
+  \item $r$ (\emph{prémio da ronda}): os pontos de partida atribuídos no marcador (entre $1$ e $8$ pontos).
+\end{itemize}
+
+Em vez de comparar simplesmente $T$ com $B$, a Sueca Nuggers introduz uma regra de precisão e risco ligada ao topo do monte:
+\begin{itemize}
+  \item \textbf{\emph{Bullseye} ($T = B$, acerto exato):} se os pontos das vazas igualarem exatamente o valor apostado, o apostador vence de imediato sem virar qualquer carta do monte.
+  \item \textbf{\emph{Lucky Card} ($T < B$, carta da sorte):} se o apostador ficou aquém da aposta nas vazas, vira-se a carta do topo do monte e \textbf{soma-se} o seu valor: o resultado final é $T + v$.
+  \item \textbf{\emph{Unlucky Card} ($T > B$, carta do azar):} se o apostador fez \emph{mais} pontos do que apostou, vira-se essa mesma carta do topo e \textbf{subtrai-se} o seu valor: o resultado final é $T - v$.
+\end{itemize}
+
+O apostador cumpre o contrato se o resultado final for igual ou superior a $B$; caso contrário, perde a ronda. \textbf{Exemplo prático com uma aposta $B = 65$:} se o apostador fizer exatamente $T = 65$, ganha logo (\emph{Bullseye}). Se fizer $T = 60$, faltam-lhe 5 pontos: vira a \emph{Lucky Card} e só se salva se sair um Sete ($+10 \to 70$) ou um Ás ($+11 \to 71$). Pelo contrário, se fizer $T = 70$, parece ter ganho, mas entra na zona da \emph{Unlucky Card}: se no topo estiver uma carta baixa ($0$) ou uma figura ($2, 3$ ou $4$), sobrevive ($66$ a $70$); mas se sair um Sete ($-10 \to 60$) ou um Ás ($-11 \to 59$), perde o contrato! Só a partir de \textbf{$T = 76$ ($B + 11$)} é que a vitória fica 100\% blindada até contra um Ás no monte.
+
+\subseca{1.4. Escalões de prémio, leitura do marcador e regra de desempate (\texttt{todos} vs.\ \texttt{maior})}
+O prémio $r$ da ronda sobe de 10 em 10 pontos apostados, segundo a tabela oficial de oito escalões:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Faixa de aposta ($B$) & 45--54 & 55--64 & 65--74 & 75--84 & 85--94 & 95--104 & 105--114 & 115 \\
+\midrule
+Prémio da ronda ($r$) & \textbf{1 pt} & \textbf{2 pts} & \textbf{3 pts} & \textbf{4 pts} & \textbf{5 pts} & \textbf{6 pts} & \textbf{7 pts} & \textbf{8 pts} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Repare-se na assimetria fundamental da pontuação: se o apostador cumprir o contrato, \textbf{soma $r$ pontos sozinho}; mas, se falhar, \textbf{cada um dos dois defensores soma $r$ pontos} (ou seja, uma derrota no escalão $r$ injeta $r + r = 2r$ pontos nos adversários, e ninguém perde pontos já ganhos).
+
+Os três jogadores começam a partida com zero pontos. Chamamos \textbf{marcador} ao trio de pontuações acumuladas na partida — que escrevemos sempre por ordem crescente, como \mbox{4--8--9}, identificando explicitamente o jogador em análise (por exemplo, «o jogador com 8 pontos em \mbox{4--8--9}»). A partida termina no fim da ronda em que pelo menos um jogador atinja \textbf{10 ou mais pontos}. É exatamente aqui que entra a alteração de regra avaliada neste estudo:
+\begin{itemize}
+  \item \textbf{Regra original (\texttt{todos}, versão 1.0):} vencem todos os jogadores que terminem com 10 ou mais pontos, mesmo com totais diferentes. Se o marcador estiver em \mbox{4--8--9} e o jogador com 4 falhar uma aposta de 2 pontos, a partida acaba em \mbox{4--10--11} e os jogadores com 10 e 11 partilham a vitória.
+  \item \textbf{Nova regra (\texttt{maior}, desempate por pontuação):} vence apenas quem terminar com a \textbf{maior pontuação total}. No mesmo final \mbox{4--10--11}, o jogador com 11 vence \textbf{sozinho}. Só há empate quando dois defensores chegam a 10 ou mais exatamente igualados no topo (por exemplo, \mbox{4--10--10}).
+\end{itemize}
+
+% ============================================================================
+\seca{Quem são os jogadores simulados e guia de conceitos técnicos}
+% ============================================================================
+
+Para estudar o jogo de forma científica sem misturar erros no jogo das cartas com decisões no leilão, todos os jogadores racionais deste estudo usam exatamente o mesmo algoritmo base a jogar as 10 vazas e a trocar cartas, chamado \texttt{HA} (sigla inglesa de \emph{Heuristic Agent}, agente com regras práticas humanas). Para avaliar rapidamente uma mão antes de licitar, o \texttt{HA} calcula para cada naipe uma \textbf{nota manual da mão ($N$)}, expressa numa escala intuitiva próxima dos pontos de vaza esperados (tipicamente entre 25 pontos numa mão muito fraca e 95 pontos numa mão excecional), somando o número e a força dos trunfos, os ases laterais e as falhas. A Tabela~1 apresenta todos os perfis comparados neste artigo.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}llp{0.64\linewidth}@{}}
+\toprule
+Código & Nome legível & Como decide no leilão (mantendo igual o jogo das vazas) \\
+\midrule
+\texttt{curta} & \textbf{Aleatório} & Licita pouco e escolhe cartas legais ao sorteio (linha de base mínima sem estratégia). \\
+\texttt{HA-A} & \textbf{Agressivo fixo} & Aposta até $N + 2$ pontos acima da nota da mão, sem guardar margem de segurança; ignora o marcador. \\
+\texttt{HA-B} & \textbf{Equilibrado fixo} & Desconta 3 pontos à nota ($N - 3$) e guarda 3 pontos de reserva ao saltar de escalão; só arrisca $+4$ pontos extra quando um rival já tem 8 ou 9 pontos. \\
+\texttt{HA-C} & \textbf{Conservador fixo} & Desconta 8 pontos à nota ($N - 8$) e exige reserva de 5 pontos; só aposta com mãos sólidas, preferindo pontuar na defesa. \\
+\texttt{HA-D} & \textbf{Recuado em disputa} & Igual ao equilibrado a abrir, mas recua mais 10 pontos ($N - 13$) mal outro jogador já tenha feito uma proposta. \\
+\texttt{HA-P} & \textbf{Probabilístico v1} & Calcula a probabilidade $p(N, B)$ de cumprir a aposta $B$ a partir da nota $N$ e escolhe a ação que maximiza a vitória na partida segundo uma tabela $V(s)$ treinada contra \texttt{HA-B} e \texttt{HA-C}. Distinguimos \texttt{HA-P(1,0)} (empate valia 1 vitória inteira) de \texttt{HA-P(0,5)} (empate vale meia vitória). \\
+\texttt{HA-DAG} & \textbf{Equilíbrio no marcador} & (Exp.\ 2.1) Mantém a leitura de mão $p(N, B)$, mas usa o valor exato do marcador $V^*(s)$ calculado de trás para a frente entre três jogadores iguais e inclui proteção contra escaladas suicidas (\emph{anti-MAD}). \\
+\texttt{HA-P2} & \textbf{Explorador de 24 coef.} & (Exp.\ 2.2) Substitui a nota única $N$ pelo novo modelo transparente de 24 coeficientes e contagem exata das 30 cartas ocultas, mantendo a tabela de marcador treinada contra \texttt{HA-B + HA-C}. \\
+\texttt{HA-P2-DAG} & \textbf{Equilíbrio completo} & (Exp.\ 2.2) Combina o modelo de 24 coeficientes e contagem de cartas com a tabela exata de equilíbrio do marcador e proteção \emph{anti-MAD}. \\
+\bottomrule
+\end{tabular}
+\smallcap{\textbf{Tabela 1.} Guia completo dos nove perfis de jogadores simulados comparados ao longo do artigo.}
+\end{center}
+
+No artigo preliminar (versão 1), o agente \texttt{HA-P} tinha superado largamente \texttt{HA-B} e \texttt{HA-C} ($44{,}5\%$ de vitórias totais contra $35{,}8\%$). Contudo, ao tentar melhorar a sua tabela de marcador com cinco milhões de leilões adicionais (Experiência 1.3), o ganho foi praticamente zero ($+0{,}007$ pontos percentuais). Para perceber por que razão isso aconteceu e como ler todas as tabelas e gráficos seguintes, a caixa abaixo reúne em linguagem simples os oito conceitos e notações técnicas utilizados no resto do trabalho.
+
+\caixa{Guia simples de conceitos técnicos e notação estatística}{
+\begin{enumerate}\setlength{\itemsep}{3pt}
+  \item \textbf{Pontos percentuais (\texttt{pp}) vs.\ percentagem relativa (\texttt{\%}):} passar de $30\%$ para $36\%$ de vitórias é uma subida de \textbf{$+6$ pontos percentuais (pp)}, mas representa um aumento relativo de $20\%$ ($6 / 30$). Usamos sempre \texttt{pp} para diferenças diretas entre duas taxas percentuais.
+  \item \textbf{Soma constante (equidade ponderada) e a referência dos $33{,}33\%$:} no estudo v1, quando dois defensores empatavam a partida, ambos recebiam $1{,}0$ vitória — a soma dos três jogadores ultrapassava $100\%$, incentivando o bot a procurar empates artificiais. Em \emph{soma constante}, vencer sozinho vale $1{,}0$ e empatar a dois vale \textbf{$0{,}5$ para cada um}. Assim, a soma das vitórias (\emph{equidade}) dos três lugares dá sempre exatamente $100\%$, e numa mesa equilibrada cada jogador tem exatamente $1/3 = \textbf{33,33\%}$.
+  \item \textbf{Autojogo e a diferença entre \emph{exploração} e \emph{equilíbrio}:} medir um agente contra bots fixos (\texttt{HA-B + HA-C}) avalia quão bem ele \emph{explora} hábitos previsíveis de rivais mais fracos. Colocar três cópias do mesmo agente a jogar entre si (\emph{autojogo}) testa se a estratégia continua sólida quando ninguém na mesa comete erros fáceis (\emph{equilíbrio}).
+  \item \textbf{O marcador como «escada» (DAG), os 220 estados e a Indução Retroativa ($V^*(s)$):} como ninguém perde pontos e cada ronda dá pelo menos 1 ponto, o marcador só sobe, nunca regressa a um estado anterior — em matemática, forma um \emph{Grafo Acíclico Dirigido (DAG)}. Antes da partida acabar, cada jogador tem de 0 a 9 pontos ($10 \times 10 \times 10 = 1\,000$ combinações), que se reduzem a apenas \textbf{220 marcadores distintos} quando ordenados do menor para o maior ($a \le b \le c$). Isso permite calcular a probabilidade exata de vencer $V^*(s)$ \emph{de trás para a frente} (\emph{indução retroativa}): começa-se em \mbox{9--9--9} (onde qualquer ronda decide logo o jogo) e desce-se degrau a degrau até \mbox{0--0--0}.
+  \item \textbf{Escalada suicida («guerra de 115») e guarda anti-MAD:} perto do fim, se um jogador fizer uma aposta que condena um rival à derrota certa mesmo que o apostador falhe, esse rival fica sem nada a perder e começa a sobrelicitar $+1$ até ao teto de \textbf{115} — gerando \emph{destruição mútua assegurada} (sigla inglesa \emph{MAD}) e entregando a partida ao terceiro jogador. A \emph{guarda anti-MAD} verifica antes de licitar se uma proposta desencadeia esse suicídio forçado.
+  \item \textbf{Média ($\mu$), incerteza da mão ($\sigma$, heterocedasticidade) e contagem hipergeométrica:} duas mãos que fazem em média $\mu = 55$ pontos comportam-se de modo oposto se uma variar pouco (desvio-padrão $\sigma$ pequeno, mão «segura») e outra oscilar muito ($\sigma$ grande, mão «explosiva») — a esta variação da incerteza conforme o tipo de mão chama-se \emph{heterocedasticidade}. Já a \emph{probabilidade hipergeométrica} é simplesmente a conta exata de quantos Ases, Setes e figuras restam nas 30 cartas desconhecidas depois de subtrairmos as 10 cartas que temos na nossa própria mão.
+  \item \textbf{Sementes, avaliação «fora da amostra», emparelhamento e IC 95\%:} uma \emph{semente} é o número inicial que gera os baralhos sorteados de forma 100\% reproduzível; avaliar \emph{fora da amostra} significa testar os modelos em baralhos novos (outra semente) nunca vistos no treino. Em todas as comparações damos exatamente os mesmos baralhos às estratégias e rodamos as cadeiras (\emph{emparelhamento}). O \emph{intervalo de confiança de 95\% (IC 95\%)}, calculado por reamostragem (\emph{bootstrap}), mostra a margem estatística: se não cruzar zero (ou $33{,}33\%$ num duelo), a diferença é real e não sorte das cartas.
+  \item \textbf{Métricas de erro (\texttt{MAE} e \texttt{erro Brier}):} o \emph{erro médio absoluto (\texttt{MAE})} do marcador indica quantos pontos percentuais, em média, a probabilidade de vitória prevista pelo agente falha face à realidade. O \emph{erro Brier} mede a pontaria das probabilidades previstas para cada contrato numa escala de $0{,}00$ (acerto perfeito) a $0{,}25$ (palpite cego de 50/50): quanto mais baixo, mais bem calibrado está o modelo.
+\end{enumerate}
+}
+
+% ============================================================================
+\seca{Metodologia e programa experimental}
+% ============================================================================
+
+Todas as simulações respeitam duas garantias rigorosas de integridade. A primeira é a \textbf{privacidade estrita}: cada jogador simulado recebe apenas as suas 10 cartas, as cartas que ele próprio descartou e o histórico público de apostas e vazas já jogadas na mesa — nunca tem acesso às mãos adversárias nem à ordem oculta do monte. A segunda é o \textbf{isolamento experimental com sementes nunca repetidas}: cada experiência usa um conjunto próprio de baralhos, resumido na Tabela~2.
+
+Nos confrontos diretos entre duas estratégias X e Y (\emph{duelos 1 contra 2}), testamos sempre \textbf{os dois sentidos do duelo} sobre os mesmos baralhos e rodando as três cadeiras: 1 jogador X contra 2 jogadores Y, e também 1 jogador Y contra 2 jogadores X. Assim eliminamos qualquer possível favorecimento de maioria ou de lugar à mesa: X só é declarado superior se vencer acima de $33{,}33\%$ quando joga sozinho \emph{e} empurrar Y para baixo de $33{,}33\%$ quando Y joga sozinho.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}llp{0.25\linewidth}lp{0.31\linewidth}@{}}
+\toprule
+Experiência & Sementes & Volume simulado & Foco principal & Pergunta a que responde \\
+\midrule
+\textbf{Exp.\ 1.4} & 2038 & 4\,000 homog.\ + 28\,800 mistas & Regra \texttt{maior} & Corta empates sem deformar estilos? \\
+\textbf{Fase 0 (1.5)} & 2039 & 100\,000 partidas \texttt{3$\times$HA-P} & Autojogo base & O que acontece quando todos usam \texttt{HA-P}? \\
+\textbf{Exp.\ 2.1} & 2040--41 & 10k baralhos + 104\,000 partidas & \texttt{HA-DAG} & Resolver o marcador de trás para a frente elimina o erro e a guerra de 115? \\
+\textbf{Exp.\ 2.2} & 2042--44 & 75k mãos + 108\,800 partidas & \texttt{HA-P2 / DAG} & Um modelo legível de 24 coeficientes supera a nota única $N$? \\
+\textbf{Exp.\ 2.3} & 2045 & 12\,000 autojogo + 33\,600 estilos & Anatomia real & O que tende a acontecer nas partidas e que estilos funcionam ou falham? \\
+\bottomrule
+\end{tabular}
+\smallcap{\textbf{Tabela 2.} Programa completo das cinco novas experiências realizadas desde o estudo preliminar v1.}
+\end{center}
+
+% ============================================================================
+\seca{O efeito da nova regra de desempate e as surpresas do autojogo}
+% ============================================================================
+
+\subseca{4.1. Experiência 1.4: menos de metade dos empates sem prejudicar nenhum estilo}
+A comparação direta nos mesmos baralhos entre a regra antiga (\texttt{todos}) e a nova regra de vitória pela maior pontuação (\texttt{maior}) confirmou uma melhoria imediata. Como mostra a Figura~1a, os empates caem entre \textbf{54\% e 70\%} em todas as mesas de três jogadores iguais: nos equilibrados (\texttt{3$\times$ HA-B}) descem de $10{,}2\%$ para $4{,}4\%$; nos conservadores (\texttt{3$\times$ HA-C}), de $7{,}4\%$ para $3{,}4\%$; nos aleatórios (\texttt{3$\times$ curta}), de $30{,}7\%$ para $11{,}3\%$; e nos probabilísticos (\texttt{3$\times$ HA-P}), de uns excessivos \textbf{57,8\% para 17,5\%}.
+
+Em simultâneo, nas 28\,800 observações em mesas mistas contra \texttt{HA-B + HA-C}, a mudança de regra revelou-se completamente neutra na métrica justa de soma constante: a equidade de vitória de todos os perfis variou apenas entre $-0{,}09$ e $+0{,}11$~pp (estatisticamente zero), mantendo \texttt{HA-P} isolado na liderança ($40{,}16\%$ de equidade contra $33{,}59\%$ de \texttt{HA-B}).
+
+A regra \texttt{maior} fez emergir, contudo, uma situação tática riquíssima que não existia na versão original: o \textbf{dilema defensivo}. Imagine o marcador \mbox{4--8--9} quando o jogador atrasado (com 4 pontos) ganha o leilão a 55 (prémio $r = 2$). Se os dois defensores colaborarem e derrotarem o apostador, ambos somam $+2$ pontos e o marcador fecha em \mbox{4--10--11}: sob a regra \texttt{maior}, \emph{o defensor com 8 pontos perde imediatamente a partida para o seu próprio parceiro de defesa!} Como deixar o jogador com 4 apostar 55 é quase fatal para o jogador com 8, a probabilidade mínima de sucesso de que o jogador com 8 precisa para lhe roubar o leilão desce de $62{,}6\%$ (em \texttt{todos}) para apenas \textbf{18,1\%} (em \texttt{maior}, uma queda de $-44{,}5$~pp).
+
+\begin{center}
+\includegraphics[width=\linewidth]{figuras/fig1_desempate_diagnostico.pdf}
+\smallcap{\textbf{Figura 1.} a) Redução da taxa de partidas empatadas em quatro mesas homogéneas ao passar da regra antiga (\texttt{todos}) para a nova regra (\texttt{maior}), na Exp.\ 1.4. b) Desfasamento severo entre a probabilidade de vitória que o modelo v1 (\texttt{HA-P}) julgava ter e a equidade real observada em 50\,000 partidas de autojogo \texttt{3$\times$ HA-P} sob \texttt{maior} (Fase 0).}
+\end{center}
+
+\subseca{4.2. Fase 0 (Exp.\ 1.5): o diagnóstico de 100\,000 partidas em autojogo}
+Antes de alterar a inteligência artificial, jogámos \textbf{50\,000 partidas emparelhadas por regra} (100\,000 partidas, 927\,296 rondas e 8,92 milhões de decisões de leilão) entre três agentes \texttt{HA-P} iguais. Os dados puseram a nu três fenómenos impossíveis de detetar contra bots fixos:
+\begin{enumerate}
+  \item \textbf{A «guerra de 115» sob \texttt{maior}:} como o \texttt{HA-P} original tinha aprendido a jogar contra \texttt{HA-B} e \texttt{HA-C} (que nunca entram em leilões desesperados), não previa a reação de outros jogadores estratégicos. Em finais tensos como \mbox{8--8--9} ou \mbox{4--8--9}, os dois jogadores atrasados entravam numa espiral de subidas de $+1$ ponto até atingirem \textbf{115} — que disparou \textbf{326 vezes} (de 41 para 13\,366 rondas, quase $3\%$ de todo o jogo, cumprindo apenas $0{,}02\%$ das vezes). O líder com 9 pontos limitava-se a passar e vencia sem esforço.
+  \item \textbf{Previsões do marcador altamente enganadoras:} como ilustra a Figura~1b, em \mbox{4--8--9} o modelo v1 dizia ao jogador com 8 pontos que tinha $31{,}4\%$ de hipótese de vencer a partida, quando na realidade vencia apenas \textbf{0,3\%}; inversamente, o líder com 9 subia de $71{,}8\%$ previstos para \textbf{99,4\%} reais. Globalmente, o erro médio (\texttt{MAE}) no marcador era de $16{,}26$~pp em \texttt{todos} e $6{,}81$~pp em \texttt{maior}.
+  \item \textbf{Radiografia de qualidade do jogo:} o equilíbrio entre as três cadeiras ($33{,}3\%$), o dinamismo do leilão (apenas $0{,}78\%$ de «todos passam») e a existência do dilema defensivo (presente em $53{,}1\%$ das partidas sob \texttt{maior}) confirmaram a vitalidade do jogo. Faltava, porém, destravar as apostas intermédias de \mbox{65--84} (abaixo de $10{,}2\%$) e melhorar as hipóteses de recuperação de quem fica muito atrás (em \mbox{3--8--8}, o jogador com 3 vencia apenas $2{,}8\%$ a $3{,}7\%$, face a um ideal de $8\%$ a $12\%$).
+\end{enumerate}
+
+% ============================================================================
+\seca{Equilíbrio exato no marcador e modelo transparente de 24 coeficientes}
+% ============================================================================
+
+\subseca{5.1. Experiência 2.1: resolver o marcador de trás para a frente (\texttt{HA-DAG})}
+Para eliminar o viés de treinar contra adversários fracos, gerámos um banco fixo de \textbf{10\,000 baralhos completos} (semente 2040), registando para cada jogador e cada escalão os pontos feitos nas vazas e a carta do topo $(T, v)$. Sobre esse banco, calculámos em \textbf{soma constante} o valor de equilíbrio $V^*(s)$ dos 220 marcadores ordenados, descendo de \mbox{9--9--9} até \mbox{0--0--0} com três jogadores idênticos, e juntámos a guarda analítica \emph{anti-MAD}.
+
+Importa sublinhar uma lição metodológica: testámos inicialmente uma versão muito pesada que tentava memorizar centenas de milhares de limiares específicos por marcador; esse excesso de parâmetros memorizou ruído do treino (\emph{sobreajuste}) e perdeu em baralhos novos. A versão limpa e minimalista — guardando apenas os 220 valores $V^*(s)$ do marcador mais a guarda \emph{anti-MAD} — obteve ganhos decisivos na avaliação fora da amostra (semente 2041):
+\begin{itemize}
+  \item \textbf{Erro do marcador reduzido em cerca de 90\% a 95\%:} o erro médio (\texttt{MAE}) caiu de $16{,}26$ para \textbf{0,84~pp} em \texttt{todos} ($-94{,}8\%$) e de $6{,}81$ para \textbf{0,78~pp} em \texttt{maior} ($-88{,}5\%$), como documenta a Figura~2a.
+  \item \textbf{Fim da guerra suicida em \mbox{8--8--9}:} no marcador \mbox{8--8--9} sob \texttt{maior}, a guarda \emph{anti-MAD} baixou a escalada até 115 de $96{,}5\%$ para \textbf{0,0\%} (zero ocorrências!). Ao manterem a disputa no escalão 1 (\mbox{45--54}), cada um dos dois jogadores com 8 pontos viu a sua hipótese real de vencer a partida multiplicar-se por \textbf{8 vezes} (de $2{,}1\%$ para $16{,}8\%$). Já em \mbox{4--8--9}, a guerra caiu 9 vezes ($58{,}4\% \to 6{,}3\%$) e a equidade do jogador com 8 subiu 35 vezes ($0{,}38\% \to 12{,}8\%$).
+  \item \textbf{10 vitórias em 10 duelos diretos:} em baralhos novos, \texttt{HA-DAG} bateu \texttt{HA-P(0,5)}, \texttt{HA-P(1,0)} e a ablação sem guarda \emph{anti-MAD} em todos os confrontos \mbox{1 contra 2} sob ambas as regras.
+\end{itemize}
+
+\begin{center}
+\includegraphics[width=\linewidth]{figuras/fig2_dag_evolucao.pdf}
+\smallcap{\textbf{Figura 2.} a) Redução drástica do erro médio de previsão do marcador em autojogo com a indução retroativa (\texttt{HA-DAG}). b) Evolução das faixas de contrato em autojogo sob a regra \texttt{maior}: com \texttt{HA-P2-DAG}, as apostas entram naturalmente nas zonas-alvo (sombreado verde) e os contratos suicidas a 115 recuam $91\%$.}
+\end{center}
+
+\subseca{5.2. Experiência 2.2: ler a textura da mão e o leilão com 24 coeficientes (\texttt{HA-P2})}
+O segundo estrangulamento do agente antigo estava na avaliação das cartas: resumir 10 cartas a uma única nota $N$ tratava por igual mãos seguras e mãos voláteis, ignorava o que os adversários tinham acabado de dizer no leilão e não contava quantos Ases ou Setes já estavam na nossa mão. Em vez de recorrer a uma rede neuronal opaca com milhares de pesos, construímos um modelo estatístico transparente ajustado em apenas \textbf{3,37 segundos} sobre 60\,000 mãos (semente 2042) e validado noutras 15\,000 mãos novas (semente 2043):
+\begin{enumerate}
+  \item \textbf{Média e incerteza próprias de cada mão (24 coeficientes):} a partir de 11 características simples (7 da mão própria: nota base $N$, n.º de trunfos, pontos em trunfo, pontos totais na mão, falhas laterais, ases fora de trunfo e n.º de cartas a trocar; mais 4 do leilão público: posição a falar, passes iniciais dos rivais, se já houve aposta rival e altura dessa aposta, além da constante base), 12 coeficientes estimam os pontos médios esperados nas vazas ($\mu$) e outros 12 estimam o desvio-padrão ($\sigma$, a dispersão ou incerteza dessa mão).
+  \item \textbf{Contagem exata da carta do topo (0 parâmetros treinados):} olhando para as nossas 10 cartas, sabemos por simples subtração quantas cartas de $0, 2, 3, 4, 10$ e $11$ pontos restam nas 30 cartas ocultas (\emph{probabilidade hipergeométrica exata}).
+  \item \textbf{Cálculo analítico exato da regra da última carta:} combinamos a distribuição de $T$ com a distribuição exata de $v$ aplicando diretamente as regras de \emph{Bullseye}, \emph{Lucky Card} e \emph{Unlucky Card} para todas as apostas de 45 a 115.
+\end{enumerate}
+
+A Figura~3 permite ler a física real do jogo diretamente nos coeficientes. \emph{Nota importante para ler a Figura~3a:} como a nota global $N$ já está incluída no modelo (base de $48{,}1$ pontos, subindo $+14{,}1$ pontos por cada $+15$ pontos na nota $N$), as barras do painel 3a mostram \textbf{como corrigir duas mãos que tenham exatamente a mesma nota manual $N$}. Por exemplo, como veremos adiante na Figura~6a, ter ases fora de trunfo aumenta fortemente os pontos brutos da mão; a barra negativa ($-7{,}2$) na Figura~3a significa apenas que a fórmula manual antiga $N$ era demasiado otimista na média para três ases secos face a ter esses mesmos pontos concentrados em trunfo ($+3{,}4$). Em contrapartida, o painel 3b revela o verdadeiro superpoder dos ases laterais: \textbf{reduzem a incerteza da mão em $-25{,}9\%$}, tornando o resultado muito mais previsível. Pelo lado oposto, \textbf{trocar 3 cartas no monte} acrescenta $+6{,}2$ pontos médios, mas aumenta a dispersão dos resultados em \textbf{$+35{,}6\%$} (fazendo $\sigma$ variar entre $10{,}3$ pontos numa mão fechada com ases e $18{,}6$ pontos numa mão aberta dependente da troca). Também o leilão funciona como informação valiosa: dois passes iniciais dos rivais indicam que faltam pontos nas mãos deles — logo, o monte está mais rico ($+1{,}7$ pontos) —, ao passo que uma aposta rival alta sinaliza um monte mais pobre (até $-1{,}6$ pontos).
+
+\begin{center}
+\includegraphics[width=\linewidth]{figuras/fig3_coeficientes_tv.pdf}
+\smallcap{\textbf{Figura 3.} Ajustes aprendidos pelo modelo transparente \texttt{HA-P2} (24 coeficientes, semente 2042) para duas mãos com a mesma nota manual $N$ (base: $48{,}1$ pts, $+14{,}1$ pts por cada $+15$ em $N$, dispersão base $\sigma = 12{,}2$ pts). a) Correção aos pontos médios esperados ($\Delta\mu$). b) Alteração percentual na incerteza da mão ($\Delta\sigma$).}
+\end{center}
+
+Em mãos novas (semente 2043), este modelo minimalista superou a fórmula logística antiga em \textbf{todos os contextos de leilão e em todas as metas de aposta} (45 a 85), baixando o erro Brier em $2{,}11\%$ globalmente ($0{,}1398 \to 0{,}1369$) e em \textbf{3,68\%} quando os dois rivais passam à abertura. Na avaliação competitiva completa (semente 2044, Figura~4 e Tabela~3), os resultados foram unânimes:
+\begin{itemize}
+  \item \textbf{Vitória nos 12 em 12 duelos diretos:} na metade superior da Figura~4a, quando 1 novo agente enfrenta 2 antigos, fica sempre acima da linha justa de $33{,}3\%$; na metade inferior, quando 1 antigo enfrenta 2 novos, fica sempre abaixo de $33{,}3\%$. Sob a regra \texttt{maior}, \texttt{HA-P2-DAG} supera \texttt{HA-P(0,5)} por $+2{,}07$~pp a jogar sozinho e empurra-o para $-3{,}10$~pp no duelo inverso (um diferencial líquido de \textbf{5,17~pp}), batendo também \texttt{HA-DAG} nos dois sentidos ($+1{,}57$ e $-0{,}99$~pp).
+  \item \textbf{Exploração vs.\ equilíbrio e profundidade saudável do leilão:} contra os bots fixos \texttt{HA-B + HA-C} (Figura~4b), \texttt{HA-P2} fixa o \textbf{novo recorde absoluto} ($41{,}8\%$ em \texttt{todos} e $41{,}2\%$ em \texttt{maior}). Em autojogo \texttt{3$\times$ HA-P2-DAG} sob \texttt{maior}, a guerra de 115 desce para apenas \textbf{0,28\%} ($-90{,}6\%$ face à Fase~0) e as apostas distribuem-se por \textbf{76,4\%} em \mbox{45--64}, \textbf{20,9\%} em \mbox{65--84} e \textbf{2,7\%} em \mbox{85+} — cumprindo integralmente todas as metas de diversidade de leilão (Figura~2b e Tabela~3).
+\end{itemize}
+
+\begin{center}
+\includegraphics[width=\linewidth]{figuras/fig4_duelos_e_mistas.pdf}
+\smallcap{\textbf{Figura 4.} Avaliação competitiva fora da amostra na Exp.\ 2.2 (semente 2044, soma constante). a) Todos os 12 duelos \mbox{1 contra 2} favorecem os novos agentes (acima de $33{,}3\%$ nas 3 linhas de topo; abaixo de $33{,}3\%$ nas 3 linhas de base). b) Equidade contra \texttt{HA-B + HA-C}, distinguindo especialistas em explorar bots fracos (\texttt{HA-P2}) de agentes de equilíbrio (\texttt{HA-P2-DAG}).}
+\end{center}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Indicador em autojogo (\texttt{maior}) & Fase 0 (\texttt{HA-P}) & Exp.\ 2.1 (\texttt{HA-DAG}) & Exp.\ 2.2 (\texttt{HA-P2-DAG}) & Meta v2.0 \\
+\midrule
+Erro médio no marcador (\texttt{MAE}) & 6,81~pp & \textbf{0,78~pp} & — & $<1{,}0$~pp \\
+Apostas baixas (\mbox{45--64}, escalões 1--2) & 86,2\% & 78,4\% & \textbf{76,4\%} & 70--80\% \\
+Apostas intermédias (\mbox{65--84}, escalões 3--4) & 9,5\% & 17,9\% & \textbf{20,9\%} & 15--25\% \\
+Apostas altas (\mbox{85--115}, escalões 5--8) & 4,3\% & 3,7\% & \textbf{2,7\%} & 2--5\% \\
+Escalada suicida até 115 & 2,95\% & 1,00\% & \textbf{0,28\%} & $\approx 0\%$ \\
+Rondas sem licitação («todos passam») & 0,78\% & 1,59\% & \textbf{0,64\%} & $<10\%$ \\
+Equidade em duelo 1 vs.\ \texttt{2$\times$ HA-P(0,5)} & 33,33\% & 34,85\% & \textbf{35,40\%} & $>33{,}33\%$ \\
+\bottomrule
+\end{tabular}
+\smallcap{\textbf{Tabela 3.} Síntese quantitativa da progressão desde a Fase 0 até ao final da Fase 1 sob a regra \texttt{maior}.}
+\end{center}
+
+% ============================================================================
+\seca{Anatomia do jogo real: o que acontece nas partidas e o que funciona}
+% ============================================================================
+
+Ter um agente próximo do equilíbrio (\texttt{HA-P2-DAG}) permite responder pela primeira vez a uma pergunta essencial para jogadores e criadores do jogo: \emph{quando três bons jogadores se sentam à mesa, como decorre na prática uma partida de Sueca Nuggers, o que decide as rondas e que estilos de jogo funcionam ou falham?} Para o medir sem qualquer contaminação de experiências anteriores, corremos a \textbf{Experiência 2.3} numa semente virgem (2045), analisando ao pormenor 12\,000 partidas em equilíbrio (102\,874 rondas) e 33\,600 partidas comparativas entre sete estilos de jogador.
+
+\subseca{6.1. O ritmo de uma partida, a disputa no leilão e o peso de sair na frente}
+Como ilustra a Figura~5a, sob a regra \texttt{maior} uma partida equilibrada dura em média \textbf{7,37 rondas} (mediana de \textbf{7 rondas}, com $90\%$ dos jogos a terminarem entre \textbf{5 e 10 rondas}) — menos $2{,}4$ rondas do que sob a regra antiga \texttt{todos} ($9{,}77$ rondas de média), que prolongava artificialmente finais já decididos. O leilão é quase sempre vivo: sob \texttt{maior}, apenas $0{,}71\%$ das rondas ficam sem aposta («todos passam») e $26{,}9\%$ são ganhas pela primeira proposta sem oposição; nas restantes \textbf{72,4\% das rondas há luta direta no leilão} ($54{,}5\%$ entre dois jogadores e $17{,}8\%$ entre os três!), registando-se reentradas (passar e voltar a licitar) em $5{,}6\%$ das mãos. Em média, o leilão abre nos $49{,}0$ pontos e, quando há disputa, sobe $+11{,}3$ pontos.
+
+\begin{center}
+\includegraphics[width=\linewidth]{figuras/fig5_anatomia_partidas_contratos.pdf}
+\smallcap{\textbf{Figura 5.} Anatomia de partidas em equilíbrio \texttt{3$\times$ HA-P2-DAG} (Exp.\ 2.3, semente 2045). a) Distribuição da duração em rondas sob \texttt{todos} vs.\ \texttt{maior} (linhas verticais indicam as médias). b) Os seis desfechos reais dos 44\,244 contratos sob \texttt{maior} por faixa de aposta, destacando o efeito da última carta e a taxa total de cumprimento à direita.}
+\end{center}
+
+Olhar para a evolução do marcador revela uma dinâmica muito clara entre \textbf{vantagem inicial e capacidade de reviravolta}:
+\begin{itemize}
+  \item \textbf{A assimetria da 1.ª ronda (\mbox{0--0--0}):} na tabela exata do DAG sob \texttt{maior}, ganhar logo um contrato simples de 1 ponto (\mbox{45--54}, passando para \mbox{0--0--1}) sobe a probabilidade de vencer a partida de $33{,}3\%$ para \textbf{45,8\%} ($+12{,}5$~pp); falhá-lo (\mbox{0--1--1}) desce-a para $23{,}5\%$ ($-9{,}8$~pp). Mas se alguém arriscar logo 2 pontos (\mbox{55--64}) e falhar, entrega 2 pontos a \emph{ambos} os rivais (\mbox{0--2--2}) e vê a sua hipótese de vitória cair a pique para \textbf{15,8\%} logo na primeira mão!
+  \item \textbf{Marcos de liderança e reviravoltas:} nas partidas simuladas sob \texttt{maior}, quem marca os primeiros pontos vence $48{,}7\%$ das vezes; quem chega primeiro aos \textbf{5 pontos} vence \textbf{71,2\%}; e quem atinge primeiro os \textbf{8 pontos} vence \textbf{80,7\%}. Ainda assim, \textbf{19,8\% das partidas} (quase 1 em cada 5) são ganhas isoladamente por um jogador que esteve pelo menos 2 pontos atrás do líder — embora apenas $3{,}4\%$ recuperem de atrasos de 4 ou mais pontos. No final, $11{,}8\%$ das partidas decidem-se pela margem mínima de 1 ponto (\mbox{10--9} ou \mbox{11--10}), $26{,}1\%$ por 2 a 3 pontos, $29{,}5\%$ por 4 ou mais pontos e $32{,}6\%$ em empate exato entre dois defensores (\mbox{10--10}) quando um apostador atrasado arrisca tudo na última ronda e falha.
+\end{itemize}
+
+\subseca{6.2. Quantas vezes a última carta salva ou destrói um contrato?}
+Nas 44\,244 rondas em equilíbrio sob \texttt{maior}, quando não há \emph{Bullseye} e se vira a carta do topo do monte, ela vale \textbf{0 pontos} em $49{,}7\%$ das vezes, \textbf{2 a 4 pontos} (figura) em $30{,}2\%$ e \textbf{10 ou 11 pontos} (Sete ou Ás) em \textbf{20,1\%} (exatamente 1 em cada 5 cartas viradas). A Figura~5b decompõe todos os contratos nos seus seis desfechos reais:
+\begin{enumerate}
+  \item \textbf{Vitória blindada ($T \ge B + 11$):} acontece em \textbf{22,5\%} de todas as rondas ($29{,}3\%$ em \mbox{45--54}) — o apostador faz margem suficiente nas vazas para nem um Ás no monte o derrotar.
+  \item \textbf{Sobreviveu na zona de perigo ($B < T \le B + 10$ e $T - v \ge B$):} \textbf{15,6\%} das rondas — o apostador terminou acima da aposta mas exposto à \emph{Unlucky Card}, e a carta do topo tirou poucos ou nenhuns pontos.
+  \item \textbf{\emph{Bullseye} exato ($T = B$):} \textbf{2,18\%} das rondas (cerca de 1 em cada 46 contratos).
+  \item \textbf{Salvo pela \emph{Lucky Card} ($T < B$, mas $T + v \ge B$):} \textbf{6,95\%} das rondas ($8{,}8\%$ em \mbox{45--54}) — o apostador tinha perdido nas vazas, mas uma figura, Sete ou Ás no topo deu-lhe os pontos que faltavam.
+  \item \textbf{Traído pela \emph{Unlucky Card} ($T > B$, mas $T - v < B$):} \textbf{5,31\%} das rondas ($7{,}3\%$ em \mbox{45--54}) — o apostador tinha feito mais pontos do que prometeu nas vazas, mas uma carta alta no topo afundou o contrato.
+  \item \textbf{Derrota clara nas vazas ($T < B$ e $T + v < B$):} \textbf{47,4\%} das rondas ($34{,}3\%$ em \mbox{45--54}, subindo para $60{,}3\%$ em \mbox{65--74} e $75{,}5\%$ em \mbox{75--84}).
+\end{enumerate}
+
+Juntando os salvamentos ($6{,}95\%$) e as traições ($5{,}31\%$), chegamos a um número muito expressivo sobre a identidade da Sueca Nuggers: \textbf{a última carta do monte inverte o vencedor das 10 vazas em 12,3\% de todas as rondas} (1 em cada 8 rondas globalmente, e \textbf{1 em cada 6 rondas}, $16{,}1\%$, no escalão inicial \mbox{45--54}), salvando ligeiramente mais contratos do que aqueles que destrói.
+
+\subseca{6.3. O que funciona nas cartas e nas trocas com o monte}
+Nas 10 vazas, o apostador ganha em média \textbf{6,2 vazas} (entre 6 e 8 vazas em $63{,}5\%$ das rondas; fazer todas as 10 vazas ocorre em $1{,}33\%$) e recolhe em média \textbf{54,4 pontos} (metade das mãos fica entre 43 e 65 pontos). A Figura~6a mostra com nitidez o que separa uma mão forte de uma mão enganadora:
+\begin{itemize}
+  \item \textbf{Ter o Ás e o 7 de trunfo vale ouro:} mais de metade dos apostadores entra com 4 trunfos ($51{,}3\%$), $22{,}0\%$ com 5 trunfos e $21{,}7\%$ com 3 trunfos (quase ninguém licita com 2 ou menos trunfos: $0{,}14\%$). Mas a grande diferença está nas cartas altas de trunfo: quem tem \textbf{Ás + 7 de trunfo} ganha em média $7{,}1$ vazas, faz \textbf{61,5 pontos} e cumpre \textbf{53,7\%} dos contratos (mesmo apostando mais alto, $60{,}8$ de média). Sem Ás nem 7 de trunfo, a média afunda $14{,}4$ pontos para apenas \textbf{47,1 pontos} ($39{,}8\%$ de cumprimento).
+  \item \textbf{Ases fora de trunfo são o «seguro de vida» da mão:} passar de 0 ases laterais para 1, 2 e 3 ases sobe os pontos médios nas vazas de \textbf{48,6 $\to$ 54,8 $\to$ 59,4 $\to$ 64,4 pontos}, eleva a taxa de sucesso de \textbf{36,4\% para 68,0\%} e baixa simultaneamente o desvio-padrão empírico de $16{,}7$ para $14{,}5$ pontos.
+  \item \textbf{A matemática real de trocar 3 cartas:} em \textbf{74,0\% dos contratos} o apostador troca o máximo de 3 cartas ($18{,}4\%$ trocam 2, $6{,}6\%$ trocam 1 e apenas $1{,}0\%$ vai sem trocar). Ao trocar 3 cartas, o apostador deita fora em média apenas \textbf{2,2 pontos} de cartas baixas e compra do monte uma média de \textbf{9,4 pontos} ($+7{,}2$ pontos líquidos na mão) mais $0{,}59$ trunfos novos — e em \textbf{76,5\% das trocas de 3 cartas} entra na mão pelo menos um trunfo novo, um Ás ou um Sete!
+\end{itemize}
+
+\par\smallskip\noindent\begin{minipage}{\linewidth}\centering
+\includegraphics[width=\linewidth]{figuras/fig6_cartas_e_estilos.pdf}
+\smallcap{\textbf{Figura 6.} O que funciona nas cartas e nos estilos sob a regra \texttt{maior} (Exp.\ 2.3, semente 2045). a) Pontos médios nas vazas ($T$) e percentagem de cumprimento conforme as cartas de comando no trunfo e o número de ases laterais. b) Equidade de vitória dos seis estilos racionais perante adversários fixos (\texttt{HA-B + HA-C}) e perante dois jogadores fortes em equilíbrio (\texttt{2$\times$ HA-P2-DAG}).}
+\end{minipage}\par\smallskip
+
+\subseca{6.4. Que estilos de jogador ganham e porque é que os extremos colapsam?}
+A Figura~6b e a Tabela~4 comparam diretamente os sete estilos de jogador nos mesmos baralhos sob a regra \texttt{maior}, primeiro numa mesa acessível (\texttt{HA-B + HA-C}) e depois numa mesa implacável contra dois jogadores de equilíbrio (\texttt{2$\times$ HA-P2-DAG}). Os números explicam toda a ecologia estratégica da Sueca Nuggers:
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & \multicolumn{5}{c}{Comportamento médio contra \texttt{HA-B + HA-C}} & \multicolumn{2}{c}{Equidade de vitória} \\
+\cmidrule(lr){2-6}\cmidrule(l){7-8}
+Estilo de jogador & Ataca & Aposta & Cumpre & Pts próprios & Pts dados & vs.\ fixos & vs.\ 2 fortes \\
+ & (\% rondas) & média & (\%) & (atq / def) & aos rivais & (\texttt{B+C}) & (\texttt{2$\times$P2-DAG}) \\
+\midrule
+Aleatório (\texttt{curta}) & 47,7\% & 54,9 & 5,9\% & 0,25 / 1,68 & 11,69 & 0,1\% & 0,5\% \\
+Agressivo (\texttt{HA-A}) & 49,2\% & 56,8 & 44,0\% & 3,33 / 2,78 & \textbf{9,47} & 26,4\% & 21,9\% \\
+Recuado (\texttt{HA-D}) & 26,7\% & 52,1 & 61,9\% & 2,70 / 4,55 & 3,72 & 30,1\% & 22,7\% \\
+Equilibrado (\texttt{HA-B}) & 37,9\% & 52,8 & 57,1\% & 3,37 / 3,88 & 5,50 & 33,1\% & 25,7\% \\
+Conservador (\texttt{HA-C}) & 28,2\% & 50,0 & \textbf{67,3\%} & 2,82 / \textbf{4,81} & \textbf{2,84} & 33,3\% & 26,3\% \\
+\textbf{Equilíbrio (\texttt{HA-P2-DAG})} & 44,2\% & 52,8 & 53,1\% & 3,39 / 3,55 & 7,43 & \textbf{36,4\%} & \textbf{33,3\%} \\
+\textbf{Explorador (\texttt{HA-P2})} & 46,7\% & 51,5 & 56,4\% & \textbf{3,81} / 3,62 & 6,54 & \textbf{41,7\%} & 30,9\% \\
+\bottomrule
+\end{tabular}
+\smallcap{\textbf{Tabela 4.} Radiografia completa dos sete estilos sob a regra \texttt{maior} (Exp.\ 2.3, semente 2045). «Pts próprios (atq / def)» indica quantos pontos de partida o jogador soma por jogo a atacar a solo vs.\ a defender; «Pts dados aos rivais» soma os pontos entregues aos dois defensores por partida quando o jogador falha contratos.}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{A sorte nunca salva quem joga sem critério:} apesar da incerteza do monte, o jogador aleatório (\texttt{curta}) obtém apenas \textbf{0,1\% a 0,5\%} de equidade — mais de $99{,}5\%$ das partidas premiam a competência.
+  \item \textbf{Por que falha o jogador agressivo (\texttt{HA-A}):} contra jogadores médios, o agressivo ganha quase metade dos leilões ($49{,}2\%$) e até soma bastantes pontos a atacar ($3{,}33$ por jogo). O problema fatal está na coluna «Pts dados aos rivais»: ao falhar $56\%$ das suas apostas (com prémio médio $2{,}11$), \textbf{oferece 9,47 pontos por partida aos adversários}, empurrando os dois rivais para os 10 pontos antes dele ($26{,}4\%$ contra médios e apenas $21{,}9\%$ contra fortes).
+  \item \textbf{Por que falham os passivos (\texttt{HA-D} e \texttt{HA-C}) contra jogadores fortes:} contra adversários médios ou impulsivos, o conservador (\texttt{HA-C}) sobrevive muito bem ($33{,}3\%$) cumprindo $67{,}3\%$ dos seus raros ataques e vivendo à custa da defesa ($4{,}81$ pontos por jogo ganhos a defender). Porém, \textbf{quando enfrenta dois jogadores fortes (\texttt{2$\times$ HA-P2-DAG})}, a sua taxa de ataque é esmagada para $17{,}3\%$ (e a do recuado \texttt{HA-D} para $13{,}4\%$) e ambos desabam para \textbf{22,7\%--26,3\%}: bons adversários não lhes oferecem apostas suicidas e roubam-lhes a iniciativa nos momentos certos.
+  \item \textbf{A diferença real entre explorar fracos e jogar em equilíbrio:} o \texttt{HA-P2} (calibrado contra bots fixos) domina a mesa média com \textbf{41,7\%} ao atacar $46{,}7\%$ das mãos a preço baixo ($51{,}5$). Contudo, contra dois \texttt{HA-P2-DAG}, o próprio \texttt{HA-P2} cai significativamente abaixo do equilíbrio (\textbf{30,9\%}, IC 95\% $[29{,}7;\; 32{,}2]$ contra \textbf{33,3\%} de \texttt{HA-P2-DAG}), confirmando que nos marcadores finais tensos só o cálculo retroativo do DAG e a proteção \emph{anti-MAD} evitam erros fatais.
+\end{itemize}
+
+% ============================================================================
+\seca{Discussão: simplicidade, a armadilha 4--8--9 e os próximos passos}
+% ============================================================================
+
+\textbf{Por que venceu a simplicidade.}
+Uma conclusão transversal deste estudo é que \emph{modelar exatamente a estrutura física do jogo vale muito mais do que acumular milhares de pesos opacos}. Durante a Fase~1, tanto uma parametrização gigante no DAG como uma rede neuronal com cerca de 4\,800 parâmetros pioraram ou estagnaram face a soluções enxutas. Combinar a matemática exata da Sueca Nuggers (soma constante, resolução retroativa dos 220 marcadores, guarda \emph{anti-MAD}, contagem exata das 30 cartas ocultas e fórmula analítica da última carta) com apenas \textbf{24 coeficientes legíveis} quebrou o teto nulo da Exp.\ 1.3 ($+0{,}007$~pp) e revelou diretamente o peso real das trocas, dos trunfos e dos ases.
+
+\textbf{A armadilha real de extorsão em \mbox{4--8--9} sob \texttt{maior}.}
+A regra \texttt{maior} provou ser claramente superior à regra original: elimina mais de metade dos empates, encurta a partida em $2{,}4$ rondas e dá peso real a cada ponto de vantagem (por exemplo, em \mbox{8--8--9}, sob a regra antiga \texttt{todos}, o líder com 9 tinha apenas $33{,}9\%$ de equidade — quase zero vantagem sobre os $33{,}0\%$ de cada 8 —, enquanto sob \texttt{maior} tem uns justos $66{,}3\%$). Ainda assim, o nosso cálculo no DAG descobriu uma propriedade intrínseca de \mbox{4--8--9} sob \texttt{maior}: o líder com 9 pontos pode abrir o leilão a 55 (prémio 2) sabendo que o jogador com 4 pontos fica condenado à derrota \emph{quer o líder cumpra} (\mbox{4--8--11}) \emph{quer o líder falhe} (\mbox{6--10--9}). Encurralado sem saída racional, o jogador com 4 é forçado a sobrelicitar até 115 nos $6{,}3\%$ residuais dessas rondas. Na Fase~3 testaremos se esta jogada dramática de «xeque-mate pelo leilão» valoriza a profundidade tática do jogo ou se merece comparação com uma regra de prolongamento em empate.
+
+\textbf{O que falta resolver nas Fases 2 e 3.}
+Com o leilão resolvido de forma limpa, sobressaem agora dois últimos desafios:
+\begin{enumerate}
+  \item \textbf{Tornar o jogo das vazas consciente da aposta e do marcador (Fase 2):} nos escalões altos (\mbox{75--84} e \mbox{85+}), a taxa de cumprimento ainda é baixa ($22{,}7\%$ e $4{,}7\%$) porque o algoritmo atual (\texttt{HA 1.0}) joga as cartas com as mesmas regras fixas quer precise de 45 quer precise de 80 pontos, e os dois defensores ajudam-se sempre mesmo num dilema \mbox{4--8--9}. O próximo passo será usar \emph{procura por simulação de mundos compatíveis} (técnica conhecida por \emph{PIMC — Perfect Information Monte Carlo}, que sorteia dezenas de distribuições possíveis para as cartas ocultas antes de cada jogada crítica e escolhe a carta que maximiza a vitória no marcador).
+  \item \textbf{Aumentar o potencial de reviravolta nas regras v2.0 (Fase 3):} quem cai 4 ou mais pontos atrás só recupera em $3{,}4\%$ das partidas (e em \mbox{3--8--8} tem apenas $\sim 3\%$ de equidade). Isso resulta do peso duplo da derrota ($2r$ pontos entregues aos rivais) somado ao risco máximo de $-11$ pontos na \emph{Unlucky Card}. Reutilizando o banco de 10\,000 baralhos já criado, poderemos testar em minutos variantes como \emph{defesa amortecida} nos escalões altos, \emph{bónus de Bullseye} ou um \emph{teto na penalização da Unlucky Card}.
+\end{enumerate}
+
+% ============================================================================
+\seca{Do simulador para a mesa: oito regras práticas para jogar melhor}
+% ============================================================================
+
+Como mantivemos todos os modelos simples e interpretáveis, podemos traduzir diretamente as mais de 350\,000 partidas simuladas num guia prático para jogadores humanos à mesa:
+
+\caixa{Na avaliação da mão, das trocas e da última carta (regras 1 a 4)}{
+\begin{enumerate}\setlength{\itemsep}{1.5pt}
+  \item \textbf{Exija comando no trunfo antes de subir a parada:} metade dos bons contratos tem 4 trunfos e quase nunca se deve licitar com menos de 3. Mas olhe sobretudo para o topo do naipe: ter \textbf{Ás + 7 de trunfo} rende em média \textbf{61,5 pontos} nas vazas ($+14{,}4$ pontos face a trunfos sem Ás nem 7). Sem pelo menos uma dessas duas cartas, evite aventuras acima do primeiro escalão.
+  \item \textbf{Use ases laterais para segurança e trocas para recuperar:} cada ás fora de trunfo funciona como um seguro — reduz a incerteza da mão até \textbf{$-26\%$} e sobe o cumprimento de $36\%$ (0 ases) para $68\%$ (3 ases). Inversamente, \textbf{trocar 3 cartas} traz em média $+7{,}2$ pontos líquidos para a mão e dá pelo menos um trunfo, Ás ou Sete em \textbf{76,5\%} das vezes, mas aumenta a dispersão em \textbf{$+36\%$}: troque 3 cartas sem hesitar quando precisar de arriscar, e seja mais contido quando já tiver uma mão feita e segura.
+  \item \textbf{Conte os Ases e Setes da sua mão a pensar no monte:} 1 em cada 5 cartas viradas no fim da ronda é um Sete ou um Ás ($10$ ou $11$ pontos), e a última carta inverte o resultado das vazas em \textbf{1 de cada 6 contratos} no escalão \mbox{45--54}. Se você já tem vários Ases e Setes na mão, o monte está «desarmado»: o perigo de levar $-10$ ou $-11$ na \emph{Unlucky Card} cai a pique (mas também não conte com uma \emph{Lucky Card} milagrosa para o salvar se ficar curto).
+  \item \textbf{Oiça os passes e apostas dos adversários antes de decidir:} se os dois rivais passam logo à abertura, faltam figuras e ases nas mãos deles — o monte está mais rico (cerca de $+1{,}7$ pontos extra a seu favor na troca). Se um rival já licitou alto, os pontos em falta estão concentrados na mão dele e a sua troca no monte renderá menos.
+\end{enumerate}
+}
+
+\caixa{Na gestão do marcador, do risco e dos adversários (regras 5 a 8)}{
+\begin{enumerate}\setcounter{enumi}{4}\setlength{\itemsep}{1.5pt}
+  \item \textbf{Respeite o custo duplo de falhar no escalão 2 ou superior:} nunca sobrelicite por impulso como o perfil agressivo (\texttt{HA-A}, que perde $74\%$ a $78\%$ das mesas). A \mbox{0--0--0}, ganhar um contrato simples de \mbox{45--54} sobe a sua hipótese de vitória para $45{,}8\%$, mas forçar \mbox{55--64} sem cartas e falhar coloca \emph{ambos} os rivais com 2 pontos (\mbox{0--2--2}) e derruba logo a sua equidade para \textbf{15,8\%}. No início da partida, uma mão com $\sim 40\%$--$45\%$ de hipótese já justifica abrir a 45, mas saltar para 55 ou 65 exige cartas reais.
+  \item \textbf{Adapte o seu estilo ao perfil da mesa:} se estiver sentado com um jogador impulsivo que aposta demasiado alto, jogue como o conservador — deixe-o atacar e recolha os pontos gratuitos na defesa. Mas se os outros dois jogadores forem sólidos e disciplinados, ficar à espera na defesa é receita certa para perder (cai para $\sim 26\%$): tem de disputar ativamente os contratos de \mbox{45--64}.
+  \item \textbf{Em \mbox{8--8--9} sob a regra \texttt{maior}, não empurre o outro 8 para o abismo:} se tiver 8 pontos num marcador \mbox{8--8--9}, nunca abra nem suba para 55+ sem uma mão quase infalível. Ao propor 2 pontos de prémio, condena o outro jogador com 8 a perder mesmo que você falhe, obrigando-o racionalmente a sobrelicitar em desespero e entregando o jogo ao líder com 9. Manter o leilão em \mbox{45--54} multiplica por \textbf{8 vezes} as hipóteses de sobrevivência.
+  \item \textbf{Na defesa perto do fim, verifique sempre o dilema \mbox{4--8--9}:} sob a regra \texttt{maior}, a defesa deixa de ser automaticamente cooperativa perto dos 10 pontos (acontece em mais de metade das partidas!). Se você tem 8 pontos, o seu parceiro de defesa tem 9 e o jogador com 4 apostou 55 (2 pontos), lembre-se: \emph{derrotar o apostador dá a vitória imediata ao jogador com 9} (\mbox{4--10--11}). Nessa situação, ou rouba o leilão antes (basta $\sim 18\%$ de hipótese de cumprir!), ou, já nas vazas, o seu verdadeiro interesse é que o apostador atrasado cumpra o contrato para a partida continuar viva!
+\end{enumerate}
+}
+
+% ============================================================================
+\seca{Conclusão}
+% ============================================================================
+
+Este estudo levou a análise da Sueca Nuggers desde a exploração inicial contra heurísticas fixas até uma compreensão completa do jogo em equilíbrio. Mostrámos que exigir a maior pontuação para vencer no fim da partida (regra \texttt{maior}) elimina mais de metade dos empates, acelera o jogo para cerca de $7{,}4$ rondas e introduz dilemas táticos profundos nos finais apertados. Em paralelo, provámos que combinar a matemática exata do jogo (soma constante, indução retroativa nos 220 marcadores, guarda \emph{anti-MAD} e contagem exata das 30 cartas por ver) com um modelo transparente de apenas 24 coeficientes supera todos os agentes anteriores em 22 de 22 duelos diretos e coloca naturalmente o leilão nas faixas desejadas de diversidade. Por fim, a radiografia de mais de 100\,000 rondas em equilíbrio revelou o peso exato da última carta ($12{,}3\%$ de inversões), das trocas e do comando de trunfo, deixando uma base sólida e limpa para aperfeiçoar o jogo das vazas (Fase~2) e afinar o regulamento definitivo v2.0 (Fase~3).
+
+\vspace{3pt}
+\noindent{\small\color{azul}\textbf{Fontes, código e reprodução dos dados}}\par\nopagebreak\vspace{1.5pt}
+{\footnotesize\raggedright\setlength{\parskip}{1.2pt}
+[1] Regulamento v1.0 e motor base em Python padrão: \nolinkurl{docs/regulamento/Sueca_Nuggers.md}, \nolinkurl{motor/sueca_ha.py}, \nolinkurl{motor/licitacao_prob.py} (30 testes unitários verificados em \nolinkurl{tests/test_ha.py}).\par
+[2] Experiência 1.4 (regra \texttt{todos} vs.\ \texttt{maior}): \nolinkurl{experiencias/experiencia_desempate.py}, \nolinkurl{resultados/exp1_4_desempate/resultados_desempate.json} (semente 2038).\par
+[3] Fase 0 / Exp.\ 1.5 (100\,000 partidas \texttt{3$\times$HA-P}): \nolinkurl{experiencias/experiencia_base_hap.py}, \nolinkurl{resultados/fase0_base_hap/resultados_base_hap.json} (semente 2039).\par
+[4] Experiência 2.1 (equilíbrio no DAG e guarda anti-MAD): \nolinkurl{motor/dag_equilibrio.py}, \nolinkurl{resultados/exp2_1_dag/resultados_dag.json} (sementes 2040--2041).\par
+[5] Experiência 2.2 (modelo transparente de 24 coeficientes): \nolinkurl{motor/modelo_tv.py}, \nolinkurl{modelos/modelo_tv_hap2.json}, \nolinkurl{resultados/exp2_2_tv_hap2/resultados_hap2.json} (sementes 2042--2044).\par
+[6] Experiência 2.3 (anatomia de partidas, cartas e estilos): \nolinkurl{experiencias/experiencia_anatomia.py}, \nolinkurl{resultados/exp2_3_anatomia/resultados_anatomia.json} (semente 2045).\par
+Todas as seis figuras vetoriais são geradas diretamente dos JSONs oficiais por \nolinkurl{artigos/artigo_v2/gerar_figuras.py} (Matplotlib e Seaborn).}
+
+\end{document}

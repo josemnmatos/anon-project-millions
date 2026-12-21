@@ -8,11 +8,11 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from matplotlib.ticker import PercentFormatter
 
-ROOT=Path(__file__).resolve().parent.parent
+ROOT=Path(__file__).resolve().parent.parent.parent
 OUT=Path(__file__).resolve().parent/'figuras'
 OUT.mkdir(exist_ok=True)
-def load(name):
-    return json.loads((ROOT/name).read_text(encoding='utf-8'))
+def load(rel):
+    return json.loads((ROOT/rel).read_text(encoding='utf-8'))
 
 sns.set_theme(style='whitegrid',context='paper',font_scale=1.2,rc={'font.family':'DejaVu Sans','axes.spines.top':False,'axes.spines.right':False,'grid.alpha':.35,'pdf.fonttype':42,'axes.labelcolor':'#263746','text.color':'#263746'})
 blue='#286A8A';green='#1B806F';ochre='#C6842C';grey='#8796A0';deep='#283E4C'
@@ -21,7 +21,7 @@ def save(fig,name):
     fig.savefig(OUT/(name+'.pdf'),bbox_inches='tight',pad_inches=.05)
     plt.close(fig)
 
-m=load('resultados_marcador.json');r=load('resultados_limiares.json');c=load('resultados_nova_politica.json')
+m=load('resultados/exp1_2_marcador/resultados_marcador.json');r=load('resultados/exp1_3_limiares/resultados_limiares.json');c=load('resultados/exp1_3_limiares/resultados_nova_politica.json')
 ps=m['mesas']['HA-B/HA-C']; names=list(ps); x=np.arange(len(names));
 fig,axs=plt.subplots(1,2,figsize=(9,3.0),layout='constrained',gridspec_kw={'width_ratios':[1.15,1]})
 solo=[ps[p]['isoladas_pct'] for p in names];shared=[ps[p]['partilhadas_pct'] for p in names];total=[ps[p]['vitoria_pct'] for p in names]

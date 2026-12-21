@@ -7,7 +7,12 @@ from math import fsum
 from collections import Counter
 from dataclasses import dataclass
 from itertools import combinations
+from pathlib import Path
 from statistics import mean
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 VERSAO = "HA 1.0"
 NAIPES = "CEOP"
@@ -31,6 +36,7 @@ PERFIS = {
 }
 PERFIS["HA"] = PERFIS["HA-B"]
 TIPOS = (*PERFIS, "curta", "uniforme")
+DESEMPATES = ("todos", "maior")
 LIMIARES = range(45, 116, 10)
 
 
@@ -66,6 +72,17 @@ def ganhar(mesa, tr):
 def marcar(pontos, a, b, venceu):
     return {j: pontos[j] + (premio(b) if (j == a) == venceu else 0)
             for j in JOGADORES}
+
+
+def vencedores_partida(pontos, desempate="todos"):
+    if desempate not in DESEMPATES:
+        raise ValueError("Regra de desempate inválida")
+    topo = max(pontos.values())
+    if topo < 10:
+        return ""
+    if desempate == "maior":
+        return "".join(j for j in JOGADORES if pontos[j] == topo)
+    return "".join(j for j in JOGADORES if pontos[j] >= 10)
 
 
 @dataclass(frozen=True)
@@ -300,17 +317,26 @@ class VistaLicitacao:
     atual: int | None
     lider: str | None
     passagens: int
+    mao: tuple = ()
+    posicao: int = 0
+    historico: tuple = ()
 
 
-def leilao(abre, sorteado, agentes, pontos, notas, rngs, politicas=None):
+def leilao(abre, sorteado, agentes, pontos, notas, rngs, politicas=None, maos=None):
     j, b, lider, passos, historico = abre, None, None, 0, []
+    hist_pub = []
+    pos_map = {abre: 0, seguinte(abre): 1, seguinte(seguinte(abre)): 2}
     while True:
         minimo = 45 if b is None else b + 1
         tipo, rng = agentes[j], rngs[j]
         teto = None
         if politicas and tipo in politicas:
-            vista = VistaLicitacao(j, max(notas[j].values()),
-                                   tuple(pontos[x] for x in JOGADORES), b, lider, passos)
+            mao_j = tuple(maos[j]) if maos and j in maos else ()
+            vista = VistaLicitacao(
+                j, max(notas[j].values()),
+                tuple(pontos[x] for x in JOGADORES), b, lider, passos,
+                mao=mao_j, posicao=pos_map[j], historico=tuple(hist_pub),
+            )
             acao = politicas[tipo](vista)
         elif tipo in PERFIS:
             acao, teto = licitar(max(notas[j].values()), b, pontos[j],
@@ -321,6 +347,7 @@ def leilao(abre, sorteado, agentes, pontos, notas, rngs, politicas=None):
         else:
             acao = rng.choice([None] + list(range(minimo, 116)))
         historico.append(dict(jogador=j, aposta=acao, teto=teto))
+        hist_pub.append((j, acao))
         if acao is None:
             passos += 1
             if b is None and passos == 3:
@@ -354,7 +381,7 @@ def ronda(chave, d, pontos, agentes, politicas=None):
     iniciais = {j: tuple(m) for j, m in maos.items()}
     heuristicos = PERFIS.keys() | (politicas or {}).keys()
     notas = {j: planos(m) for j, m in iniciais.items() if agentes[j] in heuristicos}
-    a, b, hist, forcada = leilao(abre, sorteado, agentes, pontos, notas, rngs, politicas)
+    a, b, hist, forcada = leilao(abre, sorteado, agentes, pontos, notas, rngs, politicas, maos=iniciais)
     if agentes[a] in heuristicos:
         tr = escolher_trunfo(iniciais[a])
         ds = escolher_descartes(iniciais[a], tr)
@@ -398,7 +425,9 @@ def ronda(chave, d, pontos, agentes, politicas=None):
                 premio=premio(b), antes=pontos, depois=marcar(pontos, a, b, ganhou))
 
 
-def partida(seed, i, agentes, registo=None, politicas=None):
+def partida(seed, i, agentes, registo=None, politicas=None, desempate="todos"):
+    if desempate not in DESEMPATES:
+        raise ValueError("Regra de desempate inválida")
     chave = f"{seed}/{i}"
     d = random.Random(chave).choice(JOGADORES)
     pontos, rondas = dict.fromkeys(JOGADORES, 0), []
@@ -409,24 +438,26 @@ def partida(seed, i, agentes, registo=None, politicas=None):
                              ensure_ascii=False), file=registo)
         rondas.append(dados)
         pontos = dados["depois"]
-        vencedores = "".join(j for j in JOGADORES if pontos[j] >= 10)
+        vencedores = vencedores_partida(pontos, desempate)
         if vencedores:
             return vencedores, rondas
         d = seguinte(d)
     raise RuntimeError("Partida com mais de 28 rondas")
 
 
-def simular(n, seed, tipos, registo=None, rodar=False, politicas=None):
+def simular(n, seed, tipos, registo=None, rodar=False, politicas=None, desempate="todos"):
     validos = set(TIPOS) | (politicas or {}).keys()
     if n < 1 or len(tipos) != 3 or any(t not in validos for t in tipos):
         raise ValueError("Indique um número positivo de partidas e três políticas válidas.")
+    if desempate not in DESEMPATES:
+        raise ValueError("Regra de desempate inválida")
     resultados, tipos_ronda, trocas = Counter(), Counter(), Counter()
     ataques, ganhos, presencas, isoladas, empates = (Counter() for _ in range(5))
     apostas, forcadas = [], 0
     for i in range(1, n+1):
         for desloc in range(3 if rodar else 1):
             agentes = dict(zip(JOGADORES, tipos[desloc:]+tipos[:desloc]))
-            vs, rs = partida(seed, i, agentes, registo, politicas)
+            vs, rs = partida(seed, i, agentes, registo, politicas, desempate=desempate)
             resultados[vs] += 1
             presencas.update(agentes.values())
             for j in vs:
@@ -446,17 +477,29 @@ def simular(n, seed, tipos, registo=None, rodar=False, politicas=None):
             percentagem_com_vitoria=round(100*(isoladas[tipo]+empates[tipo])/k, 2),
             rondas_a_solo=ataques[tipo], ganhas_a_solo=ganhos[tipo],
             percentagem_a_solo=round(100*ganhos[tipo]/ataques[tipo], 2) if ataques[tipo] else None)
-    return dict(versao=VERSAO, python=sys.version.split()[0], seed=seed, agentes=tipos,
-                rotacao=rodar, partidas=sum(resultados.values()), rondas=len(apostas),
-                apostas_forcadas=forcadas, aposta_media=round(mean(apostas), 2),
-                resolucoes=tipos_ronda, trocas=trocas, vencedores=resultados, desempenho=metricas)
+    resumo = dict(versao=VERSAO, python=sys.version.split()[0], seed=seed, agentes=tipos,
+                  rotacao=rodar, partidas=sum(resultados.values()), rondas=len(apostas),
+                  apostas_forcadas=forcadas, aposta_media=round(mean(apostas), 2),
+                  resolucoes=tipos_ronda, trocas=trocas, vencedores=resultados, desempenho=metricas)
+    if desempate != "todos":
+        resumo["desempate"] = desempate
+    return resumo
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--partidas", type=int, default=100, help="Partidas por configuração")
-    p.add_argument("--agentes", nargs=3, choices=(*TIPOS, "HA-M", "HA-P0", "HA-P"), default=["HA"]*3, help="A, B e C")
-    p.add_argument("--modelo", default="modelo_licitacao.json", help="Modelo de licitação para HA-P e HA-P0")
+    p.add_argument("--agentes", nargs=3, choices=(*TIPOS, "HA-M", "HA-P0", "HA-P", "HA-DAG", "HA-P2", "HA-P2-DAG"), default=["HA"]*3, help="A, B e C")
+    p.add_argument("--modelo", default=str(ROOT / "modelos" / "modelo_licitacao.json"),
+                   help="Modelo de licitação para HA-P e HA-P0")
+    p.add_argument("--modelo-dag", default=None,
+                   help="Modelo DAG para HA-DAG e HA-P2-DAG (por defeito modelos/modelo_dag_<desempate>.json)")
+    p.add_argument("--modelo-tv", default=str(ROOT / "modelos" / "modelo_tv_hap2.json"),
+                   help="Modelo paramétrico P(T,v) para HA-P2 e HA-P2-DAG")
+    p.add_argument("--desempate", choices=DESEMPATES, default="todos",
+                   help="Regra quando dois defensores chegam a 10: todos (v1.0) ou maior pontuação")
+    p.add_argument("--soma-constante", action="store_true",
+                   help="Usar utilidade de soma constante (0,5 em empates) no modelo HA-P")
     p.add_argument("--rodar", action="store_true", help="Jogar também as outras duas rotações")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--registo", help="Novo ficheiro JSONL, uma linha por ronda")
@@ -471,17 +514,48 @@ def main():
         from licitacao_prob import Modelo
         try:
             with open(args.modelo, encoding="utf-8") as f:
-                politicas.update(Modelo(json.load(f)).politicas())
+                politicas.update(
+                    Modelo(json.load(f), desempate=args.desempate,
+                           soma_constante=args.soma_constante).politicas()
+                )
         except (OSError, ValueError, KeyError) as e:
             p.error(f"Modelo de licitação inválido: {e}")
+    if "HA-DAG" in args.agentes:
+        from dag_equilibrio import AgenteDAG
+        dag_path = args.modelo_dag or str(ROOT / "modelos" / f"modelo_dag_{args.desempate}.json")
+        try:
+            with open(dag_path, encoding="utf-8") as f:
+                politicas["HA-DAG"] = AgenteDAG(json.load(f)).decidir
+        except (OSError, ValueError, KeyError) as e:
+            p.error(f"Modelo DAG inválido: {e}")
+    if "HA-P2" in args.agentes:
+        from modelo_tv import AgenteHAP2Base
+        try:
+            with open(args.modelo_tv, encoding="utf-8") as ftv, open(args.modelo, encoding="utf-8") as fm:
+                politicas["HA-P2"] = AgenteHAP2Base(
+                    json.load(ftv), json.load(fm),
+                    desempate=args.desempate, soma_constante=args.soma_constante,
+                ).decidir
+        except (OSError, ValueError, KeyError) as e:
+            p.error(f"Modelo P(T,v) inválido: {e}")
+    if "HA-P2-DAG" in args.agentes:
+        from modelo_tv import AgenteHAP2DAG
+        dag_path = args.modelo_dag or str(ROOT / "modelos" / f"modelo_dag_{args.desempate}.json")
+        try:
+            with open(args.modelo_tv, encoding="utf-8") as ftv, open(dag_path, encoding="utf-8") as fd:
+                politicas["HA-P2-DAG"] = AgenteHAP2DAG(json.load(ftv), json.load(fd)).decidir
+        except (OSError, ValueError, KeyError) as e:
+            p.error(f"Modelo HA-P2-DAG inválido: {e}")
     if args.registo:
         try:
             with open(args.registo, "x", encoding="utf-8") as f:
-                resumo = simular(args.partidas, args.seed, args.agentes, f, args.rodar, politicas)
+                resumo = simular(args.partidas, args.seed, args.agentes, f, args.rodar, politicas,
+                                 desempate=args.desempate)
         except FileExistsError:
             p.error("O registo já existe. Escolha um nome novo.")
     else:
-        resumo = simular(args.partidas, args.seed, args.agentes, rodar=args.rodar, politicas=politicas)
+        resumo = simular(args.partidas, args.seed, args.agentes, rodar=args.rodar, politicas=politicas,
+                         desempate=args.desempate)
     if politicas:
         resumo["versao_licitacao"] = "1.2"
         if any(t in ("HA-P0", "HA-P") for t in args.agentes):

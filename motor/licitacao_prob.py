@@ -1,9 +1,14 @@
 """Modelo experimental de licitação por probabilidade e valor da partida."""
+import sys
 from collections import Counter, defaultdict
 from functools import lru_cache
 from math import exp
+from pathlib import Path
 
-from sueca_ha import JOGADORES, LIMIARES, premio, licitar, PerfilLicitacao
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from sueca_ha import DESEMPATES, JOGADORES, LIMIARES, premio, licitar, PerfilLicitacao
 
 MEIO = PerfilLicitacao(5, 4)
 PERFIS = ("HA-B", "HA-C", "HA-M", "HA-P0", "HA-P")
@@ -58,7 +63,11 @@ def estado(pontos, apostador, escalão, ganhou):
 
 
 class Modelo:
-    def __init__(self, dados):
+    def __init__(self, dados, desempate="todos", soma_constante=False):
+        if desempate not in DESEMPATES:
+            raise ValueError("Regra de desempate inválida")
+        self.desempate = desempate
+        self.soma_constante = bool(soma_constante)
         self.coef = dados['coeficientes']
         self.transicoes = dados['transicoes']
         self.observacoes_defesa = dados['defesa']
@@ -74,8 +83,17 @@ class Modelo:
         return self.valor((pontos[0], *sorted(pontos[1:])))
 
     def _valor(self, pontos):
-        if max(pontos) >= 10:
-            return float(pontos[0] >= 10)
+        topo = max(pontos)
+        if topo >= 10:
+            if self.desempate == "maior":
+                ganhei = pontos[0] == topo
+                vencedores = sum(1 for p in pontos if p == topo)
+            else:
+                ganhei = pontos[0] >= 10
+                vencedores = sum(1 for p in pontos if p >= 10)
+            if not ganhei:
+                return 0.0
+            return (1.0 / vencedores) if self.soma_constante else 1.0
         return sum(freq / 3 * self.v(estado(pontos, j, premio, ganhou))
                    for premio, ganhou, freq in self.transicoes for j in range(3))
 

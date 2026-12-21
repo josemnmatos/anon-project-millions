@@ -1,0 +1,1073 @@
+{
+  "experiencia": "2.1-dag-soma-constante",
+  "seed_banco": 2040,
+  "n_deals_banco": 10000,
+  "seed_eval": 2041,
+  "n_autojogo": 10000,
+  "n_duelo_grupos": 1200,
+  "n_mista_grupos": 800,
+  "duracao_total_s": 544.7,
+  "diagnostico_dag": {
+    "maior": {
+      "0-0-0": {
+        "v": [
+          0.333333,
+          0.333333,
+          0.333333
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.28,
+        "aposta_media": 52.98,
+        "anti_mad_pares": 0
+      },
+      "3-8-8": {
+        "v": [
+          0.029915,
+          0.485043,
+          0.485043
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.0,
+        "aposta_media": 55.8,
+        "anti_mad_pares": 12
+      },
+      "4-8-9": {
+        "v": [
+          0.023413,
+          0.127952,
+          0.848635
+        ],
+        "esc8_pct": 6.33,
+        "forc_pct": 1.75,
+        "aposta_media": 57.74,
+        "anti_mad_pares": 14
+      },
+      "8-8-9": {
+        "v": [
+          0.168443,
+          0.168443,
+          0.663114
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.39,
+        "aposta_media": 49.3,
+        "anti_mad_pares": 12
+      },
+      "8-9-9": {
+        "v": [
+          0.2492,
+          0.3754,
+          0.3754
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.0,
+        "aposta_media": 61.41,
+        "anti_mad_pares": 14
+      },
+      "9-9-9": {
+        "v": [
+          0.333333,
+          0.333333,
+          0.333333
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.01,
+        "aposta_media": 56.32,
+        "anti_mad_pares": 0
+      }
+    },
+    "maior_sem_anti_mad": {
+      "0-0-0": {
+        "v": [
+          0.333333,
+          0.333333,
+          0.333333
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.02,
+        "aposta_media": 53.38,
+        "anti_mad_pares": 0
+      },
+      "3-8-8": {
+        "v": [
+          0.035347,
+          0.482326,
+          0.482326
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.0,
+        "aposta_media": 57.58,
+        "anti_mad_pares": 0
+      },
+      "4-8-9": {
+        "v": [
+          0.005747,
+          0.034597,
+          0.959657
+        ],
+        "esc8_pct": 58.44,
+        "forc_pct": 2.51,
+        "aposta_media": 93.26,
+        "anti_mad_pares": 0
+      },
+      "8-8-9": {
+        "v": [
+          0.002476,
+          0.002476,
+          0.995048
+        ],
+        "esc8_pct": 96.52,
+        "forc_pct": 0.17,
+        "aposta_media": 112.72,
+        "anti_mad_pares": 0
+      },
+      "8-9-9": {
+        "v": [
+          0.2586,
+          0.3707,
+          0.3707
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.0,
+        "aposta_media": 60.61,
+        "anti_mad_pares": 0
+      },
+      "9-9-9": {
+        "v": [
+          0.333333,
+          0.333333,
+          0.333333
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.02,
+        "aposta_media": 55.68,
+        "anti_mad_pares": 0
+      }
+    },
+    "todos": {
+      "0-0-0": {
+        "v": [
+          0.333333,
+          0.333333,
+          0.333333
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.75,
+        "aposta_media": 51.26,
+        "anti_mad_pares": 0
+      },
+      "3-8-8": {
+        "v": [
+          0.033157,
+          0.483422,
+          0.483422
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.06,
+        "aposta_media": 54.6,
+        "anti_mad_pares": 10
+      },
+      "4-8-9": {
+        "v": [
+          0.035554,
+          0.414197,
+          0.550248
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.22,
+        "aposta_media": 58.62,
+        "anti_mad_pares": 8
+      },
+      "8-8-9": {
+        "v": [
+          0.330416,
+          0.330416,
+          0.339168
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.52,
+        "aposta_media": 57.54,
+        "anti_mad_pares": 0
+      },
+      "8-9-9": {
+        "v": [
+          0.332,
+          0.334,
+          0.334
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.29,
+        "aposta_media": 57.79,
+        "anti_mad_pares": 2
+      },
+      "9-9-9": {
+        "v": [
+          0.333333,
+          0.333333,
+          0.333333
+        ],
+        "esc8_pct": 0.0,
+        "forc_pct": 0.01,
+        "aposta_media": 56.78,
+        "anti_mad_pares": 0
+      }
+    }
+  },
+  "resultados": {
+    "maior": {
+      "autojogo": {
+        "partidas": 10000,
+        "rondas": 77099,
+        "rondas_por_partida": 7.71,
+        "aposta_media": 56.92,
+        "forcadas_pct": 1.586,
+        "empates_pct": 33.92,
+        "empates_iguais_pct": 33.92,
+        "empates_desiguais_pct": 0.0,
+        "escaloes": {
+          "1": {
+            "n": 26512,
+            "pct": 34.387,
+            "sucesso_pct": 60.42
+          },
+          "2": {
+            "n": 33916,
+            "pct": 43.99,
+            "sucesso_pct": 49.53
+          },
+          "3": {
+            "n": 11352,
+            "pct": 14.724,
+            "sucesso_pct": 34.71
+          },
+          "4": {
+            "n": 2439,
+            "pct": 3.163,
+            "sucesso_pct": 19.76
+          },
+          "5": {
+            "n": 607,
+            "pct": 0.787,
+            "sucesso_pct": 8.9
+          },
+          "6": {
+            "n": 696,
+            "pct": 0.903,
+            "sucesso_pct": 2.16
+          },
+          "7": {
+            "n": 803,
+            "pct": 1.042,
+            "sucesso_pct": 0.37
+          },
+          "8": {
+            "n": 774,
+            "pct": 1.004,
+            "sucesso_pct": 0.0
+          }
+        },
+        "faixas_pct": {
+          "esc_1_2": 78.38,
+          "esc_3_4": 17.89,
+          "esc_5_8": 3.735,
+          "esc_8_115": 1.004
+        },
+        "calibracao_dag": {
+          "estados_avaliados": 151,
+          "mae_simples_pp": 1.061,
+          "mae_ponderado_pp": 0.783,
+          "top5_erros": [
+            {
+              "estado": "5-5-6",
+              "visitas": 120,
+              "mae_pp": 5.41,
+              "v_dag": [
+                18.24,
+                18.24,
+                63.52
+              ],
+              "v_emp": [
+                21.25,
+                23.33,
+                55.42
+              ]
+            },
+            {
+              "estado": "1-6-7",
+              "visitas": 130,
+              "mae_pp": 3.86,
+              "v_dag": [
+                1.36,
+                17.32,
+                81.32
+              ],
+              "v_emp": [
+                2.69,
+                11.54,
+                85.77
+              ]
+            },
+            {
+              "estado": "4-6-7",
+              "visitas": 163,
+              "mae_pp": 3.48,
+              "v_dag": [
+                7.33,
+                19.01,
+                73.66
+              ],
+              "v_emp": [
+                6.13,
+                24.23,
+                69.63
+              ]
+            },
+            {
+              "estado": "3-4-6",
+              "visitas": 455,
+              "mae_pp": 3.42,
+              "v_dag": [
+                8.44,
+                15.01,
+                76.55
+              ],
+              "v_emp": [
+                10.55,
+                18.02,
+                71.43
+              ]
+            },
+            {
+              "estado": "4-6-8",
+              "visitas": 190,
+              "mae_pp": 3.1,
+              "v_dag": [
+                3.52,
+                8.94,
+                87.54
+              ],
+              "v_emp": [
+                4.74,
+                12.37,
+                82.89
+              ]
+            }
+          ],
+          "estados_chave": {
+            "0-0-0": {
+              "visitas": 10000,
+              "v_dag": [
+                33.33,
+                33.33,
+                33.33
+              ],
+              "v_emp_pond": [
+                33.37,
+                33.31,
+                33.32
+              ]
+            },
+            "8-9-9": {
+              "visitas": 113,
+              "v_dag": [
+                24.92,
+                37.54,
+                37.54
+              ],
+              "v_emp_pond": [
+                24.78,
+                37.61,
+                37.61
+              ]
+            },
+            "3-8-8": {
+              "visitas": 433,
+              "v_dag": [
+                2.99,
+                48.5,
+                48.5
+              ],
+              "v_emp_pond": [
+                3.35,
+                48.04,
+                48.61
+              ]
+            },
+            "8-8-9": {
+              "visitas": 51,
+              "v_dag": [
+                16.84,
+                16.84,
+                66.31
+              ],
+              "v_emp_pond": [
+                10.78,
+                10.78,
+                78.43
+              ]
+            },
+            "4-8-9": {
+              "visitas": 141,
+              "v_dag": [
+                2.34,
+                12.8,
+                84.86
+              ],
+              "v_emp_pond": [
+                2.84,
+                12.06,
+                85.11
+              ]
+            },
+            "5-7-8": {
+              "visitas": 74,
+              "v_dag": [
+                7.06,
+                13.28,
+                79.66
+              ],
+              "v_emp_pond": [
+                4.05,
+                12.84,
+                83.11
+              ]
+            },
+            "9-9-9": {
+              "visitas": 1,
+              "v_dag": [
+                33.33,
+                33.33,
+                33.33
+              ],
+              "v_emp_pond": [
+                50.0,
+                50.0,
+                0.0
+              ]
+            }
+          }
+        }
+      },
+      "duelos": {
+        "HA-DAG_vs_2xHAP05": {
+          "candidato": "HA-DAG",
+          "adversario": "HA-P(0.5)",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 34.85,
+          "equidade_ic95": [
+            33.861,
+            35.903
+          ],
+          "delta_vs_terco_pp": 1.51,
+          "vitoria_total_pct": 38.83,
+          "vitoria_total_ic95": [
+            37.694,
+            40.0
+          ],
+          "isolada_pct": 30.86,
+          "partilhada_pct": 7.97
+        },
+        "HAP05_vs_2xHA-DAG": {
+          "candidato": "HA-P(0.5)",
+          "adversario": "HA-DAG",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 31.31,
+          "equidade_ic95": [
+            30.458,
+            32.208
+          ],
+          "delta_vs_terco_pp": -2.03,
+          "vitoria_total_pct": 43.17,
+          "vitoria_total_ic95": [
+            41.917,
+            44.417
+          ],
+          "isolada_pct": 19.44,
+          "partilhada_pct": 23.72
+        },
+        "HA-DAG_vs_2xHAP10": {
+          "candidato": "HA-DAG",
+          "adversario": "HA-P(1.0)",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 34.6,
+          "equidade_ic95": [
+            33.569,
+            35.667
+          ],
+          "delta_vs_terco_pp": 1.26,
+          "vitoria_total_pct": 38.5,
+          "vitoria_total_ic95": [
+            37.333,
+            39.667
+          ],
+          "isolada_pct": 30.69,
+          "partilhada_pct": 7.81
+        },
+        "HAP10_vs_2xHA-DAG": {
+          "candidato": "HA-P(1.0)",
+          "adversario": "HA-DAG",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 31.54,
+          "equidade_ic95": [
+            30.653,
+            32.389
+          ],
+          "delta_vs_terco_pp": -1.79,
+          "vitoria_total_pct": 44.08,
+          "vitoria_total_ic95": [
+            42.806,
+            45.361
+          ],
+          "isolada_pct": 19.0,
+          "partilhada_pct": 25.08
+        },
+        "HA-DAG_vs_2xnoMAD": {
+          "candidato": "HA-DAG",
+          "adversario": "HA-DAG-noMAD",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 33.86,
+          "equidade_ic95": [
+            33.139,
+            34.542
+          ],
+          "delta_vs_terco_pp": 0.53,
+          "vitoria_total_pct": 51.33,
+          "vitoria_total_ic95": [
+            50.139,
+            52.583
+          ],
+          "isolada_pct": 16.39,
+          "partilhada_pct": 34.94
+        },
+        "noMAD_vs_2xHA-DAG": {
+          "candidato": "HA-DAG-noMAD",
+          "adversario": "HA-DAG",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 29.56,
+          "equidade_ic95": [
+            28.694,
+            30.458
+          ],
+          "delta_vs_terco_pp": -3.78,
+          "vitoria_total_pct": 39.47,
+          "vitoria_total_ic95": [
+            38.306,
+            40.639
+          ],
+          "isolada_pct": 19.64,
+          "partilhada_pct": 19.83
+        }
+      },
+      "mista": {
+        "HA-DAG": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 35.52,
+          "equidade_ic95": [
+            34.365,
+            36.698
+          ],
+          "vitoria_total_pct": 37.27,
+          "delta_vs_hab_pp": 2.03,
+          "delta_vs_hab_ic95": [
+            0.656,
+            3.437
+          ],
+          "delta_vs_hap05_pp": -4.64,
+          "delta_vs_hap05_ic95": [
+            -5.917,
+            -3.385
+          ]
+        },
+        "HA-P(0.5)": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 40.16,
+          "equidade_ic95": [
+            39.042,
+            41.323
+          ],
+          "vitoria_total_pct": 41.88,
+          "delta_vs_hab_pp": 6.67,
+          "delta_vs_hab_ic95": [
+            5.312,
+            7.979
+          ],
+          "delta_vs_hap05_pp": 0.0,
+          "delta_vs_hap05_ic95": [
+            0.0,
+            0.0
+          ]
+        },
+        "HA-P(1.0)": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 39.8,
+          "equidade_ic95": [
+            38.698,
+            40.937
+          ],
+          "vitoria_total_pct": 41.94,
+          "delta_vs_hab_pp": 6.31,
+          "delta_vs_hab_ic95": [
+            5.0,
+            7.625
+          ],
+          "delta_vs_hap05_pp": -0.35,
+          "delta_vs_hap05_ic95": [
+            -0.896,
+            0.187
+          ]
+        },
+        "HA-B": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 33.49,
+          "equidade_ic95": [
+            32.75,
+            34.25
+          ],
+          "vitoria_total_pct": 34.54,
+          "delta_vs_hab_pp": 0.0,
+          "delta_vs_hab_ic95": [
+            0.0,
+            0.0
+          ],
+          "delta_vs_hap05_pp": -6.67,
+          "delta_vs_hap05_ic95": [
+            -8.021,
+            -5.333
+          ]
+        },
+        "HA-C": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 33.21,
+          "equidade_ic95": [
+            32.427,
+            34.0
+          ],
+          "vitoria_total_pct": 35.12,
+          "delta_vs_hab_pp": -0.28,
+          "delta_vs_hab_ic95": [
+            -1.667,
+            1.115
+          ],
+          "delta_vs_hap05_pp": -6.95,
+          "delta_vs_hap05_ic95": [
+            -8.208,
+            -5.458
+          ]
+        }
+      }
+    },
+    "todos": {
+      "autojogo": {
+        "partidas": 10000,
+        "rondas": 102121,
+        "rondas_por_partida": 10.212,
+        "aposta_media": 52.78,
+        "forcadas_pct": 0.923,
+        "empates_pct": 51.91,
+        "empates_iguais_pct": 12.27,
+        "empates_desiguais_pct": 39.64,
+        "escaloes": {
+          "1": {
+            "n": 50773,
+            "pct": 49.718,
+            "sucesso_pct": 63.61
+          },
+          "2": {
+            "n": 41738,
+            "pct": 40.871,
+            "sucesso_pct": 58.54
+          },
+          "3": {
+            "n": 7068,
+            "pct": 6.921,
+            "sucesso_pct": 41.64
+          },
+          "4": {
+            "n": 1639,
+            "pct": 1.605,
+            "sucesso_pct": 16.96
+          },
+          "5": {
+            "n": 550,
+            "pct": 0.539,
+            "sucesso_pct": 6.91
+          },
+          "6": {
+            "n": 316,
+            "pct": 0.309,
+            "sucesso_pct": 0.95
+          },
+          "7": {
+            "n": 37,
+            "pct": 0.036,
+            "sucesso_pct": 0.0
+          },
+          "8": {
+            "n": 0,
+            "pct": 0.0,
+            "sucesso_pct": null
+          }
+        },
+        "faixas_pct": {
+          "esc_1_2": 90.59,
+          "esc_3_4": 8.53,
+          "esc_5_8": 0.884,
+          "esc_8_115": 0.0
+        },
+        "calibracao_dag": {
+          "estados_avaliados": 171,
+          "mae_simples_pp": 1.141,
+          "mae_ponderado_pp": 0.844,
+          "top5_erros": [
+            {
+              "estado": "8-9-9",
+              "visitas": 144,
+              "mae_pp": 5.14,
+              "v_dag": [
+                33.2,
+                33.4,
+                33.4
+              ],
+              "v_emp": [
+                38.89,
+                25.69,
+                35.42
+              ]
+            },
+            {
+              "estado": "0-3-7",
+              "visitas": 110,
+              "mae_pp": 3.9,
+              "v_dag": [
+                3.24,
+                14.15,
+                82.6
+              ],
+              "v_emp": [
+                2.27,
+                20.0,
+                77.73
+              ]
+            },
+            {
+              "estado": "2-2-7",
+              "visitas": 128,
+              "mae_pp": 3.88,
+              "v_dag": [
+                9.98,
+                9.98,
+                80.03
+              ],
+              "v_emp": [
+                12.5,
+                13.28,
+                74.22
+              ]
+            },
+            {
+              "estado": "0-6-6",
+              "visitas": 109,
+              "mae_pp": 3.29,
+              "v_dag": [
+                2.99,
+                48.51,
+                48.51
+              ],
+              "v_emp": [
+                6.88,
+                49.54,
+                43.58
+              ]
+            },
+            {
+              "estado": "7-7-8",
+              "visitas": 356,
+              "mae_pp": 2.87,
+              "v_dag": [
+                27.63,
+                27.63,
+                44.75
+              ],
+              "v_emp": [
+                23.31,
+                29.07,
+                47.61
+              ]
+            }
+          ],
+          "estados_chave": {
+            "0-0-0": {
+              "visitas": 10000,
+              "v_dag": [
+                33.33,
+                33.33,
+                33.33
+              ],
+              "v_emp_pond": [
+                33.45,
+                32.79,
+                33.76
+              ]
+            },
+            "5-7-8": {
+              "visitas": 481,
+              "v_dag": [
+                10.33,
+                30.74,
+                58.93
+              ],
+              "v_emp_pond": [
+                9.46,
+                29.83,
+                60.71
+              ]
+            },
+            "4-8-9": {
+              "visitas": 279,
+              "v_dag": [
+                3.56,
+                41.42,
+                55.02
+              ],
+              "v_emp_pond": [
+                2.51,
+                41.04,
+                56.45
+              ]
+            },
+            "8-9-9": {
+              "visitas": 144,
+              "v_dag": [
+                33.2,
+                33.4,
+                33.4
+              ],
+              "v_emp_pond": [
+                38.89,
+                25.69,
+                35.42
+              ]
+            },
+            "3-8-8": {
+              "visitas": 181,
+              "v_dag": [
+                3.32,
+                48.34,
+                48.34
+              ],
+              "v_emp_pond": [
+                4.42,
+                47.51,
+                48.07
+              ]
+            },
+            "8-8-9": {
+              "visitas": 281,
+              "v_dag": [
+                33.04,
+                33.04,
+                33.92
+              ],
+              "v_emp_pond": [
+                36.48,
+                31.14,
+                32.38
+              ]
+            }
+          }
+        }
+      },
+      "duelos": {
+        "HA-DAG_vs_2xHAP05": {
+          "candidato": "HA-DAG",
+          "adversario": "HA-P(0.5)",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 34.03,
+          "equidade_ic95": [
+            33.194,
+            34.833
+          ],
+          "delta_vs_terco_pp": 0.69,
+          "vitoria_total_pct": 55.31,
+          "vitoria_total_ic95": [
+            54.0,
+            56.583
+          ],
+          "isolada_pct": 12.75,
+          "partilhada_pct": 42.56
+        },
+        "HAP05_vs_2xHA-DAG": {
+          "candidato": "HA-P(0.5)",
+          "adversario": "HA-DAG",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 32.38,
+          "equidade_ic95": [
+            31.528,
+            33.181
+          ],
+          "delta_vs_terco_pp": -0.96,
+          "vitoria_total_pct": 49.47,
+          "vitoria_total_ic95": [
+            48.222,
+            50.722
+          ],
+          "isolada_pct": 15.28,
+          "partilhada_pct": 34.19
+        },
+        "HA-DAG_vs_2xHAP10": {
+          "candidato": "HA-DAG",
+          "adversario": "HA-P(1.0)",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 34.51,
+          "equidade_ic95": [
+            33.708,
+            35.389
+          ],
+          "delta_vs_terco_pp": 1.18,
+          "vitoria_total_pct": 53.19,
+          "vitoria_total_ic95": [
+            51.972,
+            54.5
+          ],
+          "isolada_pct": 15.83,
+          "partilhada_pct": 37.36
+        },
+        "HAP10_vs_2xHA-DAG": {
+          "candidato": "HA-P(1.0)",
+          "adversario": "HA-DAG",
+          "grupos": 1200,
+          "partidas": 3600,
+          "equidade_pct": 32.4,
+          "equidade_ic95": [
+            31.611,
+            33.236
+          ],
+          "delta_vs_terco_pp": -0.93,
+          "vitoria_total_pct": 50.86,
+          "vitoria_total_ic95": [
+            49.583,
+            52.139
+          ],
+          "isolada_pct": 13.94,
+          "partilhada_pct": 36.92
+        }
+      },
+      "mista": {
+        "HA-DAG": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 38.2,
+          "equidade_ic95": [
+            37.146,
+            39.344
+          ],
+          "vitoria_total_pct": 41.6,
+          "delta_vs_hab_pp": 4.71,
+          "delta_vs_hab_ic95": [
+            3.354,
+            6.052
+          ],
+          "delta_vs_hap05_pp": -1.56,
+          "delta_vs_hap05_ic95": [
+            -2.573,
+            -0.51
+          ]
+        },
+        "HA-P(0.5)": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 39.76,
+          "equidade_ic95": [
+            38.656,
+            40.802
+          ],
+          "vitoria_total_pct": 43.54,
+          "delta_vs_hab_pp": 6.27,
+          "delta_vs_hab_ic95": [
+            4.958,
+            7.552
+          ],
+          "delta_vs_hap05_pp": 0.0,
+          "delta_vs_hap05_ic95": [
+            0.0,
+            0.0
+          ]
+        },
+        "HA-P(1.0)": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 39.59,
+          "equidade_ic95": [
+            38.542,
+            40.646
+          ],
+          "vitoria_total_pct": 44.0,
+          "delta_vs_hab_pp": 6.1,
+          "delta_vs_hab_ic95": [
+            4.854,
+            7.396
+          ],
+          "delta_vs_hap05_pp": -0.17,
+          "delta_vs_hap05_ic95": [
+            -0.75,
+            0.469
+          ]
+        },
+        "HA-B": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 33.49,
+          "equidade_ic95": [
+            32.781,
+            34.219
+          ],
+          "vitoria_total_pct": 36.52,
+          "delta_vs_hab_pp": 0.0,
+          "delta_vs_hab_ic95": [
+            0.0,
+            0.0
+          ],
+          "delta_vs_hap05_pp": -6.27,
+          "delta_vs_hap05_ic95": [
+            -7.552,
+            -5.0
+          ]
+        },
+        "HA-C": {
+          "grupos": 800,
+          "presencas": 4800,
+          "equidade_pct": 33.27,
+          "equidade_ic95": [
+            32.51,
+            34.042
+          ],
+          "vitoria_total_pct": 37.33,
+          "delta_vs_hab_pp": -0.22,
+          "delta_vs_hab_ic95": [
+            -1.51,
+            1.125
+          ],
+          "delta_vs_hap05_pp": -6.49,
+          "delta_vs_hap05_ic95": [
+            -7.667,
+            -5.135
+          ]
+        }
+      }
+    }
+  }
+}
