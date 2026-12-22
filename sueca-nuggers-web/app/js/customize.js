@@ -1,0 +1,152 @@
+/* Sueca Nuggers — Janela "Personalizar": mesa, baralho, música e som. Cada jogador vê as suas escolhas. */
+(function (global) {
+  "use strict";
+
+  const L = global.SuecaLook;
+  const A = global.SuecaAudio;
+  const $ = (id) => document.getElementById(id);
+
+  function tableThumb(patternId, colorId) {
+    const cv = document.createElement("canvas");
+    cv.width = 32;
+    cv.height = 22;
+    L.paintTable(cv.getContext("2d"), cv.width, cv.height, patternId, colorId, 20, 2.4);
+    return "url(" + cv.toDataURL() + ")";
+  }
+
+  /** Fila de botões de escolha. thumb(id) devolve o CSS background da miniatura (ou null). */
+  function choiceRow(label, pref, options, thumb, shape) {
+    const buttons = Object.keys(options).filter((id) => !options[id].secret || L.prefs.brawl).map((id) => {
+      const active = L.prefs[pref] === id;
+      const bg = thumb && thumb(id);
+      return (
+        '<button type="button" class="opt-btn' + (active ? " active" : "") + '" aria-pressed="' + active +
+          '" data-pref="' + pref + '" data-value="' + id + '">' +
+          (bg ? '<span class="opt-thumb ' + (shape || "") + "\" style='background-image:" + bg + "'></span>" : "") +
+          "<span>" + options[id].name + "</span>" +
+        "</button>"
+      );
+    }).join("");
+    return '<div class="opt-group"><div class="field-label">' + label + '</div><div class="opt-row">' + buttons + "</div></div>";
+  }
+
+  function flat(color) {
+    return "linear-gradient(" + color + "," + color + ")";
+  }
+
+  function toggleRow(pref, label, hint) {
+    return (
+      '<label class="check-row"><input type="checkbox" data-check="' + pref + '"' + (L.prefs[pref] ? " checked" : "") + " />" +
+      "<span><strong>" + label + "</strong><small>" + hint + "</small></span></label>"
+    );
+  }
+
+  function volumeRow(pref, label) {
+    const v = Math.round(L.prefs[pref] * 100);
+    return (
+      '<label class="volume-row"><span>' + label + '</span><input type="range" min="0" max="100" step="5" value="' + v +
+      '" data-volume="' + pref + '" /><output>' + v + "%</output></label>"
+    );
+  }
+
+  function render() {
+    const card = global.SuecaUI.buildCardHtml;
+    const p = L.prefs;
+    $("customize-preview").innerHTML =
+      '<div class="pcard preview-back"></div>' +
+      ["KC", "QO", "JE", "7P"].map((c) => card(c, {})).join("");
+
+    $("customize-body").innerHTML =
+      "<h4>Mesa</h4>" +
+      choiceRow("Cor", "tableColor", L.TABLE_COLORS, (id) => tableThumb(p.tablePattern, id)) +
+      choiceRow("Padrão", "tablePattern", L.TABLE_PATTERNS, (id) => tableThumb(id, p.tableColor)) +
+      toggleRow("crt", "Efeito de ecrã antigo", "Linhas de televisão por cima do jogo") +
+      "<h4>Baralho</h4>" +
+      choiceRow("Cor do verso", "backColor", L.BACK_COLORS, (id) => "url(" + L.drawBack(p.backPattern, id) + ")", "back") +
+      choiceRow("Desenho do verso", "backPattern", L.BACK_PATTERNS, (id) => "url(" + L.drawBack(id, p.backColor) + ")", "back") +
+      (p.brawl
+        ? choiceRow("Figuras", "figures", L.FIGURE_SETS) +
+          '<p class="conta-note">Baralho Brawl: arte de fãs, sem ligação à Supercell nem aprovação dela.</p>'
+        : "") +
+      choiceRow("Papel das cartas", "paper", L.PAPERS, (id) => flat(L.PAPERS[id].bg)) +
+      toggleRow("fourColors", "Naipes com 4 cores", "Ouros a azul e Paus a verde, para não confundir") +
+      "<h4>Som</h4>" +
+      choiceRow("Música", "track", A.TRACKS) +
+      volumeRow("music", "Volume da música") +
+      volumeRow("sfx", "Volume dos efeitos") +
+      '<button type="button" class="btn-secondary" id="btn-test-lucky">Ouvir a Lucky Card</button>';
+  }
+
+  function open() {
+    $("modal-sheet").classList.add("hidden");
+    render();
+    $("modal-customize").classList.remove("hidden");
+  }
+
+  function close() {
+    $("modal-customize").classList.add("hidden");
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    $("btn-home-customize").addEventListener("click", open);
+    $("btn-table-customize").addEventListener("click", open);
+    $("btn-close-customize").addEventListener("click", close);
+    $("modal-customize").addEventListener("click", (e) => {
+      if (e.target === $("modal-customize")) close();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") close();
+    });
+
+    // Segredo: 5 cliques seguidos nos nomes dos criadores
+    let clicks = 0;
+    let lastClick = 0;
+    $("creators").addEventListener("click", (e) => {
+      if (!e.target.closest("b")) return;
+      const now = Date.now();
+      clicks = now - lastClick < 1500 ? clicks + 1 : 1;
+      lastClick = now;
+      if (clicks < 5) return;
+      clicks = 0;
+      if (!L.prefs.brawl) {
+        L.setPref("brawl", true);
+        L.setPref("figures", "brawl");
+        L.setPref("backPattern", "estrela");
+        global.SuecaUI.showToast("Baralho secreto desbloqueado: Brawl!");
+        A.sfx.slam();
+        setTimeout(() => A.sfx.verdict(true, true), 350);
+      }
+      open();
+    });
+
+    const body = $("customize-body");
+    body.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pref]");
+      if (btn) {
+        const { pref, value } = btn.dataset;
+        L.setPref(pref, value);
+        if (pref === "figures") global.SuecaUI.redrawCards();
+        render();
+        body.querySelector('[data-pref="' + pref + '"][data-value="' + value + '"]').focus({ preventScroll: true });
+      } else if (e.target.id === "btn-test-lucky") {
+        A.sfx.slam();
+        setTimeout(() => A.sfx.verdict(true, false), 350);
+      }
+    });
+    body.addEventListener("input", (e) => {
+      const pref = e.target.dataset.volume;
+      if (!pref) return;
+      L.setPref(pref, Number(e.target.value) / 100);
+      e.target.nextElementSibling.textContent = e.target.value + "%";
+      A.syncVolumes();
+    });
+    body.addEventListener("change", (e) => {
+      if (e.target.dataset.check) {
+        L.setPref(e.target.dataset.check, e.target.checked);
+        A.sfx.select(e.target.checked);
+      } else if (e.target.dataset.volume === "sfx") {
+        A.sfx.trickWon();
+      }
+    });
+  });
+})(window);

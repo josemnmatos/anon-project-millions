@@ -11,43 +11,80 @@
     "HA-D": { desconto: 3, reservaSalto: 3, descontoDisputa: 10 },
   };
 
+  // Banco de nomes engraçados para os bots
+  const BOT_NAME_BANK = [
+    "Lucas Claro",
+    "Tropicalesco",
+    "David Carecho",
+    "Jamal Murray",
+    "Huss Huss Huss",
+    "Zaidu",
+    "Lightning McQueen",
+    "Trubin",
+  ];
+
   const BOT_CATALOG = [
     {
       id: "HA-P2-DAG",
-      label: "Mestre (HA-P2-DAG)",
-      short: "Pro",
+      label: "Mestre",
+      styleLabel: "Mestre",
+      short: "Mestre",
       level: "Mestre",
-      desc: "O melhor bot do estudo: 24 coeficientes, contagem exata das 30 cartas e equilíbrio no marcador.",
+      desc: "O melhor bot: 24 coeficientes, contagem exata das 30 cartas e equilíbrio no marcador.",
     },
     {
       id: "HA-DAG",
-      label: "Estratégico (HA-DAG)",
+      label: "Difícil",
+      styleLabel: "Difícil",
       short: "Difícil",
       level: "Difícil",
       desc: "Conhece o valor exato de todos os 220 marcadores e evita armadilhas de fim de jogo.",
     },
     {
       id: "HA-B",
-      label: "Equilibrado (HA-B)",
-      short: "Médio",
+      label: "Equilibrado",
+      styleLabel: "Equilibrado",
+      short: "Equilibrado",
       level: "Médio",
       desc: "Estilo clássico e sólido — ótimo para treinar o ritmo normal de mesa.",
     },
     {
       id: "HA-C",
-      label: "Conservador (HA-C)",
-      short: "Calmo",
+      label: "Conservador",
+      styleLabel: "Conservador",
+      short: "Conservador",
       level: "Fácil",
       desc: "Só aposta com mãos muito fortes e prefere pontuar na defesa.",
     },
     {
       id: "HA-A",
-      label: "Agressivo (HA-A)",
-      short: "Caótico",
+      label: "Agressivo",
+      styleLabel: "Agressivo",
+      short: "Agressivo",
       level: "Agressivo",
       desc: "Arrisca quase tudo no leilão — perfeito para treinar defesa e contra-ataque.",
     },
   ];
+
+  function botStyleLabel(botType) {
+    const info = BOT_CATALOG.find((x) => x.id === botType);
+    return info ? info.styleLabel : (botType || "Bot");
+  }
+
+  function formatBotName(baseName, botType) {
+    return baseName + " (" + botStyleLabel(botType) + ")";
+  }
+
+  function pickBotName(botType, usedBaseNames) {
+    const used = new Set(usedBaseNames || []);
+    const available = BOT_NAME_BANK.filter((n) => !used.has(n));
+    const pool = available.length > 0 ? available : BOT_NAME_BANK;
+    const baseName = pool[Math.floor(Math.random() * pool.length)];
+    return {
+      baseName,
+      fullName: formatBotName(baseName, botType),
+    };
+  }
 
   // --- Heurística base HA 1.0 (sueca_ha.py) ---
 
@@ -624,6 +661,18 @@
       );
     }
 
+    /** Valor esperado (no equilíbrio do marcador) de jogar cada aposta, já com o leilão ganho. */
+    valoresDeAposta(vista, pArr, apostas) {
+      const c = canonicoComOrdem(vista.pontos);
+      const j = c.ordem.indexOf(E.JOGADORES.indexOf(vista.eu));
+      const trans = this._trans(c.canon, c.key);
+      return apostas.map((b) => {
+        const r = E.premio(b);
+        const p = pArr[b - 45];
+        return p * trans[j + ":" + r + ":1"][j] + (1.0 - p) * trans[j + ":" + r + ":0"][j];
+      });
+    }
+
     decidir(vista, nota) {
       const pArr = pTabelaNota(this.coef, Math.round(nota * 100) / 100);
       return this.decidirComProbs(vista, nota, pArr);
@@ -825,6 +874,44 @@
     return licitarFixo(nota, vista.atual, meus, rival, perfil);
   }
 
+  // --- Subir a própria aposta depois de ganhar o leilão (regra do site, não faz parte do estudo) ---
+
+  // Sobe só quando isso aumenta o valor esperado no marcador. Acerto da probabilidade medido em
+  // simulação (cerca de 8 mil mãos ou mais por bot, jogadas com cada aposta): logit(p') = logit(p) + acerto.
+  const SUBIDA = {
+    "HA-P2-DAG": 0,
+    "HA-DAG": 0.13,
+    "HA-B": 0,
+    "HA-C": 0,
+    "HA-A": 0.18,
+  };
+
+  /** Probabilidades de cumprir cada aposta (45..115): modelo próprio no Mestre, tabela por nota nos outros. */
+  function probsDoBot(botType, vista, desempate) {
+    const notas = planos(vista.mao);
+    const nota = Math.max(notas.C, notas.E, notas.O, notas.P);
+    const { tv, dag } = getModels(desempate || "maior");
+    if (botType !== "HA-P2-DAG") return pTabelaNota(dag.coef, nota);
+    const { feats, pV } = extrairFeatures(vista.mao, nota, vista.posicao, vista.historico, vista.eu);
+    return tv.preverProbs(feats, pV);
+  }
+
+  /** Devolve o escalão para onde subir, ou null para ficar com a aposta do leilão. */
+  function decideRaise(botType, vista, desempate, aposta, opcoes) {
+    if (!opcoes || opcoes.length === 0) return null;
+    const acerto = SUBIDA[botType] || 0;
+    const pArr = probsDoBot(botType, vista, desempate).map((p) => {
+      const q = Math.min(1 - 1e-6, Math.max(1e-6, p));
+      return sigmoid(acerto + Math.log(q / (1 - q)));
+    });
+    const vals = getModels(desempate || "maior").dag.valoresDeAposta(vista, pArr, [aposta].concat(opcoes));
+    let best = 0;
+    for (let i = 1; i < vals.length; i++) {
+      if (vals[i] > vals[best] + 1e-9) best = i;
+    }
+    return best === 0 ? null : opcoes[best - 1];
+  }
+
   function decideTrump(botType, mao) {
     return escolherTrunfo(mao);
   }
@@ -838,8 +925,12 @@
   }
 
   global.SuecaBots = {
+    BOT_NAME_BANK,
     BOT_CATALOG,
     PERFIS,
+    botStyleLabel,
+    formatBotName,
+    pickBotName,
     avaliar,
     planos,
     escolherTrunfo,
@@ -850,6 +941,7 @@
     distribuicaoNormalDiscreta,
     probCumprirDeTv,
     decideBid,
+    decideRaise,
     decideTrump,
     decideExchange,
     decidePlay,
