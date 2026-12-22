@@ -754,7 +754,7 @@
     const isTurn = state.currentTurn === seat;
     container.className = "opponent-card" + (isTurn ? " active-turn" : "");
 
-    const dealerHtml = state.dealer === seat ? '<span class="dealer-badge" title="Dealer: dá as cartas e joga a 45 se ninguém apostar">D</span>' : "";
+    const dealerHtml = state.dealer === seat ? '<span class="dealer-badge" title="Dealer: começa o leilão e joga a 45 se ninguém apostar">D</span>' : "";
     let roleHtml = "";
     if (state.apostador) {
       roleHtml = state.apostador === seat
@@ -1106,7 +1106,7 @@
   function renderMyMeta(state) {
     const me = state.viewerSeat;
     const isTurn = state.currentTurn === me;
-    const dealerHtml = state.dealer === me ? '<span class="dealer-badge" title="Dealer: dá as cartas e joga a 45 se ninguém apostar">D</span>' : "";
+    const dealerHtml = state.dealer === me ? '<span class="dealer-badge" title="Dealer: começa o leilão e joga a 45 se ninguém apostar">D</span>' : "";
 
     let roleHtml = "";
     if (state.apostador) {

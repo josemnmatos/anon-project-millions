@@ -261,8 +261,8 @@
       }
       this.monte = this.deck.slice(30); // 10 cartas, índice 0 = topo
 
-      // Leilão começa no jogador seguinte ao distribuidor (PDF v2 Sec. 1.2)
-      this.opener = seguinte(this.dealer);
+      // O distribuidor abre o leilão; como roda a cada ronda, quem começa também muda
+      this.opener = this.dealer;
       this.currentTurn = this.opener;
       this.phase = "AUCTION";
       this.bannerEvent = {
@@ -298,7 +298,7 @@
         this.bannerEvent = { type: "PASS", seat };
 
         if (this.currentBid === null && this.consecutivePasses === 3) {
-          // Todos passaram -> o distribuidor joga a 45 (é o último a falar e roda a cada ronda)
+          // Todos passaram -> o distribuidor, que abriu o leilão, joga a 45
           const drawn = this.dealer;
           this.apostador = drawn;
           this.aposta = 45;
