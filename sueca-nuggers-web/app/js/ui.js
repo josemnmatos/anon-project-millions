@@ -5,6 +5,8 @@
   const E = global.SuecaEngine;
   const B = global.SuecaBots;
   const N = global.SuecaNet;
+  const L = global.SuecaLook;
+  const A = global.SuecaAudio;
 
   const $ = (id) => document.getElementById(id);
 
@@ -17,7 +19,62 @@
     lastResolutionKey: null,
     activeEmotes: {}, // seat -> { text, timer }
     actionLocked: false,
+    packTimers: [],
+    sfxMuted: false,
+    shownTrickCards: new Set(), // cartas da vaza já animadas (para não repetir a animação)
   };
+
+  const RANK_NAME = { A: "Ás", K: "Rei", J: "Valete", Q: "Dama" };
+  const LAST_ROOM_KEY = "sueca_nuggers_last_room"; // sessionStorage: só este separador
+
+  try {
+    UI.sfxMuted = localStorage.getItem("sueca_nuggers_muted") === "1";
+  } catch (_) {}
+
+  A.setMuted(UI.sfxMuted);
+
+  const SFX = A.sfx;
+
+  function clearPackTimers() {
+    for (const t of UI.packTimers) clearTimeout(t);
+    UI.packTimers = [];
+  }
+
+  function setMuted(muted) {
+    UI.sfxMuted = muted;
+    A.setMuted(muted);
+    try { localStorage.setItem("sueca_nuggers_muted", muted ? "1" : "0"); } catch (_) {}
+  }
+
+  // Sons da mesa: comparar o estado anterior com o novo
+  function playTableSounds(prev, state) {
+    const samePhase = prev && prev.phase === state.phase;
+    if (state.phase === "AUCTION" && !samePhase && state.auctionHistory.length === 0) {
+      SFX.deal();
+      return;
+    }
+    if (!prev || prev.phase === "LOBBY") return;
+
+    const me = state.viewerSeat;
+    const count = (s) => (s.trickNumber || 0) * 3 + (s.currentTrick ? s.currentTrick.length : 0);
+    if (state.auctionHistory.length > prev.auctionHistory.length) {
+      const last = state.auctionHistory[state.auctionHistory.length - 1];
+      if (last.bid === null) SFX.pass();
+      else SFX.bid(E.premio(last.bid));
+    }
+    if (state.trump && !prev.trump) {
+      SFX.trump();
+      if (state.raisedFrom) setTimeout(() => SFX.bid(state.premio), 380);
+    }
+    if (prev.phase === "EXCHANGE" && state.phase === "PLAY" && state.exchangeCount > 0) SFX.card();
+    if (state.currentTrick.length > 0 && count(state) > count(prev)) SFX.card();
+    if (state.phase === "TRICK_END" && !samePhase && state.lastTrick) {
+      const w = state.lastTrick.winner;
+      const mySide = w === me || (me !== state.apostador && w !== state.apostador);
+      setTimeout(mySide ? SFX.trickWon : SFX.trickLost, 160);
+    }
+    if (state.currentTurn === me && (prev.currentTurn !== me || !samePhase)) SFX.myTurn();
+  }
 
   function sendGuardedAction(action) {
     if (UI.actionLocked) return;
@@ -28,17 +85,17 @@
 
   // --- Utilitários de UI ---
 
-  function showToast(msg, isError) {
+  function showToast(msg, isError, extraClass) {
     const container = $("toast-container");
     const el = document.createElement("div");
-    el.className = "toast" + (isError ? " error" : "");
+    el.className = "toast" + (isError ? " error" : "") + (extraClass ? " " + extraClass : "");
     el.textContent = msg;
     container.appendChild(el);
     setTimeout(() => {
       el.style.opacity = "0";
       el.style.transition = "opacity 0.25s";
       setTimeout(() => el.remove(), 260);
-    }, 3200);
+    }, extraClass ? 5500 : 3200);
   }
 
   function showScreen(name) {
@@ -60,6 +117,11 @@
     return state.seats[seat].name;
   }
 
+  // Nome sem o estilo do bot: "Zaidu (Mestre)" -> "Zaidu"
+  function shortName(state, seat) {
+    return seatName(state, seat).replace(/\s*\([^)]*\)$/, "");
+  }
+
   function relativeSeats(mySeat) {
     // Ordem anti-horária: Eu (baixo) -> Direita (seguinte) -> Esquerda (anterior)
     const me = mySeat || "A";
@@ -77,12 +139,13 @@
     const suit = E.SUIT_INFO[suitCode];
     const pts = E.VALOR[rank];
     const classes = ["pcard"];
-    if (suit.color === "red") classes.push("red");
+    classes.push("suit-" + suitCode);
     if (opts.isTrump) classes.push("is-trump");
     if (opts.playable) classes.push("playable");
     if (opts.disabled) classes.push("disabled-card");
     if (opts.selectedDiscard) classes.push("selected-discard");
     if (opts.trickCard) classes.push("trick-card");
+    if (opts.enterFrom) classes.push("enter-" + opts.enterFrom);
     if (opts.winnerGlow) classes.push("winner-glow");
 
     let tagHtml = "";
@@ -95,12 +158,14 @@
     const ptsBadge = pts > 0 ? '<span class="pcard-pts-dot">' + pts + "</span>" : "";
 
     return (
-      '<div class="' + classes.join(" ") + '" data-card="' + card + '" role="button" tabindex="0" aria-label="' + rank + " de " + suit.name + '">' +
+      '<div class="' + classes.join(" ") + '" data-card="' + card + '" ' +
+        (opts.playable ? 'role="button" tabindex="0"' : 'role="img"') +
+        ' aria-label="' + (RANK_NAME[rank] || rank) + " de " + suit.name + '">' +
         tagHtml +
         ptsBadge +
-        '<div class="pcard-corner tl"><span class="pcard-rank">' + rank + '</span><span class="pcard-suit-sm">' + suit.symbol + "</span></div>" +
-        '<div class="pcard-center">' + suit.symbol + "</div>" +
-        '<div class="pcard-corner br"><span class="pcard-rank">' + rank + '</span><span class="pcard-suit-sm">' + suit.symbol + "</span></div>" +
+        '<div class="pcard-corner tl"><span class="pcard-rank">' + rank + '</span><span class="pcard-suit-sm">' + L.suitSvg(suitCode) + "</span></div>" +
+        '<div class="pcard-center">' + L.cardCenter(card) + "</div>" +
+        '<div class="pcard-corner br"><span class="pcard-rank">' + rank + '</span><span class="pcard-suit-sm">' + L.suitSvg(suitCode) + "</span></div>" +
       "</div>"
     );
   }
@@ -130,12 +195,63 @@
     } catch (_) {}
   }
 
+  // --- Retomar partida (treino guardado ou sala online deste separador) ---
+
+  function getLastRoom() {
+    try { return sessionStorage.getItem(LAST_ROOM_KEY) || ""; } catch (_) { return ""; }
+  }
+
+  function setLastRoom(code) {
+    try {
+      if (code) sessionStorage.setItem(LAST_ROOM_KEY, code);
+      else sessionStorage.removeItem(LAST_ROOM_KEY);
+    } catch (_) {}
+  }
+
+  function renderResumePanel() {
+    const panel = $("resume-panel");
+    const room = getLastRoom();
+    const saved = N.readPracticeSave();
+    if (!room && !saved) {
+      panel.classList.add("hidden");
+      return;
+    }
+    if (room) {
+      $("resume-title").textContent = "Estavas na sala " + room;
+      $("resume-desc").textContent = "Volta a entrar para recuperar a tua cadeira.";
+    } else {
+      const sc = saved.match.scores;
+      $("resume-title").textContent = "Tens uma partida a meio";
+      $("resume-desc").textContent =
+        "Ronda " + saved.match.roundNumber + " · " +
+        E.JOGADORES.map((s) => shortName({ seats: saved.lobbySeats }, s) + " " + sc[s]).join(" · ");
+    }
+    panel.classList.remove("hidden");
+  }
+
+  function resumeGame() {
+    UI.lastResolutionKey = null;
+    const room = getLastRoom();
+    if (room) {
+      // Volta a ser guardada quando entrar; se a sala já não existir, o painel não fica preso
+      setLastRoom("");
+      renderResumePanel();
+      UI.session.joinOnlineRoom(room, $("input-player-name").value.trim() || "Amigo");
+    } else if (!UI.session.resumePractice()) {
+      showToast("Não foi possível recuperar a partida.", true);
+      renderResumePanel();
+    }
+  }
+
   // --- Inicialização de Eventos do Menu ---
 
   function initHome() {
     $("input-player-name").value = getSavedName();
     populateBotSelect($("select-bot-b"), "HA-P2-DAG");
     populateBotSelect($("select-bot-c"), "HA-B");
+
+    renderResumePanel();
+    $("btn-resume").addEventListener("click", resumeGame);
 
     // Tabs do menu
     document.querySelectorAll(".mode-tab").forEach((btn) => {
@@ -173,8 +289,8 @@
     $("select-practice-rule").addEventListener("change", (e) => {
       $("practice-rule-desc").textContent =
         e.target.value === "maior"
-          ? "Vence a maior pontuação (Regra v2)"
-          : "Partilha de vitória com ≥ 10 pts (Regra v1)";
+          ? "Vence a maior pontuação"
+          : "Partilha de vitória com ≥ 10 pts";
     });
 
     // Iniciar Practice Mode
@@ -246,20 +362,67 @@
         );
         return;
       }
-      const base = window.location.origin + window.location.pathname;
-      const url = base + "?sala=" + encodeURIComponent(UI.state.roomCode);
-      copyText(url, "Link de convite copiado! Cola no WhatsApp.");
+      copyText(inviteUrl(), "Link de convite copiado! Cola no WhatsApp.");
+    });
+    $("btn-share-whatsapp").addEventListener("click", () => {
+      if (!UI.state || !UI.state.roomCode) return;
+      const invite = window.location.protocol === "file:"
+        ? "Código da mesa: " + UI.state.roomCode
+        : inviteUrl();
+      const text = "Bora jogar Sueca Nuggers! " + invite;
+      window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
     });
 
     // Mesa buttons
     $("btn-table-menu").addEventListener("click", () => {
-      if (confirm("Queres sair da partida atual e voltar ao menu?")) {
-        leaveToHome();
-      }
+      const isPractice = UI.state && UI.state.mode === "LOCAL";
+      const isHost = UI.state && UI.state.mode === "ONLINE_HOST";
+      const question = isPractice
+        ? "Voltar ao menu? A partida fica guardada e podes continuá-la depois."
+        : isHost
+        ? "És o anfitrião: se saíres, a partida acaba para todos. Queres sair?"
+        : "Queres sair da partida atual e voltar ao menu?";
+      if (confirm(question)) leaveToHome();
+    });
+
+    // Folha de jogo (marcador ou botão ☰)
+    $("hud-scoreboard").addEventListener("click", openSheetModal);
+    $("btn-table-sheet").addEventListener("click", openSheetModal);
+    $("btn-close-sheet").addEventListener("click", () => $("modal-sheet").classList.add("hidden"));
+    $("modal-sheet").addEventListener("click", (e) => {
+      if (e.target === $("modal-sheet")) $("modal-sheet").classList.add("hidden");
+    });
+    $("btn-sheet-sound").addEventListener("click", () => {
+      setMuted(!UI.sfxMuted);
+      renderSoundButton();
+    });
+
+    // Som de clique em todos os botões (as cartas e as apostas têm som próprio)
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("button")) SFX.click();
+    });
+
+    // Teclado: Enter/Espaço joga a carta focada, Esc fecha janelas de consulta
+    $("my-hand").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const el = e.target.closest(".pcard.playable");
+      if (!el) return;
+      e.preventDefault();
+      const card = el.dataset.card;
+      el.click();
+      const again = $("my-hand").querySelector('.pcard.playable[data-card="' + card + '"]');
+      if (again) again.focus();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      for (const id of ["modal-rules", "modal-last-trick", "modal-sheet"]) $(id).classList.add("hidden");
     });
 
     $("btn-home-rules").addEventListener("click", () => $("modal-rules").classList.remove("hidden"));
-    $("btn-table-rules").addEventListener("click", () => $("modal-rules").classList.remove("hidden"));
+    $("btn-table-rules").addEventListener("click", () => {
+      $("modal-sheet").classList.add("hidden");
+      $("modal-rules").classList.remove("hidden");
+    });
     $("btn-close-rules").addEventListener("click", () => $("modal-rules").classList.add("hidden"));
     $("modal-rules").addEventListener("click", (e) => {
       if (e.target === $("modal-rules")) $("modal-rules").classList.add("hidden");
@@ -271,16 +434,6 @@
       if (e.target === $("modal-last-trick")) $("modal-last-trick").classList.add("hidden");
     });
 
-    $("btn-emote-toggle").addEventListener("click", () => {
-      $("emote-bar").classList.toggle("hidden");
-    });
-    document.querySelectorAll(".emote-chip").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        UI.session.sendEmote(btn.dataset.emote);
-        $("emote-bar").classList.add("hidden");
-      });
-    });
-
     // Verificar parâmetro ?sala=XXXXX no link de convite
     const params = new URLSearchParams(window.location.search);
     const salaParam = params.get("sala");
@@ -290,6 +443,11 @@
       if (joinTab) joinTab.click();
       showToast("Código de sala detetado! Escreve o teu nome e carrega em Entrar.");
     }
+  }
+
+  function inviteUrl() {
+    const base = window.location.origin + window.location.pathname;
+    return base + "?sala=" + encodeURIComponent(UI.state.roomCode);
   }
 
   function copyText(text, successMsg) {
@@ -318,12 +476,20 @@
   }
 
   function leaveToHome() {
+    clearPackTimers();
     UI.session.destroy();
+    setLastRoom("");
     UI.state = null;
+    goHome();
+  }
+
+  function goHome() {
     UI.selectedDiscards.clear();
     UI.lastResolutionKey = null;
-    $("modal-round-end").classList.add("hidden");
-    $("modal-last-trick").classList.add("hidden");
+    UI.dealtRound = null;
+    A.setMood("normal");
+    for (const id of ["modal-round-end", "modal-last-trick", "modal-sheet"]) $(id).classList.add("hidden");
+    renderResumePanel();
     showScreen("home");
   }
 
@@ -335,13 +501,13 @@
     UI.state = state;
 
     if (!state) {
-      UI.selectedDiscards.clear();
-      UI.lastResolutionKey = null;
-      $("modal-round-end").classList.add("hidden");
-      $("modal-last-trick").classList.add("hidden");
-      showScreen("home");
+      clearPackTimers();
+      A.setMood("normal");
+      setLastRoom("");
+      goHome();
       return;
     }
+    if (state.mode === "ONLINE_GUEST") setLastRoom(state.roomCode);
 
     if (state.phase === "LOBBY") {
       $("modal-round-end").classList.add("hidden");
@@ -355,11 +521,27 @@
       UI.selectedDiscards.clear();
       if (state.phase === "AUCTION") {
         UI.draftBid = state.minBid || 45;
-        if (state.roundNumber === 1) UI.lastResolutionKey = null;
+        UI.revealedKey = null;
+        UI.raiseTo = null;
+        if (state.roundNumber === 1) {
+          UI.lastResolutionKey = null;
+          UI.lastBannerKey = null;
+          UI.dealtRound = null;
+        }
       }
     } else if (state.phase === "AUCTION") {
       const minB = state.minBid || 45;
       if (UI.draftBid < minB) UI.draftBid = minB;
+    }
+
+    if (state.raisedFrom && prev && !prev.raisedFrom && state.apostador !== state.viewerSeat) {
+      showToast(seatName(state, state.apostador) + " subiu a aposta de " + state.raisedFrom + " para " + state.aposta + "!");
+    }
+
+    // A troca só se anuncia uma vez, no início das vazas
+    if (prev && prev.phase === "EXCHANGE" && state.phase === "PLAY" && state.apostador !== state.viewerSeat) {
+      const n = state.exchangeCount;
+      showToast(shortName(state, state.apostador) + (n ? " trocou " + n + (n === 1 ? " carta" : " cartas") : " não trocou cartas"));
     }
 
     // Toasts de eventos importantes (ex.: Todos Passam -> Sorteio 45)
@@ -371,8 +553,11 @@
       }
     }
 
+    global.SuecaConta.track(state);
+    playTableSounds(prev, state);
     showScreen("table");
     renderTable(state);
+    if (!$("modal-sheet").classList.contains("hidden")) renderSheet(state);
   }
 
   // --- Render Lobby ---
@@ -380,8 +565,8 @@
   function renderLobby(state) {
     $("lobby-room-code").textContent = state.roomCode || "-----";
     $("lobby-rule-pill").textContent =
-      "Regra: " + (state.desempate === "maior" ? "Maior (v2)" : "Todos (v1)") +
-      (state.showPoints ? " · Pts visíveis" : " · Original");
+      "Regra: " + (state.desempate === "maior" ? "Maior" : "Todos") +
+      (state.showPoints ? " · Pts visíveis" : " · Pts escondidos");
 
     const isHost = state.mode === "ONLINE_HOST";
     $("lobby-host-controls").classList.toggle("hidden", !isHost);
@@ -400,7 +585,7 @@
       let controlsHtml = "";
       if (isHost && seat !== "A") {
         const botOptions = B.BOT_CATALOG.map(
-          (b) => '<option value="' + b.id + '"' + (cfg.botType === b.id ? " selected" : "") + ">" + b.short + " (" + b.id + ")</option>"
+          (b) => '<option value="' + b.id + '"' + (cfg.botType === b.id ? " selected" : "") + ">" + b.short + "</option>"
         ).join("");
         controlsHtml =
           '<div class="lobby-seat-controls">' +
@@ -441,11 +626,16 @@
       });
       $("btn-start-online").disabled = !state.canStart;
     }
+    global.SuecaConta.renderLobbyFriends();
   }
 
   // --- Render Mesa de Jogo ---
 
   function renderTable(state) {
+    // Enquanto a carta do monte não é revelada, o marcador mostra os pontos antigos (sem spoilers)
+    if (state.resolution && UI.revealedKey !== state.roundNumber + "-" + state.phase) {
+      state = Object.assign({}, state, { scores: state.resolution.scoresBefore });
+    }
     const rel = relativeSeats(state.viewerSeat);
 
     // 1. Topbar
@@ -465,11 +655,11 @@
       const pts = state.scores[seat];
       const isMe = seat === state.viewerSeat;
       const cls = "score-pill" + (isMe ? " me" : "") + (pts >= 8 ? " danger-near" : "");
-      let rawName = seatName(state, seat);
+      let rawName = shortName(state, seat);
       if (isNarrow) {
-        rawName = rawName.replace(/^Bot\s+/i, "").slice(0, 5);
+        rawName = rawName.replace(/^Bot\s+/i, "").slice(0, 6);
       } else {
-        rawName = rawName.slice(0, 10);
+        rawName = rawName.slice(0, 12);
       }
       return '<div class="' + cls + '"><span>' + escapeHtml(rawName) + '</span><span class="sc-val">' + pts + "</span></div>";
     }).join("");
@@ -483,6 +673,8 @@
 
     // 3. Faixa de Contrato / Trunfo
     renderContractStrip(state);
+
+    renderTrumpWidget(state);
 
     // 4. Monte
     const showMonte = state.phase !== "LOBBY";
@@ -530,13 +722,16 @@
     let roleHtml = "";
     if (state.apostador) {
       roleHtml = state.apostador === seat
-        ? '<span class="role-tag apostador">👑 Apostador</span>'
-        : '<span class="role-tag defensor">🛡️ Defesa</span>';
+        ? '<span class="role-tag apostador">Apostador</span>'
+        : '<span class="role-tag defensor">Defesa</span>';
     }
 
     const lastAct = lastAuctionActionFor(state, seat);
+    const oppSkipped = state.phase === "AUCTION" && state.auctionSkipped && state.auctionSkipped[seat];
     let bubbleHtml = "";
-    if (lastAct) {
+    if (oppSkipped) {
+      bubbleHtml = '<div class="bid-bubble pass">Fora do leilão</div>';
+    } else if (lastAct) {
       bubbleHtml = lastAct.bid === null
         ? '<div class="bid-bubble pass">Passou</div>'
         : '<div class="bid-bubble">Licitou ' + lastAct.bid + " (" + E.premio(lastAct.bid) + " pt" + (E.premio(lastAct.bid) > 1 ? "s" : "") + ")</div>";
@@ -558,7 +753,8 @@
       "</div>" +
       '<div class="opp-bottom">' +
         '<span><strong style="color:var(--gold-bright)">' + state.scores[seat] + "</strong>/10 pts</span>" +
-        '<span class="opp-cards-mini">🃏 ' + state.handCounts[seat] + " · " + state.tricksWon[seat] + " vz</span>" +
+        '<span class="opp-fan" aria-hidden="true">' + "<i></i>".repeat(state.handCounts[seat]) + "</span>" +
+        "<span>" + state.tricksWon[seat] + (state.tricksWon[seat] === 1 ? " vaza" : " vazas") + "</span>" +
       "</div>" +
       reconnectHtml +
       bubbleHtml;
@@ -580,24 +776,33 @@
     strip.classList.remove("hidden");
 
     const parts = [];
-    parts.push('<span class="contract-item">👑 ' + escapeHtml(seatName(state, state.apostador)) + ": <strong style=\"color:var(--gold-bright)\">" + state.aposta + "</strong> (" + state.premio + " pt" + (state.premio > 1 ? "s" : "") + ")</span>");
+    parts.push('<span class="contract-item">' + escapeHtml(shortName(state, state.apostador)) + ": <strong style=\"color:var(--gold-bright)\">" + state.aposta + "</strong> (" + state.premio + " pt" + (state.premio > 1 ? "s" : "") + (state.raisedFrom ? ", subiu de " + state.raisedFrom : "") + ")</span>");
 
-    if (state.trump) {
+    const playing = state.phase === "PLAY" || state.phase === "TRICK_END";
+    if (state.trump && !playing) { // durante as vazas está na carta do trunfo
       const s = E.SUIT_INFO[state.trump];
-      parts.push('<span class="contract-item">Trunfo: <span class="trump-pill ' + (s.color === "red" ? "red" : "") + '">' + s.symbol + " " + s.name + "</span></span>");
+      parts.push('<span class="contract-item">Trunfo: <span class="trump-pill suit-' + state.trump + '">' + L.suitSvg(state.trump) + s.name + "</span></span>");
     }
 
-    if (state.phase === "PLAY" || state.phase === "TRICK_END") {
-      parts.push('<span class="contract-item">Trocou: ' + state.exchangeCount + "</span>");
+    if (playing) {
       parts.push('<span class="contract-item">Vaza ' + state.trickNumber + "/10</span>");
       if (state.visibleTrickPoints !== null) {
         parts.push('<span class="contract-item" style="color:#7ef2ad">Pts vazas: <strong>' + state.visibleTrickPoints + "</strong></span>");
-      } else {
-        parts.push('<span class="contract-item" style="color:var(--text-muted)">🔒 Pts ocultos</span>');
       }
     }
 
     strip.innerHTML = parts.join("");
+  }
+
+  function renderTrumpWidget(state) {
+    const widget = $("trump-widget");
+    const show = state.phase === "PLAY" || state.phase === "TRICK_END";
+    widget.classList.toggle("hidden", !show);
+    if (!show || widget.dataset.suit === state.trump) return;
+    widget.dataset.suit = state.trump;
+    widget.innerHTML =
+      '<div class="pcard is-trump suit-' + state.trump + '" role="img" aria-label="Trunfo: ' + E.SUIT_INFO[state.trump].name + '">' +
+        L.suitSvg(state.trump) + '</div><span class="monte-label">Trunfo</span>';
   }
 
   // --- Painel de Leilão ---
@@ -605,12 +810,13 @@
   function renderAuctionPanel(state) {
     const panel = $("panel-auction");
     const myTurn = state.currentTurn === state.viewerSeat;
+    const iSkipped = !!(state.auctionSkipped && state.auctionSkipped[state.viewerSeat]);
     const minBid = state.minBid;
     const curBid = state.currentBid;
     const curLeader = state.currentLeader;
 
     const trail = state.auctionHistory.slice(-6).map((h) => {
-      const name = seatName(state, h.seat).split(" ")[0];
+      const name = shortName(state, h.seat).split(" ")[0];
       return h.bid === null
         ? '<span class="trail-pill">' + escapeHtml(name) + ": Passou</span>"
         : '<span class="trail-pill bid">' + escapeHtml(name) + ": " + h.bid + "</span>";
@@ -618,29 +824,46 @@
 
     const statusHtml =
       '<div class="auction-status-box">' +
-        '<span>' + (curBid ? "Aposta atual: <strong style=\"color:var(--gold-bright)\">" + curBid + "</strong> (" + escapeHtml(seatName(state, curLeader)) + ")" : "Sem apostas ainda (mín. 45)") + "</span>" +
+        '<span>' + (curBid ? "Aposta atual: <strong style=\"color:var(--gold-bright)\">" + curBid + "</strong> (" + escapeHtml(shortName(state, curLeader)) + ")" : "Sem apostas ainda (mín. 45)") + "</span>" +
         '<span class="pill-badge">' + (curBid ? E.premio(curBid) + " pt" + (E.premio(curBid) > 1 ? "s" : "") : "1 pt") + "</span>" +
       "</div>";
 
-    if (!myTurn) {
+    if (!myTurn || iSkipped) {
+      const skipControlHtml = iSkipped
+        ? '<div class="skip-active-bar"><span>A passar até ao fim do leilão</span><button type="button" class="btn-ghost btn-sm" id="btn-auction-cancel-skip">Voltar</button></div>'
+        : '<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>';
+
       panel.innerHTML =
-        '<div class="panel-title-row"><h3 class="panel-title">Leilão em curso</h3><span class="pill-badge">Vez de ' + escapeHtml(seatName(state, state.currentTurn)) + "</span></div>" +
+        '<div class="panel-title-row"><h3 class="panel-title">Leilão em curso</h3><span class="pill-badge">Vez de ' + escapeHtml(shortName(state, state.currentTurn)) + "</span></div>" +
         statusHtml +
-        (trail ? '<div class="auction-trail">' + trail + "</div>" : "");
+        (trail ? '<div class="auction-trail">' + trail + "</div>" : "") +
+        skipControlHtml;
+
+      const passAllBtn = $("btn-auction-pass-all");
+      if (passAllBtn) {
+        passAllBtn.addEventListener("click", () => {
+          sendGuardedAction({ kind: "PASS_ALL" });
+        });
+      }
+      const cancelSkipBtn = $("btn-auction-cancel-skip");
+      if (cancelSkipBtn) {
+        cancelSkipBtn.addEventListener("click", () => {
+          sendGuardedAction({ kind: "CANCEL_PASS_ALL" });
+        });
+      }
       return;
     }
 
-    const draft = Math.max(minBid, Math.min(115, UI.draftBid));
+    const draft = Math.max(minBid, Math.min(E.APOSTA_MAX, UI.draftBid));
     UI.draftBid = draft;
     const draftPremio = E.premio(draft);
-    const minPremio = E.premio(minBid);
     const crossedTier = curBid !== null && draftPremio > E.premio(curBid);
-    const nextTierBid = E.LIMIARES.find((x) => x > minBid && x <= 115);
+    const nextTierBid = E.LIMIARES.find((x) => x > minBid);
 
     const quickBtns = [];
     quickBtns.push({ label: "Mín " + minBid, val: minBid });
-    if (minBid + 2 <= 115) quickBtns.push({ label: "+2 (" + (minBid + 2) + ")", val: minBid + 2 });
-    if (minBid + 5 <= 115) quickBtns.push({ label: "+5 (" + (minBid + 5) + ")", val: minBid + 5 });
+    if (minBid + 2 <= E.APOSTA_MAX) quickBtns.push({ label: "+2 (" + (minBid + 2) + ")", val: minBid + 2 });
+    if (minBid + 5 <= E.APOSTA_MAX) quickBtns.push({ label: "+5 (" + (minBid + 5) + ")", val: minBid + 5 });
     if (nextTierBid && nextTierBid !== minBid) {
       quickBtns.push({ label: nextTierBid + " (" + E.premio(nextTierBid) + " pts)", val: nextTierBid });
     }
@@ -654,28 +877,29 @@
         '<div class="bid-value-display">' +
           '<div class="bid-big-num" id="bid-num-label">' + draft + "</div>" +
           '<div class="bid-tier-sub' + (crossedTier ? " tier-jump" : "") + '" id="bid-tier-label">' +
-            "Prémio: " + draftPremio + " pt" + (draftPremio > 1 ? "s" : "") + (crossedTier ? " ⚠ Novo escalão!" : "") +
+            "Prémio: " + draftPremio + " pt" + (draftPremio > 1 ? "s" : "") + (crossedTier ? " · Novo escalão!" : "") +
           "</div>" +
         "</div>" +
         '<button type="button" class="step-btn" id="btn-bid-plus">+</button>' +
       "</div>" +
-      '<input type="range" id="bid-slider" min="' + minBid + '" max="115" value="' + draft + '" />' +
+      '<input type="range" id="bid-slider" min="' + minBid + '" max="' + E.APOSTA_MAX + '" value="' + draft + '" />' +
       '<div class="quick-bids">' +
         quickBtns.map((q) => '<button type="button" class="chip-btn quick-bid-btn" data-val="' + q.val + '">' + q.label + "</button>").join("") +
       "</div>" +
       '<div class="auction-cta-row">' +
         '<button type="button" class="btn-secondary" id="btn-auction-pass">Passar</button>' +
         '<button type="button" class="btn-primary" id="btn-auction-bid">Licitar ' + draft + "</button>" +
-      "</div>";
+      "</div>" +
+      '<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>';
 
     const syncDraft = (val) => {
-      const clamped = Math.max(minBid, Math.min(115, val));
+      const clamped = Math.max(minBid, Math.min(E.APOSTA_MAX, val));
       UI.draftBid = clamped;
       const pr = E.premio(clamped);
       const jump = curBid !== null && pr > E.premio(curBid);
       $("bid-num-label").textContent = clamped;
       const tLbl = $("bid-tier-label");
-      tLbl.textContent = "Prémio: " + pr + " pt" + (pr > 1 ? "s" : "") + (jump ? " ⚠ Novo escalão!" : "");
+      tLbl.textContent = "Prémio: " + pr + " pt" + (pr > 1 ? "s" : "") + (jump ? " · Novo escalão!" : "");
       tLbl.className = "bid-tier-sub" + (jump ? " tier-jump" : "");
       $("bid-slider").value = clamped;
       $("btn-auction-bid").textContent = "Licitar " + clamped;
@@ -692,6 +916,9 @@
     });
     $("btn-auction-bid").addEventListener("click", () => {
       sendGuardedAction({ kind: "BID", bid: UI.draftBid });
+    });
+    $("btn-auction-pass-all").addEventListener("click", () => {
+      sendGuardedAction({ kind: "PASS_ALL" });
     });
   }
 
@@ -711,24 +938,61 @@
     const counts = { C: 0, E: 0, O: 0, P: 0 };
     for (const c of state.myHand) counts[c[1]] += 1;
 
+    const options = state.raiseOptions || [];
+    if (!options.includes(UI.raiseTo)) UI.raiseTo = null;
+    const ptsText = (b) => E.premio(b) + " pt" + (E.premio(b) > 1 ? "s" : "");
+    const badgeText = () => "Aposta " + (UI.raiseTo || state.aposta) + " (" + ptsText(UI.raiseTo || state.aposta) + ")";
+    const raiseHtml = options.length === 0 ? "" :
+      '<div class="raise-box">' +
+        '<p class="pane-intro"><strong>Ganhaste com ' + state.aposta + ".</strong> Queres subir?</p>" +
+        '<div class="raise-row">' +
+          '<button type="button" class="step-btn" id="btn-raise-down" aria-label="Baixar um escalão">−</button>' +
+          '<div class="raise-value" id="raise-value" aria-live="polite"></div>' +
+          '<button type="button" class="step-btn" id="btn-raise-up" aria-label="Subir um escalão">+</button>' +
+        "</div>" +
+      "</div>";
+
     panel.innerHTML =
-      '<div class="panel-title-row"><h3 class="panel-title">Escolhe o Trunfo</h3><span class="pill-badge">Aposta ' + state.aposta + " (" + state.premio + " pt" + (state.premio > 1 ? "s" : "") + ")</span></div>" +
-      '<p class="pane-intro" style="font-size:0.82rem">Anuncia o trunfo antes de trocar cartas com o monte:</p>' +
+      '<div class="panel-title-row"><h3 class="panel-title">Escolhe o Trunfo</h3><span class="pill-badge" id="trump-bid-badge"></span></div>' +
+      raiseHtml +
+      '<p class="pane-intro" style="font-size:0.82rem">' + (raiseHtml ? "Escolher o trunfo fecha a aposta:" : "Anuncia o trunfo antes de trocar cartas com o monte:") + "</p>" +
       '<div class="trump-grid">' +
         E.NAIPES.map((n) => {
           const s = E.SUIT_INFO[n];
           return (
-            '<button type="button" class="trump-btn ' + (s.color === "red" ? "red" : "") + '" data-suit="' + n + '">' +
-              '<span><span class="suit-icon">' + s.symbol + "</span> " + s.name + "</span>" +
+            '<button type="button" class="trump-btn suit-' + n + '" data-suit="' + n + '">' +
+              "<span>" + L.suitSvg(n) + s.name + "</span>" +
               '<span class="suit-count">' + counts[n] + " cartas</span>" +
             "</button>"
           );
         }).join("") +
       "</div>";
 
+    const syncRaise = () => {
+      $("trump-bid-badge").textContent = badgeText();
+      if (!raiseHtml) return;
+      const bid = UI.raiseTo || state.aposta;
+      $("raise-value").innerHTML = "<strong>" + bid + "</strong> " + (UI.raiseTo ? "vale " + ptsText(bid) : "sem subir, " + ptsText(bid));
+      $("raise-value").classList.toggle("raised", !!UI.raiseTo);
+      $("btn-raise-down").disabled = !UI.raiseTo;
+      $("btn-raise-up").disabled = UI.raiseTo === options[options.length - 1];
+    };
+    syncRaise();
+    if (raiseHtml) {
+      const step = (dir) => {
+        const i = options.indexOf(UI.raiseTo) + dir; // -1 = ficar com a aposta do leilão
+        UI.raiseTo = i < 0 ? null : options[Math.min(i, options.length - 1)];
+        syncRaise();
+      };
+      $("btn-raise-down").addEventListener("click", () => step(-1));
+      $("btn-raise-up").addEventListener("click", () => step(1));
+    }
+
     panel.querySelectorAll(".trump-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        sendGuardedAction({ kind: "TRUMP", suit: btn.dataset.suit });
+        const action = { kind: "TRUMP", suit: btn.dataset.suit };
+        if (UI.raiseTo) action.raiseTo = UI.raiseTo;
+        sendGuardedAction(action);
       });
     });
   }
@@ -775,6 +1039,8 @@
       [rel.bottom]: $("trick-slot-bottom"),
     };
     for (const key in slots) slots[key].innerHTML = "";
+    const sideOf = { [rel.left]: "left", [rel.right]: "right", [rel.bottom]: "bottom" };
+    const onTable = new Set(state.currentTrick.map((p) => p.card));
 
     const winnerSeat = state.phase === "TRICK_END" && state.lastTrick ? state.lastTrick.winner : null;
     for (const play of state.currentTrick) {
@@ -783,13 +1049,16 @@
       slot.innerHTML = buildCardHtml(play.card, {
         isTrump: play.card[1] === state.trump,
         trickCard: true,
+        enterFrom: UI.shownTrickCards.has(play.card) ? null : sideOf[play.seat],
         winnerGlow: winnerSeat === play.seat,
       });
     }
 
+    UI.shownTrickCards = onTable;
+
     const banner = $("trick-banner");
     if (state.phase === "TRICK_END" && winnerSeat) {
-      banner.textContent = "Vaza para " + seatName(state, winnerSeat) + "!";
+      banner.textContent = "Vaza para " + shortName(state, winnerSeat) + "!";
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
@@ -806,8 +1075,8 @@
     let roleHtml = "";
     if (state.apostador) {
       roleHtml = state.apostador === me
-        ? '<span class="role-tag apostador">👑 Apostador</span>'
-        : '<span class="role-tag defensor">🛡️ Defesa</span>';
+        ? '<span class="role-tag apostador">Apostador</span>'
+        : '<span class="role-tag defensor">Defesa</span>';
     }
 
     let turnHtml = "";
@@ -846,6 +1115,13 @@
     const useTwoRows = w <= 520 && cards.length > 6;
     tray.classList.toggle("two-rows", useTwoRows);
 
+    const key = JSON.stringify([
+      cards, isMyPlayTurn, isMyExchange, state.legalCards, state.myDrawnCards, state.trump,
+      Array.from(UI.selectedDiscards), w, state.roundNumber,
+    ]);
+    if (key === UI.handKey && tray.childElementCount === cards.length) return;
+    UI.handKey = key;
+
     let overlap = -10;
     if (!useTwoRows) {
       if (cards.length >= 8) overlap = w < 640 ? -20 : -14;
@@ -866,10 +1142,27 @@
       });
     }).join("");
 
+    // Leque: as cartas das pontas ficam inclinadas e um pouco mais baixas
+    const middle = (cards.length - 1) / 2;
+    Array.from(tray.children).forEach((el, i) => {
+      el.style.setProperty("--i", i);
+      if (useTwoRows) return;
+      el.style.setProperty("--tilt", ((i - middle) * 1.6).toFixed(1) + "deg");
+      el.style.setProperty("--lift", ((i - middle) * (i - middle) * 0.8).toFixed(1) + "px");
+    });
+    const newDeal = state.phase === "AUCTION" && UI.dealtRound !== state.roundNumber;
+    if (newDeal) {
+      UI.dealtRound = state.roundNumber;
+      tray.classList.add("dealing");
+      clearTimeout(UI.dealTimer);
+      UI.dealTimer = setTimeout(() => tray.classList.remove("dealing"), 1000);
+    }
+
     tray.querySelectorAll(".pcard.playable").forEach((el) => {
       const card = el.dataset.card;
       const handler = () => {
         if (isMyExchange) {
+          SFX.select(!UI.selectedDiscards.has(card));
           if (UI.selectedDiscards.has(card)) {
             UI.selectedDiscards.delete(card);
           } else {
@@ -887,6 +1180,45 @@
       };
       el.addEventListener("click", handler);
     });
+  }
+
+  // --- Folha de Jogo (rondas anteriores) ---
+
+  function renderSoundButton() {
+    $("btn-sheet-sound").textContent = UI.sfxMuted ? "Sem som" : "Som ligado";
+  }
+
+  function openSheetModal() {
+    if (!UI.state || !UI.state.scores) return;
+    renderSheet(UI.state);
+    renderSoundButton();
+    $("modal-sheet").classList.remove("hidden");
+  }
+
+  function renderSheet(state) {
+    const rounds = state.roundHistory || [];
+    const head =
+      "<tr><th>#</th><th>Aposta</th>" +
+      E.JOGADORES.map((s) => "<th>" + escapeHtml(shortName(state, s).slice(0, 10)) + "</th>").join("") +
+      "</tr>";
+    const rows = rounds.map((r) => {
+      const trump = E.SUIT_INFO[r.trunfo];
+      const outcome = r.ganhou ? "cumpriu" : "falhou";
+      const calc = r.tipo === "Bullseye" ? r.total : r.total + " → " + r.final;
+      return (
+        "<tr><td>" + r.ronda + '</td><td class="sheet-bid"><strong>' + escapeHtml(shortName(state, r.apostador).slice(0, 10)) +
+          " " + r.aposta + (trump ? " " + trump.symbol : "") + "</strong>" +
+          '<small class="' + (r.ganhou ? "win" : "lose") + '">' + outcome + " (" + calc + ")</small></td>" +
+          E.JOGADORES.map((s) => {
+            const gained = (s === r.apostador) === r.ganhou;
+            return "<td" + (gained ? ' class="gained"' : "") + ">" + r.depois[s] + (gained ? "<small>+" + r.premio + "</small>" : "") + "</td>";
+          }).join("") +
+        "</tr>"
+      );
+    }).join("");
+    $("sheet-body").innerHTML = rounds.length
+      ? '<table class="sheet-table"><thead>' + head + "</thead><tbody>" + rows + "</tbody></table>"
+      : '<p class="pane-intro">Ainda não terminou nenhuma ronda. Aqui vais ver quem apostou, quanto fez e como ficou o marcador.</p>';
   }
 
   // --- Modal Última Vaza ---
@@ -907,7 +1239,84 @@
     $("modal-last-trick").classList.remove("hidden");
   }
 
-  // --- Modal de Resolução da Ronda (Bullseye / Lucky / Unlucky) e Fim de Partida ---
+  // --- Modal de Resolução da Ronda (FIFA Pack-Opening Suspense: Bullseye / Lucky / Unlucky) ---
+
+  function stakesCalloutText(res) {
+    if (res.tipo === "Bullseye") {
+      return "Acerto exato nas vazas — sem virar carta do monte!";
+    }
+    const diff = Math.abs(res.aposta - res.total);
+    if (res.tipo === "Lucky") {
+      if (diff > 11) return "Faltam " + diff + " pts — impossível salvar (máx. Ás = 11)!";
+      if (diff === 11) return "Faltam 11 pts — SÓ UM ÁS (+11) SALVA!";
+      if (diff >= 5) return "Faltam " + diff + " pts — precisa de um 7 ou Ás!";
+      if (diff === 4) return "Faltam 4 pts — precisa de Rei, 7 ou Ás!";
+      if (diff === 3) return "Faltam 3 pts — Valete, Rei, 7 ou Ás salva!";
+      return "Falta só " + diff + " pt" + (diff > 1 ? "s" : "") + " — qualquer figura, 7 ou Ás salva!";
+    }
+    // Unlucky (T > B)
+    if (diff >= 11) return "Margem de +" + diff + " pts — VITÓRIA BLINDADA! Nem um Ás derruba!";
+    if (diff === 10) return "Margem de +10 pts — Cuidado! Só um Ás (−11) trai!";
+    if (diff >= 4) return "Margem de +" + diff + " pts — Não pode sair 7 nem Ás!";
+    if (diff === 3) return "Margem de +3 pts — Perigo com Rei, 7 ou Ás!";
+    if (diff === 2) return "Margem de +2 pts — Valete, Rei, 7 ou Ás derruba!";
+    return "Margem mínima (+1 pt) — Só uma carta baixa (0) salva!";
+  }
+
+  function stakesDiffText(res) {
+    const diff = Math.abs(res.aposta - res.total);
+    if (diff === 0) return "Em cheio!";
+    if (res.total < res.aposta) return (diff === 1 ? "Falta " : "Faltam ") + diff;
+    return diff + " a mais";
+  }
+
+  function tierTeaseInfo(v) {
+    if (v === 11) return { label: "⚡ ÁS (11 pts)!!", high: true };
+    if (v === 10) return { label: "🔥 MANILHA / 7 (10 pts)!!", high: true };
+    if (v >= 2) return { label: "👑 FIGURA (2–4 pts)", high: false };
+    return { label: "CARTA BAIXA (0 pts)", high: false };
+  }
+
+  function spawnPackSparks(container, won, isBullseye) {
+    if (!container) return;
+    container.innerHTML = "";
+    const palette = isBullseye
+      ? ["#f8dc8c", "#fff5c0", "#e6bf5e", "#ffffff"]
+      : won
+      ? ["#52e58c", "#f8dc8c", "#a3f7c4", "#ffffff"]
+      : ["#ff6b6b", "#f0a83b", "#ff9e9e", "#ffffff"];
+    const count = 36;
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement("span");
+      dot.className = "spark-dot";
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+      const dist = 140 + Math.random() * 300;
+      dot.style.setProperty("--tx", Math.round(Math.cos(angle) * dist) + "px");
+      dot.style.setProperty("--ty", Math.round(Math.sin(angle) * dist) + "px");
+      dot.style.setProperty("--rot", Math.round((Math.random() - 0.5) * 620) + "deg");
+      dot.style.background = palette[i % palette.length];
+      const size = 8 + Math.floor(Math.random() * 10);
+      dot.style.width = size + "px";
+      dot.style.height = size + "px";
+      dot.style.animationDelay = (Math.random() * 0.06).toFixed(2) + "s";
+      container.appendChild(dot);
+    }
+  }
+
+  /** Conta de T até ao resultado final, com um "tic" por ponto. */
+  function countUpFinal(res) {
+    const el = $("res-final-num");
+    if (!el) return;
+    const steps = Math.abs(res.final - res.total);
+    const dir = res.final > res.total ? 1 : -1;
+    el.textContent = res.total;
+    for (let i = 1; i <= steps; i++) {
+      UI.packTimers.push(setTimeout(() => {
+        el.textContent = res.total + i * dir;
+        SFX.tick(i * dir);
+      }, 120 + i * 45));
+    }
+  }
 
   function renderResolutionModal(state) {
     const modal = $("modal-round-end");
@@ -919,63 +1328,54 @@
     const alreadyRendered = UI.lastResolutionKey === key && !modal.classList.contains("hidden");
     if (alreadyRendered) return;
     UI.lastResolutionKey = key;
+    clearPackTimers();
 
     const isMatchEnd = state.phase === "MATCH_END";
-    const apName = seatName(state, res.apostador);
+    const isBullseye = res.tipo === "Bullseye";
+    const isLucky = res.tipo === "Lucky";
+    const iAmBettor = res.apostador === state.viewerSeat;
 
-    let badgeCls = "bullseye";
-    let badgeText = "🎯 Bullseye — Acerto Exato!";
-    let flipHtml = "";
-    let mathHtml = "";
+    box.className = "modal-card resolution-modal"; // a cor do tema só entra depois dos números
 
-    if (res.tipo === "Bullseye") {
-      mathHtml =
-        '<div class="res-math-row">' +
+    const badgeCls = isBullseye ? "bullseye" : isLucky ? "lucky" : "unlucky";
+    const badgeText = isBullseye
+      ? "Bullseye: acerto exato!"
+      : isLucky
+      ? "Lucky Card"
+      : "Unlucky Card";
+
+    // Sem o estilo do bot, para o nome caber em grande
+    const plainName = (seat) => {
+      const name = seatName(state, seat);
+      return state.seats[seat].isBot ? name.replace(/ \([^)]*\)$/, "") : name;
+    };
+    const ptsWon = " +" + res.premio + " pt" + (res.premio > 1 ? "s" : "") +
+      (res.bonus ? " (" + (res.premio - res.bonus) + " + " + res.bonus + " do Bullseye)" : "");
+    let headline = isBullseye
+      ? "BULLSEYE!"
+      : isLucky
+      ? (res.ganhou ? "SALVO PELA LUCKY CARD!" : "A LUCKY CARD NÃO CHEGOU!")
+      : (res.ganhou ? "SOBREVIVEU À UNLUCKY CARD!" : "TRAÍDO PELA UNLUCKY CARD!");
+    let subline = (res.ganhou ? plainName(res.apostador) : "Defesa") + ptsWon;
+    if (isMatchEnd) {
+      const wNames = state.winners.map(plainName);
+      subline = headline + " " + subline;
+      headline = wNames.length === 1 ? wNames[0] + " venceu a partida!" : "Empate na vitória: " + wNames.join(" & ") + "!";
+    }
+
+    const mathHtml = isBullseye
+      ? '<div class="res-math-row">' +
           '<div class="math-box"><span>Vazas (T)</span><strong>' + res.total + "</strong></div>" +
           '<div class="math-op">=</div>' +
           '<div class="math-box"><span>Aposta (B)</span><strong>' + res.aposta + "</strong></div>" +
-        "</div>" +
-        '<p class="pane-intro" style="font-size:0.84rem">Sem virar carta do monte — vitória direta!</p>';
-    } else {
-      const isLucky = res.tipo === "Lucky";
-      badgeCls = isLucky ? "lucky" : "unlucky";
-      badgeText = isLucky ? "🍀 Lucky Card (Carta da Sorte)" : "💀 Unlucky Card (Carta do Azar)";
-      const op = isLucky ? "+" : "−";
-
-      flipHtml =
-        '<div class="flip-stage">' +
-          '<div class="flip-inner" id="res-flip-inner">' +
-            '<div class="flip-face flip-back">?</div>' +
-            '<div class="flip-face flip-front">' + buildCardHtml(res.topo, { isTrump: res.topo[1] === state.trump }) + "</div>" +
-          "</div>" +
-        "</div>";
-
-      mathHtml =
-        '<div class="res-math-row">' +
+        "</div>"
+      : '<div class="res-math-row">' +
           '<div class="math-box"><span>Vazas (T)</span><strong>' + res.total + "</strong></div>" +
-          '<div class="math-op">' + op + "</div>" +
+          '<div class="math-op">' + (isLucky ? "+" : "−") + "</div>" +
           '<div class="math-box"><span>Topo (' + E.formatCardText(res.topo) + ')</span><strong>' + res.v + "</strong></div>" +
           '<div class="math-op">=</div>' +
-          '<div class="math-box"><span>Final (F)</span><strong>' + res.final + "</strong></div>" +
+          '<div class="math-box"><span>Final (F)</span><strong id="res-final-num">' + res.total + "</strong></div>" +
         "</div>";
-    }
-
-    const outcomeTitle = res.ganhou
-      ? apName + " cumpriu " + res.aposta + "! (+" + res.premio + " pt" + (res.premio > 1 ? "s" : "") + ")"
-      : apName + " falhou " + res.aposta + "! Defesa ganha +" + res.premio + " pt" + (res.premio > 1 ? "s" : "");
-
-    let matchWinnerHtml = "";
-    if (isMatchEnd) {
-      const wNames = state.winners.map((s) => seatName(state, s));
-      const bannerTitle = wNames.length === 1
-        ? "🏆 " + escapeHtml(wNames[0]) + " venceu a partida!"
-        : "🤝 Empate na vitória: " + escapeHtml(wNames.join(" & ")) + "!";
-      matchWinnerHtml =
-        '<div style="background:rgba(230,191,94,0.18);border:1.5px solid var(--gold-bright);border-radius:14px;padding:12px">' +
-          '<div style="font-family:var(--font-display);font-size:1.35rem;color:var(--gold-bright);font-weight:700">' + bannerTitle + "</div>" +
-          '<div style="font-size:0.8rem;color:var(--text-muted);margin-top:4px">Partida terminada em ' + state.roundNumber + " rondas (Regra " + state.desempate + ")</div>" +
-        "</div>";
-    }
 
     const scoresHtml =
       '<div class="res-scores-grid">' +
@@ -983,7 +1383,7 @@
           const delta = res.scoresAfter[s] - res.scoresBefore[s];
           return (
             '<div class="res-score-box' + (delta > 0 ? " gained" : "") + '">' +
-              '<div class="rs-name">' + escapeHtml(seatName(state, s)) + "</div>" +
+              '<div class="rs-name">' + escapeHtml(plainName(s)) + "</div>" +
               '<div class="rs-pts">' + res.scoresAfter[s] + "</div>" +
               '<div class="rs-delta">' + (delta > 0 ? "+" + delta + " pt" + (delta > 1 ? "s" : "") : "—") + "</div>" +
             "</div>"
@@ -992,13 +1392,15 @@
       "</div>";
 
     const canAdvance = state.mode === "LOCAL" || state.mode === "ONLINE_HOST";
+    const talkHtml = '<button type="button" class="btn-ghost" id="btn-res-talk">Mandar uma fala</button>';
     let actionsHtml = "";
     if (isMatchEnd) {
       actionsHtml =
         '<div class="res-actions">' +
           (canAdvance ? '<button type="button" class="btn-primary btn-lg" id="btn-rematch">Jogar Nova Partida</button>' : '<p class="pane-intro">A aguardar nova partida do anfitrião...</p>') +
-          (canAdvance ? '<button type="button" class="btn-secondary" id="btn-download-jsonl">📥 Guardar Registo (.jsonl)</button>' : "") +
+          (canAdvance ? '<button type="button" class="btn-secondary" id="btn-download-jsonl">Guardar Registo (.jsonl)</button>' : "") +
           '<button type="button" class="btn-ghost" id="btn-res-home">Voltar ao Menu</button>' +
+          talkHtml +
         "</div>";
     } else {
       actionsHtml =
@@ -1006,35 +1408,226 @@
           (canAdvance
             ? '<button type="button" class="btn-primary btn-lg" id="btn-next-round">Próxima Ronda →</button>'
             : '<p class="pane-intro">A aguardar que o anfitrião inicie a próxima ronda...</p>') +
+          talkHtml +
         "</div>";
     }
 
+    const stageCenterHtml = isBullseye
+      ? '<div class="bullseye-emblem">' + L.nuggetSvg() + "</div>"
+      : '<div class="fifa-overlay" id="fifa-overlay"></div>' +
+        '<div class="flip-stage levitate" id="pack-flip-stage">' +
+          '<div class="flip-inner" id="res-flip-inner">' +
+            '<div class="flip-face flip-back"><span>?</span></div>' +
+            '<div class="flip-face flip-front">' + buildCardHtml(res.topo, { isTrump: res.topo[1] === state.trump }) + "</div>" +
+          "</div>" +
+        "</div>";
+
     box.innerHTML =
-      matchWinnerHtml +
-      '<span class="res-badge ' + badgeCls + '">' + badgeText + "</span>" +
-      flipHtml +
-      '<h3 class="res-title ' + (res.ganhou ? "win" : "lose") + '">' + escapeHtml(outcomeTitle) + "</h3>" +
-      mathHtml +
-      scoresHtml +
-      actionsHtml;
+      '<div class="pack-topbar">' +
+        '<button type="button" class="pack-util-btn" id="btn-pack-mute">' + (UI.sfxMuted ? "Sem som" : "Som") + "</button>" +
+        '<span class="res-badge pending ' + badgeCls + '" id="res-badge">' + badgeText + "</span>" +
+        '<button type="button" class="pack-util-btn" id="btn-pack-skip">Saltar</button>' +
+      "</div>" +
+      '<div class="pack-stakes pending" id="pack-stakes">' +
+        '<div class="pack-stakes-nums">' +
+          "<span>Apostador: <strong>" + escapeHtml(plainName(res.apostador)) + "</strong></span>" +
+          "<span>Vazas (T): <strong>" + res.total + "</strong></span>" +
+          "<span>Aposta (B): <strong>" + res.aposta + "</strong></span>" +
+        "</div>" +
+        '<div class="pack-stakes-callout">' + escapeHtml(stakesCalloutText(res)) + "</div>" +
+      "</div>" +
+      '<div class="pack-stage" id="pack-stage">' +
+        '<div class="pack-rays"></div>' +
+        '<div class="pack-shockwave" id="pack-shockwave"></div>' +
+        '<div class="pack-flash" id="pack-flash"></div>' +
+        '<div class="pack-sparks" id="pack-sparks"></div>' +
+        stageCenterHtml +
+        // Antes da carta: quanto fez e quanto apostou, em grande
+        '<div class="stakes-intro" id="stakes-intro">' +
+          '<div class="stakes-duel">' +
+            '<div class="stakes-side" id="stakes-made"><span>' + (iAmBettor ? "Fizeste" : escapeHtml(plainName(res.apostador)) + " fez") + '</span><strong id="stakes-made-num">0</strong></div>' +
+            '<div class="stakes-side bid" id="stakes-bid"><span>' + (iAmBettor ? "Apostaste" : "Apostou") + '</span><strong>' + res.aposta + "</strong></div>" +
+          "</div>" +
+          '<div class="stakes-diff ' + (res.total < res.aposta ? "short" : "ahead") + '" id="stakes-diff">' + stakesDiffText(res) + "</div>" +
+        "</div>" +
+      "</div>" +
+      '<div class="res-reveal-details pending" id="res-reveal-details">' +
+        '<h3 class="res-title ' + (isMatchEnd ? "champion" : res.ganhou ? "win" : "lose") + '">' + escapeHtml(headline) + "</h3>" +
+        '<p class="res-sub">' + escapeHtml(subline) + "</p>" +
+        mathHtml +
+        scoresHtml +
+        actionsHtml +
+      "</div>";
 
     modal.classList.remove("hidden");
 
-    // Animar virar da carta do topo (3D flip)
-    const flipEl = $("res-flip-inner");
-    if (flipEl) {
-      setTimeout(() => flipEl.classList.add("revealed"), 260);
+    const stageEl = $("pack-stage");
+    const shockEl = $("pack-shockwave");
+    const flashEl = $("pack-flash");
+    const sparksEl = $("pack-sparks");
+    const overlayEl = $("fifa-overlay");
+    const flipStage = $("pack-flip-stage");
+    const flipInner = $("res-flip-inner");
+    const detailsEl = $("res-reveal-details");
+    const skipBtn = $("btn-pack-skip");
+    const muteBtn = $("btn-pack-mute");
+
+    const showStakes = () => {
+      $("res-badge").classList.remove("pending");
+      $("pack-stakes").classList.remove("pending");
+      box.classList.add(isBullseye ? "theme-bullseye" : isLucky ? "theme-lucky" : "theme-unlucky");
+    };
+    const endIntro = () => {
+      showStakes();
+      $("stakes-intro").classList.add("done");
+    };
+
+    let revealedDone = false;
+    const finishReveal = () => {
+      if (revealedDone) return;
+      revealedDone = true;
+      UI.revealedKey = key;
+      if (UI.state && UI.state.resolution) renderTable(UI.state);
+      clearPackTimers();
+      endIntro();
+      if (skipBtn) skipBtn.style.visibility = "hidden";
+      if (overlayEl) overlayEl.innerHTML = "";
+      if (stageEl) {
+        stageEl.classList.remove("charging", "dim-card");
+        stageEl.classList.add("walkout");
+      }
+      if (shockEl) {
+        shockEl.classList.remove("explode");
+        void shockEl.offsetWidth;
+        shockEl.classList.add("explode");
+      }
+      if (flashEl) {
+        flashEl.classList.remove("burst");
+        void flashEl.offsetWidth;
+        flashEl.classList.add("burst");
+      }
+      box.classList.remove("modal-impact");
+      void box.offsetWidth;
+      box.classList.add("modal-impact");
+
+      if (flipStage) {
+        flipStage.classList.remove("levitate", "shaking");
+        flipStage.classList.add("walkout-pop");
+      }
+      if (flipInner) flipInner.classList.add("revealed");
+      spawnPackSparks(sparksEl, res.ganhou, isBullseye);
+      A.setMood("normal"); // também corta os sons de suspense, se a pessoa saltou
+      SFX.slam();
+      document.body.classList.remove("quake");
+      void document.body.offsetWidth;
+      document.body.classList.add("quake");
+      countUpFinal(res);
+      const iWon = state.winners.includes(state.viewerSeat);
+      UI.packTimers.push(setTimeout(() => SFX.verdict(res.ganhou, isBullseye), 650));
+      if (isMatchEnd) UI.packTimers.push(setTimeout(() => SFX.matchEnd(iWon), 2700));
+      if (detailsEl) detailsEl.classList.remove("pending");
+      global.SuecaConta.announce();
+    };
+
+    if (muteBtn) {
+      muteBtn.addEventListener("click", () => {
+        setMuted(!UI.sfxMuted);
+        muteBtn.textContent = UI.sfxMuted ? "Sem som" : "Som";
+      });
+    }
+    if (skipBtn) {
+      skipBtn.addEventListener("click", () => finishReveal());
+    }
+
+    // Abertura: pontos feitos a contar, depois a aposta, depois a diferença
+    A.setMood("tension");
+    const later = (ms, fn) => UI.packTimers.push(setTimeout(fn, ms));
+    later(350, () => $("stakes-made").classList.add("in"));
+    const countSteps = Math.min(16, res.total);
+    for (let i = 1; i <= countSteps; i++) {
+      later(400 + i * 60, () => {
+        $("stakes-made-num").textContent = Math.round((res.total * i) / countSteps);
+        SFX.tick(i - 12);
+      });
+    }
+    later(1750, () => {
+      $("stakes-bid").classList.add("in");
+      SFX.bid(res.premio);
+    });
+    later(2650, () => {
+      $("stakes-diff").classList.add("in");
+      SFX.tease(1, false);
+    });
+
+    const INTRO_MS = 4100;
+    if (isBullseye) {
+      later(INTRO_MS, finishReveal);
+    } else {
+      later(INTRO_MS, endIntro);
+      const suit = E.SUIT_INFO[res.topo[1]];
+      const rank = res.topo[0];
+      const rankName =
+        rank === "A" ? "ÁS · 11 PTS" :
+        rank === "7" ? "MANILHA · 10 PTS" :
+        rank === "K" ? "REI · 4 PTS" :
+        rank === "J" ? "VALETE · 3 PTS" :
+        rank === "Q" ? "DAMA · 2 PTS" :
+        "0 PONTOS";
+      const isHighRank = rank === "A" || rank === "7";
+
+      // Passo 1 (0.55s): Carga + abanão + batida de suspense
+      UI.packTimers.push(setTimeout(() => {
+        if (stageEl) stageEl.classList.add("charging");
+        if (flipStage) {
+          flipStage.classList.remove("levitate");
+          flipStage.classList.add("shaking");
+        }
+        A.setMood("tension");
+        SFX.charge();
+      }, INTRO_MS + 550));
+
+      // Passo 2 (1.05s): SÍMBOLO DO NAIPE aparece grande por cima da carta (estilo FIFA!)
+      UI.packTimers.push(setTimeout(() => {
+        if (stageEl) stageEl.classList.add("dim-card");
+        if (overlayEl) {
+          overlayEl.innerHTML =
+            '<div class="fifa-beat">' +
+              '<div class="fifa-beat-symbol ' + (suit.color === "red" ? "suit-red" : "suit-black") + '">' + L.suitSvg(res.topo[1]) + "</div>" +
+              '<div class="fifa-beat-sub">' + suit.name + "</div>" +
+            "</div>";
+        }
+        SFX.tease(1, false);
+      }, INTRO_MS + 1050));
+
+      // Passo 3 (2.00s): NÚMERO / FIGURA aparece grande por cima da carta!
+      UI.packTimers.push(setTimeout(() => {
+        if (overlayEl) {
+          overlayEl.innerHTML =
+            '<div class="fifa-beat">' +
+              '<div class="fifa-beat-symbol' + (isHighRank ? " rank-high" : "") + '">' + rank + "</div>" +
+              '<div class="fifa-beat-sub">' + rankName + "</div>" +
+            "</div>";
+        }
+        SFX.tease(2, isHighRank);
+      }, INTRO_MS + 2000));
+
+      // Passo 4 (2.92s): EXPLOSÃO + ONDA DE CHOQUE + FLASH + CARTA REVELADA!
+      UI.packTimers.push(setTimeout(() => {
+        finishReveal();
+      }, INTRO_MS + 2920));
     }
 
     const nextBtn = $("btn-next-round");
     if (nextBtn) {
       nextBtn.addEventListener("click", () => {
+        clearPackTimers();
         UI.session.sendAction({ kind: "NEXT_ROUND" });
       });
     }
     const rematchBtn = $("btn-rematch");
     if (rematchBtn) {
       rematchBtn.addEventListener("click", () => {
+        clearPackTimers();
         UI.lastResolutionKey = null;
         UI.session.sendAction({ kind: "REMATCH" });
       });
@@ -1061,6 +1654,11 @@
   // --- Emotes ---
 
   function onEmote(seat, text) {
+    SFX.emote(text);
+    // Com o resultado aberto a mesa fica tapada: a fala aparece por cima
+    if (UI.state && !$("modal-round-end").classList.contains("hidden")) {
+      showToast(shortName(UI.state, seat) + ": " + text);
+    }
     if (UI.activeEmotes[seat]) clearTimeout(UI.activeEmotes[seat].timer);
     UI.activeEmotes[seat] = {
       text,
@@ -1084,6 +1682,36 @@
       btnJoin.textContent = busy && UI.session && UI.session.mode === "ONLINE_GUEST" ? (label || "A ligar...") : "Entrar na Mesa";
     }
   }
+
+  global.SuecaUI = {
+    buildCardHtml,
+    showToast,
+    escapeHtml,
+    copyText,
+    /** Sala onde ainda dá para convidar alguém: só o anfitrião, antes de começar e com cadeira livre. */
+    openRoom: () => {
+      const s = UI.state;
+      if (!s || s.phase !== "LOBBY" || s.mode !== "ONLINE_HOST") return "";
+      return E.JOGADORES.some((seat) => !s.seats[seat].isBot && !s.seats[seat].connected) ? s.roomCode : "";
+    },
+    /** Aceitar um convite: um treino a meio fica guardado para continuar depois. */
+    joinRoom: (room) => {
+      const name = $("input-player-name").value.trim() || "Amigo";
+      leaveToHome();
+      UI.session.joinOnlineRoom(room, name);
+    },
+    // O que os amigos veem ao lado do nome
+    activity: () =>
+      !UI.state ? "No menu"
+        : UI.state.phase === "LOBBY" ? "Numa sala online"
+        : UI.state.mode === "LOCAL" ? "A treinar contra bots" : "A jogar online",
+    atTable: () => !!UI.state && UI.state.phase !== "LOBBY",
+    sendEmote: (text) => UI.session.sendEmote(text),
+    redrawCards: () => {
+      UI.handKey = null;
+      if (UI.state && UI.state.phase !== "LOBBY") renderTable(UI.state);
+    },
+  };
 
   // --- Boot ---
 

@@ -4,16 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#082e20" />
-  <title>Sueca Nuggers — Jogar Online &amp; Practice Mode</title>
+  <title>Sueca Nuggers — Jogar online ou treinar contra bots</title>
+  <meta name="description" content="Sueca a 3 com leilão. Joga online com amigos ou treina contra bots, no telemóvel ou no PC." />
+  <!-- Pré-visualização do link no WhatsApp e redes sociais -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_PT" />
+  <meta property="og:title" content="Sueca Nuggers" />
+  <meta property="og:description" content="Senta-te à mesa! Sueca a 3 com leilão, online com amigos ou contra bots." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c3b29'/%3E%3Cpath d='M32 10C24 22 12 28 12 38a10 10 0 0 0 17 7l-4 10h14l-4-10a10 10 0 0 0 17-7c0-10-12-16-20-28z' fill='%23f8dc8c'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=12" />
+  <link rel="stylesheet" href="css/pixel.css?v=12" />
 </head>
 <body>
   <div id="app">
     <!-- Toast de estado / notificações -->
     <div id="toast-container" aria-live="polite"></div>
+    <!-- Convite de um amigo para a sala dele (conteúdo em js/conta.js) -->
+    <div id="invite-banner" class="invite-banner hidden" role="alert"></div>
 
     <!-- ======================================================
          ECRÃ 1: MENU PRINCIPAL (HOME)
@@ -21,16 +31,25 @@
     <section id="screen-home" class="screen active">
       <div class="home-shell">
         <header class="home-header">
-          <div class="brand-emblem" aria-hidden="true">
-            <span class="suit-red">♥</span>
-            <span>♠</span>
-            <span class="suit-red">♦</span>
-            <span>♣</span>
-          </div>
+          <div class="home-logo" data-px="nugget"></div>
           <h1>Sueca Nuggers</h1>
-          <p class="subtitle">3 jogadores · Leilão 45–115 · Bullseye, Lucky &amp; Unlucky Card</p>
-          <button id="btn-home-rules" class="btn-ghost btn-sm" type="button">? Regras do Jogo</button>
+          <p class="subtitle">3 jogadores · Leilão · Bullseye, Lucky &amp; Unlucky Card</p>
+          <div class="home-header-actions">
+            <button id="btn-home-customize" class="btn-ghost" type="button">Personalizar</button>
+            <button id="btn-home-falas" class="btn-ghost" type="button">Falas</button>
+            <button id="btn-home-rules" class="btn-ghost" type="button">Regras</button>
+            <button id="btn-home-conta" class="btn-ghost" type="button">Conta</button>
+            <button id="btn-home-amigos" class="btn-ghost hidden" type="button">Amigos</button>
+          </div>
         </header>
+
+        <div id="resume-panel" class="card-panel resume-panel hidden">
+          <div>
+            <strong id="resume-title"></strong>
+            <small id="resume-desc"></small>
+          </div>
+          <button id="btn-resume" class="btn-primary" type="button">Continuar</button>
+        </div>
 
         <div class="card-panel name-panel">
           <label for="input-player-name" class="field-label">O teu nome na mesa</label>
@@ -38,20 +57,20 @@
         </div>
 
         <nav class="mode-tabs" role="tablist">
-          <button class="mode-tab active" data-tab="practice" role="tab" aria-selected="true">🎯 Modo Treino</button>
-          <button class="mode-tab" data-tab="create" role="tab" aria-selected="false">🌐 Criar Mesa</button>
-          <button class="mode-tab" data-tab="join" role="tab" aria-selected="false">🔑 Entrar</button>
+          <button class="mode-tab active" data-tab="practice" role="tab" aria-selected="true">Modo Treino</button>
+          <button class="mode-tab" data-tab="create" role="tab" aria-selected="false">Criar Mesa</button>
+          <button class="mode-tab" data-tab="join" role="tab" aria-selected="false">Entrar</button>
         </nav>
 
         <!-- TAB 1: PRACTICE MODE -->
         <div id="tab-practice" class="card-panel tab-pane active">
-          <p class="pane-intro">Treina sozinho contra os <strong>bots oficiais do vosso estudo</strong> — funciona no telemóvel e PC, até sem internet.</p>
+          <p class="pane-intro">Treina sozinho contra bots, no telemóvel ou no PC, até sem internet.</p>
 
           <div class="preset-row">
             <button type="button" class="chip-btn" data-preset="easy">Calmo</button>
             <button type="button" class="chip-btn active" data-preset="classic">Equilibrado</button>
-            <button type="button" class="chip-btn" data-preset="pro">Desafio Pro (2× Mestre)</button>
-            <button type="button" class="chip-btn" data-preset="chaos">Caos vs. Agressivo</button>
+            <button type="button" class="chip-btn" data-preset="pro">Desafio Pro</button>
+            <button type="button" class="chip-btn" data-preset="chaos">Caos</button>
           </div>
 
           <div class="two-col">
@@ -69,11 +88,11 @@
             <label class="toggle-row">
               <span>
                 <strong>Desempate aos 10 pts:</strong>
-                <small id="practice-rule-desc">Vence a maior pontuação (Regra v2)</small>
+                <small id="practice-rule-desc">Vence a maior pontuação</small>
               </span>
               <select id="select-practice-rule" class="compact-select">
-                <option value="maior" selected>Maior (v2)</option>
-                <option value="todos">Todos (v1)</option>
+                <option value="maior" selected>Maior</option>
+                <option value="todos">Todos</option>
               </select>
             </label>
             <label class="toggle-row">
@@ -82,8 +101,8 @@
                 <small>Escondidos = como na sueca original</small>
               </span>
               <select id="select-practice-points" class="compact-select">
-                <option value="hidden" selected>Escondidos (Original)</option>
-                <option value="visible">Visíveis (Ajuda)</option>
+                <option value="hidden" selected>Escondidos</option>
+                <option value="visible">Visíveis</option>
               </select>
             </label>
           </div>
@@ -102,8 +121,8 @@
                 <small>Recomendado: Maior pontuação (menos empates)</small>
               </span>
               <select id="select-online-rule" class="compact-select">
-                <option value="maior" selected>Maior (v2)</option>
-                <option value="todos">Todos (v1)</option>
+                <option value="maior" selected>Maior</option>
+                <option value="todos">Todos</option>
               </select>
             </label>
             <label class="toggle-row">
@@ -112,8 +131,8 @@
                 <small>Escondidos = fiel ao jogo de mesa</small>
               </span>
               <select id="select-online-points" class="compact-select">
-                <option value="hidden" selected>Escondidos (Original)</option>
-                <option value="visible">Visíveis (Ajuda)</option>
+                <option value="hidden" selected>Escondidos</option>
+                <option value="visible">Visíveis</option>
               </select>
             </label>
           </div>
@@ -130,6 +149,8 @@
           </div>
           <button id="btn-join-room" class="btn-primary btn-lg" type="button">Entrar na Mesa</button>
         </div>
+
+        <footer class="home-footer" id="creators">Criado por <b>Zemi</b>, <b>Jicardo</b> e <b>Vasco</b>.</footer>
       </div>
     </section>
 
@@ -148,10 +169,12 @@
           <span class="field-label">Código da Mesa</span>
           <div class="room-code-display" id="lobby-room-code">-----</div>
           <div class="invite-actions">
-            <button id="btn-copy-link" class="btn-primary" type="button">📋 Copiar Link de Convite</button>
+            <button id="btn-share-whatsapp" class="btn-primary" type="button">Enviar no WhatsApp</button>
+            <button id="btn-copy-link" class="btn-secondary" type="button">Copiar Link</button>
             <button id="btn-copy-code" class="btn-secondary" type="button">Copiar Código</button>
           </div>
           <p class="invite-hint" id="lobby-invite-hint">Envia o link aos teus amigos — abrem no telemóvel ou PC e entram logo!</p>
+          <div id="lobby-friends" class="lobby-friends hidden"></div>
         </div>
 
         <div class="card-panel">
@@ -174,30 +197,24 @@
       <!-- Barra superior compacta -->
       <header class="table-topbar">
         <div class="topbar-left">
-          <button id="btn-table-menu" class="icon-btn" type="button" title="Sair da partida">✕</button>
+          <button id="btn-table-menu" class="icon-btn" type="button" title="Sair da partida" data-px="close"></button>
           <div class="round-chip">
             <span id="hud-round">Ronda 1</span>
             <span id="hud-room-tag" class="room-mini-tag hidden"></span>
           </div>
         </div>
 
-        <div class="scoreboard-mini" id="hud-scoreboard" aria-label="Marcador da partida"></div>
+        <button type="button" class="scoreboard-mini" id="hud-scoreboard" title="Ver folha de jogo"></button>
 
         <div class="topbar-right">
-          <button id="btn-last-trick" class="icon-btn hidden" type="button" title="Ver última vaza">↺</button>
-          <button id="btn-emote-toggle" class="icon-btn" type="button" title="Reações rápidas">💬</button>
-          <button id="btn-table-rules" class="icon-btn" type="button" title="Regras">?</button>
+          <button id="btn-last-trick" class="icon-btn hidden" type="button" title="Ver última vaza" data-px="replay"></button>
+          <button id="btn-emote-toggle" class="icon-btn" type="button" title="Falas rápidas (teclas 1 a 8)" data-px="chat"></button>
+          <button id="btn-table-sheet" class="icon-btn" type="button" title="Folha de jogo, personalizar, som e regras" data-px="menu"></button>
         </div>
       </header>
 
-      <!-- Barra de reações rápidas -->
-      <div id="emote-bar" class="emote-bar hidden">
-        <button type="button" class="emote-chip" data-emote="Boa jogada! 👏">Boa jogada! 👏</button>
-        <button type="button" class="emote-chip" data-emote="Ui, bisca! 🔥">Ui, bisca! 🔥</button>
-        <button type="button" class="emote-chip" data-emote="Ai a carta do monte... 😬">Ai o monte... 😬</button>
-        <button type="button" class="emote-chip" data-emote="Coragem! 💪">Coragem! 💪</button>
-        <button type="button" class="emote-chip" data-emote="Que sorte! 🍀">Que sorte! 🍀</button>
-      </div>
+      <!-- Falas rápidas (conteúdo em js/falas.js) -->
+      <div id="emote-bar" class="emote-bar hidden"></div>
 
       <!-- Mesa de feltro -->
       <main class="felt-table">
@@ -221,6 +238,9 @@
             </div>
             <span id="monte-count" class="monte-label">Monte: 10</span>
           </div>
+
+          <!-- Carta só com o naipe, para lembrar o trunfo durante as vazas -->
+          <div id="trump-widget" class="trump-widget hidden"></div>
 
           <!-- Painel de Leilão -->
           <div id="panel-auction" class="center-panel hidden"></div>
@@ -262,9 +282,75 @@
       <div class="modal-card compact-modal">
         <div class="modal-header">
           <h3>Última Vaza</h3>
-          <button id="btn-close-last-trick" class="icon-btn" type="button">✕</button>
+          <button id="btn-close-last-trick" class="icon-btn" type="button" title="Fechar" data-px="close"></button>
         </div>
         <div id="last-trick-body" class="last-trick-body"></div>
+      </div>
+    </div>
+
+    <!-- ======================================================
+         MODAL: FOLHA DE JOGO
+         ====================================================== -->
+    <div id="modal-sheet" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Folha de jogo">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Folha de Jogo</h3>
+          <button id="btn-close-sheet" class="icon-btn" type="button" title="Fechar" data-px="close"></button>
+        </div>
+        <div id="sheet-body"></div>
+        <div class="sheet-actions">
+          <button id="btn-table-customize" class="btn-primary" type="button">Personalizar mesa, baralho e música</button>
+          <button id="btn-sheet-sound" class="btn-secondary" type="button"></button>
+          <button id="btn-table-rules" class="btn-secondary" type="button">Regras do jogo</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================
+         MODAL: PERSONALIZAR (conteúdo em js/customize.js)
+         ====================================================== -->
+    <div id="modal-customize" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Personalizar">
+      <div class="modal-card customize-card">
+        <div class="customize-top">
+          <div class="modal-header">
+            <h3>Personalizar</h3>
+            <button id="btn-close-customize" class="icon-btn" type="button" title="Fechar" data-px="close"></button>
+          </div>
+          <div id="customize-preview" class="customize-preview" aria-hidden="true"></div>
+        </div>
+        <div id="customize-body" class="customize-body"></div>
+      </div>
+    </div>
+
+    <!-- ======================================================
+         MODAL: DECK DE FALAS (conteúdo em js/falas.js)
+         ====================================================== -->
+    <div id="modal-falas" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Deck de falas">
+      <div class="modal-card customize-card">
+        <div class="customize-top">
+          <div class="modal-header">
+            <h3>Deck de falas <small id="falas-count"></small></h3>
+            <button id="btn-close-falas" class="icon-btn" type="button" title="Fechar" data-px="close"></button>
+          </div>
+          <div id="falas-deck" class="falas-deck"></div>
+        </div>
+        <div id="falas-body" class="customize-body"></div>
+        <div class="falas-foot"><button id="btn-falas-reset" class="btn-ghost btn-sm" type="button">Repor o deck inicial</button></div>
+      </div>
+    </div>
+
+    <!-- ======================================================
+         MODAL: CONTA (conteúdo em js/conta.js)
+         ====================================================== -->
+    <div id="modal-conta" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="conta-title">
+      <div class="modal-card customize-card conta-card">
+        <div class="customize-top">
+          <div class="modal-header conta-header">
+            <h3 id="conta-title">Conta</h3>
+            <button id="btn-close-conta" class="icon-btn" type="button" title="Fechar" data-px="close"></button>
+          </div>
+        </div>
+        <div id="conta-body" class="customize-body"></div>
       </div>
     </div>
 
@@ -275,7 +361,7 @@
       <div class="modal-card rules-modal">
         <div class="modal-header">
           <h3>Regras da Sueca Nuggers</h3>
-          <button id="btn-close-rules" class="icon-btn" type="button">✕</button>
+          <button id="btn-close-rules" class="icon-btn" type="button" title="Fechar" data-px="close"></button>
         </div>
         <div class="rules-body">
           <p><strong>3 jogadores · Baralho de 40 cartas (120 pts) · Meta: 10 pontos de partida.</strong></p>
@@ -288,8 +374,9 @@
             <span><strong>Q</strong> 2</span>
             <span>6·5·4·3·2 = 0</span>
           </div>
-          <h4>2. Leilão (45 a 115) e Escalões</h4>
+          <h4>2. Leilão e Escalões</h4>
           <p>Quem fizer a aposta mais alta (<strong>B</strong>) joga sozinho como <strong>Apostador</strong> contra os outros dois (<strong>Defensores</strong>). Passar <strong>não elimina</strong> do leilão (podes voltar a licitar se outro subir). Se todos passarem, sorteia-se alguém para 45.</p>
+          <p>Quem ganha o leilão pode ainda <strong>subir a própria aposta</strong> para um escalão acima (55, 65, 75...) antes de anunciar o trunfo, para a ronda valer mais pontos. No sorteio dos 45 não se pode subir.</p>
           <div class="rules-tiers">
             <span>45–54: <b>1 pt</b></span>
             <span>55–64: <b>2 pts</b></span>
@@ -298,28 +385,37 @@
             <span>85–94: <b>5 pts</b></span>
             <span>95–104: <b>6 pts</b></span>
             <span>105–114: <b>7 pts</b></span>
-            <span>115: <b>8 pts</b></span>
+            <span>115–120: <b>8 pts</b></span>
           </div>
           <h4>3. Trunfo, Trocas e 10 Vazas</h4>
           <p>O apostador escolhe o <strong>trunfo</strong>, pode trocar <strong>0 a 3 cartas</strong> no monte (os descartes saem do jogo e não contam) e sai na 1.ª vaza. É obrigatório <strong>assistir ao naipe</strong>; só sem esse naipe podes cortar com trunfo ou baldar.</p>
           <h4>4. A Última Carta do Monte</h4>
           <ul>
-            <li><strong>🎯 Bullseye (T = B):</strong> Acerto exato! O apostador ganha logo sem virar carta.</li>
-            <li><strong>🍀 Lucky Card (T &lt; B):</strong> Vira-se o topo do monte e <strong>soma-se</strong> o valor (<code>T + V</code>).</li>
-            <li><strong>💀 Unlucky Card (T &gt; B):</strong> Vira-se o topo do monte e <strong>subtrai-se</strong> o valor (<code>T − V</code>).</li>
+            <li><strong>Bullseye (T = B):</strong> Acerto exato! O apostador ganha logo, sem virar carta, e recebe <strong>mais 1 ponto</strong> além do prémio.</li>
+            <li><strong>Lucky Card (T &lt; B):</strong> Vira-se o topo do monte e <strong>soma-se</strong> o valor (<code>T + V</code>).</li>
+            <li><strong>Unlucky Card (T &gt; B):</strong> Vira-se o topo do monte e <strong>subtrai-se</strong> o valor (<code>T − V</code>).</li>
           </ul>
-          <p>Se o resultado final for <strong>≥ B</strong>, o apostador ganha o prémio sozinho. Se falhar, <strong>ambos os defensores</strong> ganham o prémio! Sob a regra <strong>Maior (v2)</strong>, quando alguém chega a ≥ 10 pontos, vence isoladamente quem tiver o maior total.</p>
+          <p>Se o resultado final for <strong>≥ B</strong>, o apostador ganha o prémio sozinho (ficar em cheio na aposta por causa da carta não dá o ponto extra). Se falhar, <strong>ambos os defensores</strong> ganham o prémio! Sob a regra <strong>Maior</strong>, quando alguém chega a ≥ 10 pontos, vence isoladamente quem tiver o maior total.</p>
         </div>
       </div>
     </div>
   </div>
 
   <!-- Dados treinados dos bots oficiais (modelo_tv_hap2 + DAG maior/todos) -->
-  <script src="js/models-data.js"></script>
+  <script src="js/models-data.js?v=12"></script>
+  <!-- Ao publicar alterações, aumenta o ?v= de todos os ficheiros para ninguém ficar com a versão antiga em cache -->
   <!-- Motor, Bots, Rede (MQTT/WSS nativo, 0 dependências externas) e Interface -->
-  <script src="js/engine.js"></script>
-  <script src="js/bots.js"></script>
-  <script src="js/net.js"></script>
-  <script src="js/ui.js"></script>
+  <script src="js/engine.js?v=12"></script>
+  <script src="js/bots.js?v=12"></script>
+  <script src="js/net.js?v=12"></script>
+  <script src="js/brawl-art.js?v=12"></script>
+  <script src="js/look.js?v=12"></script>
+  <script src="js/audio.js?v=12"></script>
+  <script src="js/ui.js?v=12"></script>
+  <script src="js/customize.js?v=12"></script>
+  <script src="js/falas.js?v=12"></script>
+  <script src="js/conquistas.js?v=12"></script>
+  <script src="js/amigos.js?v=12"></script>
+  <script src="js/conta.js?v=12"></script>
 </body>
 </html>

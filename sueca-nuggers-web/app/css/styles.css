@@ -54,6 +54,8 @@ body {
   position: relative;
 }
 
+html, .modal-card, .center-panel { scrollbar-color: rgba(232, 197, 107, 0.45) transparent; }
+
 .hidden {
   display: none !important;
 }
@@ -141,6 +143,15 @@ body {
   color: var(--gold-bright);
   letter-spacing: -0.02em;
   text-shadow: 0 3px 16px rgba(0, 0, 0, 0.4);
+}
+
+.home-footer {
+  text-align: center;
+  font-size: 0.76rem;
+  color: rgba(166, 191, 179, 0.58);
+  letter-spacing: 0.02em;
+  margin-top: 6px;
+  padding-bottom: 4px;
 }
 
 .subtitle {
@@ -545,6 +556,12 @@ select option {
   gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
 .score-pill {
@@ -746,6 +763,10 @@ select option {
   animation: popIn 0.2s ease;
 }
 
+@keyframes fadeIn {
+  from { opacity: 0; }
+}
+
 @keyframes popIn {
   from { opacity: 0; transform: scale(0.8) translateY(6px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
@@ -858,6 +879,8 @@ select option {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-height: 100%;
+  overflow: hidden auto;
 }
 
 .panel-title-row {
@@ -967,6 +990,33 @@ input[type="range"] {
   gap: 8px;
 }
 
+.btn-skip-auction {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
+.btn-skip-auction:hover {
+  color: var(--gold-bright);
+  border-color: var(--gold);
+}
+
+.skip-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(230, 191, 94, 0.12);
+  border: 1px dashed var(--border-strong);
+  font-size: 0.8rem;
+  color: var(--gold-bright);
+  font-weight: 700;
+}
+
 /* Trump grid */
 .trump-grid {
   display: grid;
@@ -1033,7 +1083,7 @@ input[type="range"] {
   white-space: nowrap;
   z-index: 12;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
-  animation: popIn 0.2s ease;
+  animation: fadeIn 0.2s ease; /* popIn anularia o translate que a centra */
 }
 
 /* --- Playing Cards --- */
@@ -1052,7 +1102,8 @@ input[type="range"] {
   padding: 4px 5px;
   user-select: none;
   flex-shrink: 0;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+  outline: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, border-color 0.16s ease;
 }
 
 .pcard.red { color: var(--red-suit); }
@@ -1066,7 +1117,14 @@ input[type="range"] {
 .pcard.trick-card {
   width: 64px;
   height: 92px;
-  animation: cardDrop 0.2s cubic-bezier(0.2, 0.85, 0.35, 1);
+}
+
+/* A carta entra do lado de quem a jogou, e só uma vez */
+.pcard.enter-left { --from: translate(-90px, -30px) rotate(-8deg); }
+.pcard.enter-right { --from: translate(90px, -30px) rotate(8deg); }
+.pcard.enter-bottom { --from: translate(0, 80px); }
+.pcard.enter-left, .pcard.enter-right, .pcard.enter-bottom {
+  animation: cardDrop 0.26s cubic-bezier(0.2, 0.85, 0.35, 1);
 }
 
 .pcard.winner-glow {
@@ -1076,8 +1134,7 @@ input[type="range"] {
 }
 
 @keyframes cardDrop {
-  from { opacity: 0; transform: scale(0.84) translateY(14px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  from { opacity: 0; transform: var(--from); }
 }
 
 .pcard-corner {
@@ -1239,13 +1296,15 @@ input[type="range"] {
   cursor: pointer;
 }
 
-.hand-tray .pcard.playable:hover {
-  transform: translateY(-14px);
-  z-index: 30;
+@media (hover: hover) and (pointer: fine) {
+  .hand-tray .pcard.playable:hover {
+    border-color: var(--gold-bright);
+    box-shadow: 0 0 0 2px rgba(248, 220, 140, 0.55), var(--card-shadow);
+  }
 }
 
 .hand-tray .pcard.selected-discard {
-  transform: translateY(-16px);
+  transform: translateY(-14px);
   border-color: var(--danger);
   box-shadow: 0 0 0 2px var(--danger), var(--card-shadow);
   z-index: 25;
@@ -1254,7 +1313,6 @@ input[type="range"] {
 .hand-tray .pcard.disabled-card {
   opacity: 0.42;
   filter: saturate(0.55);
-  transform: translateY(4px);
 }
 
 @media (min-width: 700px) {
@@ -1326,12 +1384,335 @@ input[type="range"] {
   font-size: 1.25rem;
 }
 
-/* Resolution Modal */
+/* Resolution Modal — FIFA Pack-Opening Suspense Reveal */
 .resolution-modal {
   text-align: center;
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  position: relative;
+  overflow: hidden auto; /* em ecrãs baixos o botão "Próxima Ronda" tem de ser alcançável */
+  background: radial-gradient(circle at 50% 24%, #143f2d 0%, #092117 62%, #05140e 100%);
+}
+
+.resolution-modal.theme-unlucky {
+  background: radial-gradient(circle at 50% 24%, #3c1820 0%, #190d12 62%, #0c0609 100%);
+  border-color: rgba(235, 100, 100, 0.55);
+}
+
+.resolution-modal.theme-bullseye {
+  background: radial-gradient(circle at 50% 24%, #453510 0%, #172318 65%, #07140e 100%);
+  border-color: var(--gold-bright);
+}
+
+.pack-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 4;
+}
+
+.pack-util-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.pack-util-btn:hover {
+  color: var(--text);
+  border-color: var(--gold);
+}
+
+.pack-stakes {
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  z-index: 3;
+}
+
+.pack-stakes-nums {
+  display: flex;
+  justify-content: center;
   gap: 14px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.pack-stakes-nums strong {
+  color: var(--gold-bright);
+  font-size: 0.94rem;
+}
+
+.pack-stakes-callout {
+  font-weight: 800;
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.pack-stage {
+  position: relative;
+  min-height: 176px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 0;
+  border-radius: 14px;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.pack-stage.dim-card .flip-stage {
+  filter: brightness(0.32) blur(1.5px);
+  transform: scale(0.92);
+  transition: filter 0.2s, transform 0.2s;
+}
+
+.fifa-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 9;
+  pointer-events: none;
+}
+
+.fifa-beat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  animation: fifaBeatIn 0.88s cubic-bezier(0.16, 1.15, 0.3, 1) forwards;
+}
+
+.fifa-beat-symbol {
+  font-family: var(--font-display);
+  font-size: 4.8rem;
+  font-weight: 800;
+  line-height: 0.95;
+  color: var(--gold-bright);
+  text-shadow:
+    0 0 28px rgba(248, 220, 140, 0.85),
+    0 6px 24px rgba(0, 0, 0, 0.75);
+}
+
+.fifa-beat-symbol.suit-red {
+  color: #ff5568;
+  text-shadow:
+    0 0 30px rgba(255, 85, 104, 0.85),
+    0 6px 24px rgba(0, 0, 0, 0.8);
+}
+
+.fifa-beat-symbol.suit-black {
+  color: #f4f7f2;
+  text-shadow:
+    0 0 26px rgba(248, 220, 140, 0.7),
+    0 6px 24px rgba(0, 0, 0, 0.85);
+}
+
+.fifa-beat-symbol.rank-high {
+  color: #ffe27a;
+  font-size: 5.3rem;
+  text-shadow:
+    0 0 36px rgba(255, 215, 70, 0.98),
+    0 0 64px rgba(255, 165, 30, 0.65),
+    0 6px 24px rgba(0, 0, 0, 0.85);
+}
+
+.fifa-beat-sub {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(248, 220, 140, 0.45);
+  padding: 3px 12px;
+  border-radius: 999px;
+}
+
+@keyframes fifaBeatIn {
+  0% { opacity: 0; transform: scale(2.1); filter: blur(6px); }
+  22% { opacity: 1; transform: scale(0.96); filter: blur(0); }
+  34% { opacity: 1; transform: scale(1.03); }
+  80% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.22); filter: blur(3px); }
+}
+
+.pack-shockwave {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 5px solid var(--gold-bright);
+  transform: translate(-50%, -50%) scale(0.2);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.pack-shockwave.explode {
+  animation: shockwaveOut 0.7s cubic-bezier(0.12, 0.85, 0.3, 1) forwards;
+}
+
+@keyframes shockwaveOut {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.25); border-width: 8px; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(7.5); border-width: 1px; }
+}
+
+.resolution-modal.modal-impact {
+  animation: impactShake 0.36s ease-out;
+}
+
+@keyframes impactShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 3px); }
+  40% { transform: translate(5px, -3px); }
+  60% { transform: translate(-3px, -2px); }
+  80% { transform: translate(3px, 2px); }
+}
+
+.pack-rays {
+  position: absolute;
+  width: 340px;
+  height: 340px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(248, 220, 140, 0.24) 0deg 12deg,
+    transparent 12deg 28deg
+  );
+  opacity: 0.35;
+  animation: raysSpin 10s linear infinite;
+  pointer-events: none;
+  transition: opacity 0.35s, filter 0.35s;
+}
+
+.theme-unlucky .pack-rays {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 95, 105, 0.28) 0deg 12deg,
+    transparent 12deg 28deg
+  );
+}
+
+.pack-stage.charging .pack-rays {
+  opacity: 0.85;
+  animation-duration: 3.2s;
+  filter: brightness(1.35);
+}
+
+.pack-stage.walkout .pack-rays {
+  opacity: 1;
+  animation-duration: 6s;
+  filter: brightness(1.45);
+}
+
+@keyframes raysSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+.pack-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgba(255, 250, 220, 0.95) 0%, rgba(248, 220, 140, 0.5) 48%, transparent 78%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.pack-flash.burst {
+  animation: flashBurst 0.65s ease-out forwards;
+}
+
+@keyframes flashBurst {
+  0% { opacity: 0; transform: scale(0.6); }
+  22% { opacity: 1; transform: scale(1.25); }
+  100% { opacity: 0; transform: scale(1.7); }
+}
+
+.pack-tease-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 28px;
+  z-index: 4;
+}
+
+.tease-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(10, 24, 18, 0.92);
+  border: 1.5px solid var(--gold);
+  color: var(--gold-bright);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  animation: slamIn 0.28s cubic-bezier(0.18, 1.3, 0.35, 1) forwards;
+}
+
+.tease-pill.suit-red {
+  color: #ff6b7b;
+  border-color: #ff6b7b;
+}
+
+.tease-pill.tier-high {
+  background: linear-gradient(135deg, #f6d365, #d48c1c);
+  color: #121c14;
+  border-color: #fff2b8;
+  box-shadow: 0 0 18px rgba(246, 211, 101, 0.65);
+}
+
+@keyframes slamIn {
+  from { opacity: 0; transform: scale(1.45) translateY(-6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.pack-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+  overflow: hidden;
+}
+
+.spark-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  animation: sparkFly 0.95s cubic-bezier(0.12, 0.75, 0.35, 1) forwards;
+}
+
+@keyframes sparkFly {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(0.4) rotate(var(--rot)); }
 }
 
 .res-badge {
@@ -1343,16 +1724,17 @@ input[type="range"] {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  z-index: 3;
 }
 
 .res-badge.bullseye { background: var(--gold-bright); color: #102016; }
 .res-badge.lucky { background: rgba(56, 201, 118, 0.2); border: 1px solid var(--success); color: #7ef2ad; }
-.res-badge.unlucky { background: rgba(226, 85, 85, 0.2); border: 1px solid var(--danger); color: #ff9c9c; }
+.res-badge.unlucky { background: rgba(226, 85, 85, 0.24); border: 1px solid var(--danger); color: #ff9c9c; }
 
 .res-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.55rem;
+  font-size: 1.48rem;
   color: var(--text);
 }
 
@@ -1363,10 +1745,10 @@ input[type="range"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
   background: rgba(0, 0, 0, 0.28);
-  padding: 12px;
+  padding: 10px 12px;
   border-radius: 14px;
 }
 
@@ -1374,19 +1756,51 @@ input[type="range"] {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 64px;
+  min-width: 60px;
 }
 
-.math-box span { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; }
-.math-box strong { font-size: 1.4rem; color: var(--gold-bright); }
-.math-op { font-size: 1.4rem; font-weight: 800; color: var(--text-muted); }
+.math-box span { font-size: 0.68rem; color: var(--text-muted); text-transform: uppercase; }
+.math-box strong { font-size: 1.32rem; color: var(--gold-bright); }
+.math-op { font-size: 1.32rem; font-weight: 800; color: var(--text-muted); }
 
-/* 3D Flip card reveal for Lucky/Unlucky */
+/* 3D Flip card reveal for FIFA Pack Opening */
 .flip-stage {
-  perspective: 800px;
-  width: 74px;
-  height: 106px;
-  margin: 0 auto;
+  perspective: 900px;
+  width: 84px;
+  height: 120px;
+  margin: 2px auto;
+  z-index: 5;
+}
+
+.flip-stage.levitate {
+  animation: cardFloat 1.4s ease-in-out infinite;
+}
+
+.flip-stage.shaking {
+  animation: packShake 0.22s linear infinite;
+}
+
+.flip-stage.walkout-pop {
+  animation: walkoutPop 0.55s cubic-bezier(0.2, 1.35, 0.35, 1) forwards;
+}
+
+@keyframes cardFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes packShake {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1.04); }
+  25% { transform: translate(-4px, -2px) rotate(-3deg) scale(1.06); }
+  50% { transform: translate(4px, 2px) rotate(3deg) scale(1.08); }
+  75% { transform: translate(-3px, 2px) rotate(-2deg) scale(1.06); }
+  100% { transform: translate(3px, -2px) rotate(2deg) scale(1.04); }
+}
+
+@keyframes walkoutPop {
+  0% { transform: scale(0.92); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1.04); }
 }
 
 .flip-inner {
@@ -1394,7 +1808,7 @@ input[type="range"] {
   height: 100%;
   position: relative;
   transform-style: preserve-3d;
-  transition: transform 0.7s cubic-bezier(0.25, 0.9, 0.3, 1);
+  transition: transform 0.65s cubic-bezier(0.22, 1.1, 0.35, 1);
 }
 
 .flip-inner.revealed {
@@ -1405,18 +1819,23 @@ input[type="range"] {
   position: absolute;
   inset: 0;
   backface-visibility: hidden;
-  border-radius: 9px;
+  border-radius: 10px;
 }
 
 .flip-back {
-  background: repeating-linear-gradient(45deg, #1b4d7e 0 5px, #143a61 5px 10px);
-  border: 2.5px solid #f2ead8;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(248, 220, 140, 0.28), transparent 60%),
+    repeating-linear-gradient(45deg, #1a4774 0 5px, #123355 5px 10px);
+  border: 2.5px solid var(--gold-bright);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: 1.4rem;
+  font-family: var(--font-display);
+  font-size: 1.8rem;
+  font-weight: 800;
   color: var(--gold-bright);
-  box-shadow: var(--card-shadow);
+  box-shadow: 0 0 24px rgba(248, 220, 140, 0.45), var(--card-shadow);
 }
 
 .flip-front {
@@ -1427,8 +1846,34 @@ input[type="range"] {
 }
 
 .flip-front .pcard {
-  width: 74px;
-  height: 106px;
+  width: 84px;
+  height: 120px;
+  box-shadow: 0 0 28px rgba(248, 220, 140, 0.55), var(--card-shadow);
+}
+
+.bullseye-emblem {
+  font-size: 3.4rem;
+  line-height: 1;
+  animation: walkoutPop 0.6s cubic-bezier(0.2, 1.35, 0.35, 1) forwards;
+  filter: drop-shadow(0 0 20px rgba(248, 220, 140, 0.75));
+  z-index: 5;
+}
+
+.res-reveal-details {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  z-index: 4;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.res-reveal-details.pending {
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  max-height: 0;
+  overflow: hidden;
+  gap: 0;
 }
 
 .res-scores-grid {
@@ -1523,4 +1968,160 @@ input[type="range"] {
   padding: 4px 8px;
   border-radius: 8px;
   font-size: 0.8rem;
+}
+
+/* ======================================================
+   RETOMAR PARTIDA / FOLHA DE JOGO
+   ====================================================== */
+.resume-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-color: var(--border-strong);
+}
+
+.resume-panel small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.resume-panel .btn-primary { flex-shrink: 0; }
+
+.sheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-table th {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  text-align: center;
+  padding: 4px;
+}
+
+.sheet-table td {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 7px 4px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.sheet-table th:nth-child(2), .sheet-table .sheet-bid { text-align: left; }
+.sheet-table .sheet-bid strong { color: var(--text); }
+.sheet-table .sheet-bid small { display: block; font-size: 0.76rem; }
+.sheet-table small.win { color: #7ef2ad; }
+.sheet-table small.lose { color: #ff9c9c; }
+.sheet-table td.gained { color: var(--gold-bright); font-weight: 800; }
+.sheet-table td.gained small { margin-left: 3px; font-size: 0.7rem; }
+
+.sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* ======================================================
+   TECLADO E MOVIMENTO REDUZIDO
+   ====================================================== */
+:is(button, select, input, .pcard):focus-visible {
+  outline: 3px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ======================================================
+   TELEMÓVEIS BAIXOS (de pé): o leilão não pode tapar a mesa
+   ====================================================== */
+@media (max-width: 460px) {
+  .trick-arena { width: 270px; } /* não tocar no monte */
+}
+
+@media (max-width: 560px) and (max-height: 780px) {
+  .center-panel { padding: 9px 12px; gap: 7px; }
+  .auction-trail { display: none; } /* as licitações já aparecem junto a cada adversário */
+  .auction-status-box { padding: 6px 10px; font-size: 0.8rem; }
+  .auction-status-box .pill-badge { white-space: nowrap; }
+  .quick-bids .chip-btn { padding: 4px 9px; font-size: 0.76rem; }
+  .auction-cta-row button { padding: 9px 12px; }
+  .btn-skip-auction { padding: 6px 12px; }
+  .monte-widget:has(~ .center-panel:not(.hidden)) { display: none; }
+}
+
+/* ======================================================
+   TELEMÓVEL DEITADO: adversários à esquerda, jogo à direita
+   ====================================================== */
+@media (orientation: landscape) and (max-height: 500px) {
+  .table-topbar { padding: 4px max(10px, env(safe-area-inset-right)) 4px max(10px, env(safe-area-inset-left)); }
+  .icon-btn { width: 30px; height: 30px; }
+  .emote-bar {
+    position: absolute;
+    top: 40px;
+    left: 0;
+    right: 0;
+    z-index: 30;
+  }
+
+  .felt-table {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding: 6px max(10px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+  .opponents-row { grid-column: 1; grid-row: 1; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .opponent-card { padding: 5px 8px; gap: 1px; }
+  .opp-name { font-size: 0.78rem; }
+  .role-tag { font-size: 0.58rem; padding: 1px 5px; }
+  .contract-strip { grid-column: 1; grid-row: 2; align-self: end; gap: 2px 8px; font-size: 0.72rem; padding: 4px 8px; }
+  .table-center { grid-column: 2; grid-row: 1 / span 2; padding: 0; }
+  .player-dock { grid-column: 1 / -1; grid-row: 3; gap: 0; }
+
+  .center-panel { padding: 8px 12px; gap: 6px; }
+  #panel-auction { width: min(100%, 560px); display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+  #panel-auction .panel-title-row, .auction-trail { display: none; }
+  #panel-auction > input, #panel-auction > .quick-bids { grid-column: 1 / -1; margin: 0; }
+  .auction-status-box { padding: 4px 10px; font-size: 0.8rem; }
+  .step-btn { width: 40px; height: 34px; }
+  .bid-value-display { padding: 2px 8px; }
+  .quick-bids .chip-btn { padding: 3px 9px; font-size: 0.74rem; }
+  .auction-cta-row button { padding: 7px 12px; }
+  .btn-skip-auction { padding: 4px 12px; font-size: 0.74rem; }
+  .trump-btn { padding: 8px 12px; }
+  .monte-widget { display: none; }
+
+  /* As 3 cartas da vaza lado a lado */
+  .trick-arena {
+    height: 100%;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: 1fr;
+  }
+  .trick-slot.slot-left { grid-column: 1; grid-row: 1; }
+  .trick-slot.slot-bottom { grid-column: 2; grid-row: 1; align-self: end; }
+  .trick-slot.slot-right { grid-column: 3; grid-row: 1; }
+  .trick-banner { top: 14px; }
+
+  .pcard { width: 58px; height: 82px; padding: 3px 4px; }
+  .pcard-rank { font-size: 0.88rem; }
+  .pcard-center { font-size: 1.45rem; }
+  .pcard-pts-dot { display: none; }
+  .hand-tray { min-height: 0; padding: 14px 6px 2px; }
+  .hand-tray .pcard { margin-left: 5px; }
+
+  .modal-backdrop { padding: 8px; }
+  .modal-card { max-height: calc(100dvh - 16px); padding: 12px 16px; }
+  .resolution-modal { width: min(100%, 600px); gap: 8px; }
+  .pack-stage { min-height: 140px; padding: 6px 0; flex-shrink: 0; }
 }

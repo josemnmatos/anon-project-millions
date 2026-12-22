@@ -46,6 +46,24 @@
     return Math.floor(Math.random() * max);
   }
 
+  // Partida de treino guardada no browser, para sobreviver a F5 ou a fechar o separador
+  const PRACTICE_SAVE_KEY = "sueca_nuggers_practice_v1";
+
+  function readPracticeSave() {
+    try {
+      const data = JSON.parse(localStorage.getItem(PRACTICE_SAVE_KEY));
+      if (!data || !data.match || !data.lobbySeats || !data.lobbyConfig) return null;
+      if (data.match.phase === "MATCH_END") return null;
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearPracticeSave() {
+    try { localStorage.removeItem(PRACTICE_SAVE_KEY); } catch (_) {}
+  }
+
   function generateRoomCode(brokerIndex) {
     const broker = BROKERS[brokerIndex] || BROKERS[0];
     let code = broker.prefixes[randomInt(broker.prefixes.length)];
@@ -87,10 +105,16 @@
     }
   }
 
-  function defaultBotName(botType, slot) {
+  function defaultBotName(botType, slot, usedBaseNames, keepBaseName) {
+    if (keepBaseName && B.formatBotName) {
+      return { baseName: keepBaseName, fullName: B.formatBotName(keepBaseName, botType) };
+    }
+    if (B.pickBotName) {
+      return B.pickBotName(botType, usedBaseNames);
+    }
     const info = B.BOT_CATALOG.find((x) => x.id === botType);
     const base = info ? info.label.split(" (")[0] : botType;
-    return "Bot " + base + (slot === "C" ? " II" : "");
+    return { baseName: "Bot " + base, fullName: "Bot " + base + (slot === "C" ? " II" : "") };
   }
 
   // =========================================================================
@@ -510,7 +534,16 @@
       this.lobbySeats = null;
       this.lobbyConfig = { desempate: "maior", showPoints: false };
 
-      this._onBeforeUnload = () => {
+      // Avisar o anfitrião antes de sair: fechar a página termina a partida para todos.
+      this._onBeforeUnload = (ev) => {
+        const midMatch = this.mode === "ONLINE_HOST" && this.match && this.match.phase !== "MATCH_END";
+        if (midMatch) {
+          ev.preventDefault();
+          ev.returnValue = "";
+        }
+      };
+      // A despedida só é enviada em "pagehide", ou seja, se a pessoa sair mesmo.
+      this._onPageHide = () => {
         if (!this.mqtt || !this.mqtt.connected || !this.roomCode) return;
         if (this.mode === "ONLINE_HOST") {
           this.mqtt.publish(this._topic("room"), { type: "HOST_CLOSED" });
@@ -520,6 +553,7 @@
       };
       if (typeof global.addEventListener === "function") {
         global.addEventListener("beforeunload", this._onBeforeUnload);
+        global.addEventListener("pagehide", this._onPageHide);
       }
     }
 
@@ -604,6 +638,7 @@
     _emitState() {
       if (this.mode !== "LOCAL" && this.mode !== "ONLINE_HOST") return;
       this._stateSeq += 1;
+      if (this.mode === "LOCAL") this._savePractice();
       const hostView = this._buildHostOrLocalView("A");
       if (this.cb.onState) this.cb.onState(hostView);
 
@@ -691,10 +726,12 @@
         desempate: opts.desempate || "maior",
         showPoints: !!opts.showPoints,
       };
+      const pickB = defaultBotName(botB, "B", []);
+      const pickC = defaultBotName(botC, "C", [pickB.baseName]);
       this.lobbySeats = {
-        A: { name: playerName, isBot: false, botType: null, connected: true },
-        B: { name: defaultBotName(botB, "B"), isBot: true, botType: botB, connected: true },
-        C: { name: defaultBotName(botC, "C"), isBot: true, botType: botC, connected: true },
+        A: { name: playerName, isBot: false, botType: null, botBaseName: null, connected: true },
+        B: { name: pickB.fullName, isBot: true, botType: botB, botBaseName: pickB.baseName, connected: true },
+        C: { name: pickC.fullName, isBot: true, botType: botC, botBaseName: pickC.baseName, connected: true },
       };
 
       this.match = new E.MatchController({
@@ -705,6 +742,44 @@
       this.match.startMatch();
       this._emitState();
       this._driveBotsIfNeeded();
+    }
+
+    _savePractice() {
+      if (!this.match) return;
+      if (this.match.phase === "MATCH_END") {
+        clearPracticeSave();
+        return;
+      }
+      try {
+        localStorage.setItem(PRACTICE_SAVE_KEY, JSON.stringify({
+          lobbySeats: this.lobbySeats,
+          lobbyConfig: this.lobbyConfig,
+          match: this.match,
+        }));
+      } catch (_) {}
+    }
+
+    /** Retoma a partida de treino guardada. Devolve false se não houver nenhuma válida. */
+    resumePractice() {
+      const saved = readPracticeSave();
+      if (!saved) return false;
+      let match;
+      try {
+        match = E.MatchController.restore(saved.match);
+      } catch (_) {
+        clearPracticeSave();
+        return false;
+      }
+      this.destroy(true);
+      this.mode = "LOCAL";
+      this.mySeat = "A";
+      this.lobbyConfig = saved.lobbyConfig;
+      this.lobbySeats = saved.lobbySeats;
+      this.match = match;
+      this._emitState();
+      if (match.phase === "TRICK_END") this._scheduleTrickAdvance();
+      else this._driveBotsIfNeeded();
+      return true;
     }
 
     // --- 2. ONLINE HOST (MQTT/WSS com failover automático) ---
@@ -955,10 +1030,15 @@
           delete this.guestPeers[seat];
         }
         const bt = botType || "HA-P2-DAG";
+        const otherSeat = seat === "B" ? "C" : "B";
+        const otherBase = this.lobbySeats[otherSeat] && this.lobbySeats[otherSeat].botBaseName;
+        const curBase = this.lobbySeats[seat] && this.lobbySeats[seat].isBot ? this.lobbySeats[seat].botBaseName : null;
+        const picked = defaultBotName(bt, seat, otherBase ? [otherBase] : [], curBase);
         this.lobbySeats[seat] = {
-          name: defaultBotName(bt, seat),
+          name: picked.fullName,
           isBot: true,
           botType: bt,
+          botBaseName: picked.baseName,
           connected: true,
           clientId: null,
         };
@@ -967,6 +1047,7 @@
           name: "À espera...",
           isBot: false,
           botType: null,
+          botBaseName: null,
           connected: false,
           clientId: null,
         };
@@ -1206,11 +1287,21 @@
     }
 
     _broadcastEmote(seat, text) {
-      const clean = String(text || "").slice(0, 24);
+      const clean = String(text || "").slice(0, 40);
       this._emitEmote(seat, clean);
       if (this.mode === "ONLINE_HOST" && this.mqtt && this.mqtt.connected) {
         this.mqtt.publish(this._topic("room"), { type: "EMOTE", seat, text: clean });
       }
+    }
+
+    _scheduleTrickAdvance() {
+      const delay = this.match.trickNumber === 10 ? 1500 : 1200;
+      this._after(delay, () => {
+        if (!this.match) return;
+        this.match.advanceAfterTrick();
+        this._emitState();
+        this._driveBotsIfNeeded();
+      });
     }
 
     _handleAction(seat, action) {
@@ -1220,21 +1311,19 @@
           this.match.applyBid(seat, action.bid);
         } else if (action.kind === "PASS") {
           this.match.applyBid(seat, null);
+        } else if (action.kind === "PASS_ALL") {
+          this.match.setAuctionSkip(seat, true);
+        } else if (action.kind === "CANCEL_PASS_ALL") {
+          this.match.setAuctionSkip(seat, false);
         } else if (action.kind === "TRUMP") {
-          this.match.applyTrump(seat, action.suit);
+          this.match.applyTrump(seat, action.suit, action.raiseTo);
         } else if (action.kind === "EXCHANGE") {
           this.match.applyExchange(seat, action.discards || []);
         } else if (action.kind === "PLAY_CARD") {
           const res = this.match.applyPlay(seat, action.card);
           this._emitState();
           if (res && res.trickComplete) {
-            const delay = this.match.trickNumber === 10 ? 1500 : 1200;
-            this._after(delay, () => {
-              if (!this.match) return;
-              this.match.advanceAfterTrick();
-              this._emitState();
-              this._driveBotsIfNeeded();
-            });
+            this._scheduleTrickAdvance();
             return;
           }
         } else if (action.kind === "NEXT_ROUND") {
@@ -1269,7 +1358,25 @@
       const turnSeat = this.match.currentTurn;
       if (!turnSeat) return;
       const seatCfg = this.match.config.seats[turnSeat];
-      if (!seatCfg || !seatCfg.isBot) return;
+      if (!seatCfg) return;
+
+      // Se um jogador humano escolheu "Passar até ao fim do leilão", passa automaticamente na sua vez
+      if (!seatCfg.isBot) {
+        if (phase === "AUCTION" && this.match.auctionSkipped && this.match.auctionSkipped[turnSeat]) {
+          this._after(320, () => {
+            if (
+              !this.match ||
+              this.match.phase !== "AUCTION" ||
+              this.match.currentTurn !== turnSeat ||
+              !this.match.auctionSkipped[turnSeat]
+            ) {
+              return;
+            }
+            this._handleAction(turnSeat, { kind: "PASS" });
+          });
+        }
+        return;
+      }
 
       const botType = seatCfg.botType || "HA-B";
       const delay = phase === "PLAY" ? 650 : phase === "AUCTION" ? 700 : 850;
@@ -1284,7 +1391,14 @@
           this._handleAction(turnSeat, bid === null ? { kind: "PASS" } : { kind: "BID", bid });
         } else if (phase === "TRUMP") {
           const suit = B.decideTrump(botType, this.match.hands[turnSeat]);
-          this._handleAction(turnSeat, { kind: "TRUMP", suit });
+          const raiseTo = B.decideRaise(
+            botType,
+            this.match.getBotAuctionVista(turnSeat),
+            this.match.config.desempate,
+            this.match.aposta,
+            this.match.getRaiseOptions()
+          );
+          this._handleAction(turnSeat, { kind: "TRUMP", suit, raiseTo });
         } else if (phase === "EXCHANGE") {
           const discards = B.decideExchange(botType, this.match.hands[turnSeat], this.match.trump);
           this._handleAction(turnSeat, { kind: "EXCHANGE", discards });
@@ -1309,5 +1423,6 @@
     brokerForCode,
     generateRoomCode,
     defaultBotName,
+    readPracticeSave,
   };
 })(window);

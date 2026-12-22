@@ -19,6 +19,7 @@
   <script src="app/js/models-data.js"></script>
   <script src="app/js/engine.js"></script>
   <script src="app/js/bots.js"></script>
+  <script src="app/js/conquistas.js"></script>
   <script src="app/js/net.js"></script>
   <script>
     (function () {
@@ -55,8 +56,8 @@
 
       const maoRef = "AC 7C KC 4C AO 3O 7E 5E 2E 3P".split(" ");
 
-      test("test_premios (45..115)", () => {
-        for (let b = 45; b <= 115; b++) {
+      test("test_premios (45..120)", () => {
+        for (let b = 45; b <= 120; b++) {
           const expected = E.LIMIARES.filter((x) => x <= b).length;
           assertEq(E.premio(b), expected, "premio(" + b + ")");
         }
@@ -186,7 +187,9 @@
               mc.applyBid(seat, bid);
             } else if (mc.phase === "TRUMP") {
               const seat = mc.apostador;
-              mc.applyTrump(seat, B.decideTrump(mc.config.seats[seat].botType, mc.hands[seat]));
+              const tipo = mc.config.seats[seat].botType;
+              const sobe = B.decideRaise(tipo, mc.getBotAuctionVista(seat), rule, mc.aposta, mc.getRaiseOptions());
+              mc.applyTrump(seat, B.decideTrump(tipo, mc.hands[seat]), sobe);
             } else if (mc.phase === "EXCHANGE") {
               const seat = mc.apostador;
               mc.applyExchange(seat, B.decideExchange(mc.config.seats[seat].botType, mc.hands[seat], mc.trump));
@@ -220,6 +223,171 @@
           totalRondas++;
         }
         lines.push("      (25 partidas completas simuladas = " + totalRondas + " rondas, 0 erros!)");
+      });
+
+      test("test_guardar_e_retomar_partida_a_meio", () => {
+        const bots = { A: "HA-B", B: "HA-C", C: "HA-A" };
+        const seats = {};
+        for (const s of E.JOGADORES) seats[s] = { name: s, isBot: true, botType: bots[s] };
+        let mc = new E.MatchController({ desempate: "maior", showPoints: false, seats });
+        mc.startMatch();
+        let guard = 0;
+        const fases = new Set();
+        while (mc.phase !== "MATCH_END" && guard++ < 2500) {
+          // Guardar e retomar antes de CADA passo: nada se pode perder
+          fases.add(mc.phase);
+          const antes = JSON.stringify(mc);
+          mc = E.MatchController.restore(JSON.parse(antes));
+          assertEq(JSON.stringify(mc), antes, "estado retomado");
+          const s = mc.currentTurn;
+          if (mc.phase === "AUCTION") mc.applyBid(s, B.decideBid(bots[s], mc.getBotAuctionVista(s), "maior"));
+          else if (mc.phase === "TRUMP") mc.applyTrump(s, B.decideTrump(bots[s], mc.hands[s]));
+          else if (mc.phase === "EXCHANGE") mc.applyExchange(s, B.decideExchange(bots[s], mc.hands[s], mc.trump));
+          else if (mc.phase === "PLAY") mc.applyPlay(s, B.decidePlay(bots[s], mc.getBotPlayVista(s)));
+          else if (mc.phase === "TRICK_END") mc.advanceAfterTrick();
+          else if (mc.phase === "ROUND_END") mc.nextRound();
+        }
+        assertEq(mc.phase, "MATCH_END");
+        assertEq(fases.size, 6, "todas as fases testadas");
+        const hist = mc.getSanitizedView("A").roundHistory;
+        assertEq(hist.length, mc.roundNumber, "folha de jogo com todas as rondas");
+        assertEq(hist[hist.length - 1].depois, mc.scores, "folha bate certo com o marcador");
+      });
+
+      test("test_leilao_ate_120", () => {
+        const mc = new E.MatchController({});
+        mc.startMatch();
+        const s = mc.currentTurn;
+        mc.applyBid(s, 115);
+        assertEq(mc.phase, "AUCTION", "115 já não fecha o leilão");
+        const t = mc.currentTurn;
+        for (const tipo of ["HA-P2-DAG", "HA-DAG", "HA-B", "HA-C", "HA-A"]) assertEq(B.licitarFixo(200, 115, 0, 0, B.PERFIS[tipo] || B.PERFIS["HA-B"]), null);
+        let recusou = false;
+        try { mc.applyBid(t, 121); } catch (_) { recusou = true; }
+        assert(recusou, "aceitou 121");
+        mc.applyBid(t, 120);
+        assertEq([mc.phase, mc.apostador, mc.aposta, E.premio(120)], ["TRUMP", t, 120, 8]);
+        assertEq(mc.getSanitizedView(t).raiseOptions, []);
+      });
+
+      test("test_subir_aposta_depois_do_leilao", () => {
+        const ganhar47 = () => {
+          const mc = new E.MatchController({});
+          mc.startMatch();
+          const s = mc.currentTurn;
+          mc.applyBid(s, 47); mc.applyBid(mc.currentTurn, null); mc.applyBid(mc.currentTurn, null);
+          return [mc, s];
+        };
+        const falha = (fn) => { try { fn(); } catch (_) { return true; } return false; };
+        let [mc, s] = ganhar47();
+        assertEq(mc.getSanitizedView(s).raiseOptions, [55, 65, 75, 85, 95, 105, 115]);
+        assertEq(mc.getSanitizedView(E.seguinte(s)).raiseOptions, [], "só o apostador vê a opção");
+        for (const mau of [45, 46, 56, 125, "55"]) assert(falha(() => mc.applyTrump(s, "C", mau)), "aceitou " + mau);
+        assertEq(mc.phase, "TRUMP");
+        mc.applyTrump(s, "C", 55);
+        assertEq([mc.aposta, mc.raisedFrom, mc.getSanitizedView("A").premio], [55, 47, 2]);
+        mc.applyExchange(s, []);
+        while (mc.phase === "PLAY" || mc.phase === "TRICK_END") {
+          if (mc.phase === "TRICK_END") mc.advanceAfterTrick();
+          else mc.applyPlay(mc.currentTurn, E.legais(mc.hands[mc.currentTurn], mc.currentTrick)[0]);
+        }
+        const log = mc.roundLogs[0];
+        const extra = log.tipo === "Bullseye" ? 1 : 0;
+        assertEq([log.aposta, log.subiu_de, log.premio], [55, 47, 2 + extra]);
+        const ganho = E.JOGADORES.reduce((n, j) => n + mc.scores[j], 0);
+        assertEq(ganho, log.ganhou ? 2 + extra : 4, "pontos da ronda a valer 2");
+        [mc, s] = ganhar47();
+        mc.applyTrump(s, "C");
+        assertEq([mc.aposta, mc.raisedFrom], [47, null], "sem subir fica igual");
+        mc = new E.MatchController({});
+        mc.startMatch();
+        for (let i = 0; i < 3; i++) mc.applyBid(mc.currentTurn, null);
+        assert(falha(() => mc.applyTrump(mc.apostador, "C", 55)), "no sorteio não se sobe");
+      });
+
+      test("test_bots_sobem_a_aposta_so_as_vezes", () => {
+        for (const tipo of ["HA-P2-DAG", "HA-DAG", "HA-B", "HA-C", "HA-A"]) {
+          let ganhos = 0, subidas = 0;
+          for (let i = 0; i < 400; i++) {
+            const mc = new E.MatchController({});
+            mc.startMatch();
+            while (mc.phase === "AUCTION") mc.applyBid(mc.currentTurn, B.decideBid(tipo, mc.getBotAuctionVista(mc.currentTurn), "maior"));
+            const op = mc.getRaiseOptions();
+            const r = B.decideRaise(tipo, mc.getBotAuctionVista(mc.apostador), "maior", mc.aposta, op);
+            assert(r === null || op.includes(r), "subida ilegal");
+            if (op.length) { ganhos++; if (r) subidas++; }
+          }
+          assert(subidas < ganhos * 0.6, tipo + " sobe demasiado: " + subidas + "/" + ganhos);
+          lines.push("      (" + tipo + ": sobe " + subidas + " de " + ganhos + ")");
+        }
+      });
+
+      test("test_desforra_tem_novo_id_de_partida", () => {
+        const mc = new E.MatchController({});
+        const ids = new Set();
+        for (let i = 0; i < 5; i++) { mc.startMatch(); ids.add(mc.matchId); }
+        assert(ids.size > 1, "ids repetidos entre partidas");
+      });
+
+      test("test_bullseye_vale_mais_1_so_no_acerto_direto", () => {
+        // Última vaza ganha por A; `feitos` são os pontos com que A acaba as vazas
+        const ronda = (aposta, feitos, topo) => {
+          const mc = new E.MatchController({});
+          mc.startMatch();
+          Object.assign(mc, { phase: "TRICK_END", trickNumber: 10, apostador: "A", aposta, trump: "C", apostadorPoints: feitos, monte: [topo], exchangeCount: 0 });
+          mc.advanceAfterTrick();
+          return [mc.scores.A, mc.scores.B, mc.scores.C, mc.resolution.tipo, mc.resolution.final];
+        };
+        assertEq(ronda(55, 55, "2C"), [3, 0, 0, "Bullseye", 55], "55 em cheio: 2 + 1");
+        assertEq(ronda(45, 45, "2C"), [2, 0, 0, "Bullseye", 45], "45 em cheio: 1 + 1");
+        assertEq(ronda(45, 35, "7E"), [1, 0, 0, "Lucky", 45], "acertar com a Lucky não dá extra");
+        assertEq(ronda(55, 65, "7E"), [2, 0, 0, "Unlucky", 55], "acertar com a Unlucky não dá extra");
+        assertEq(ronda(55, 40, "7E"), [0, 2, 2, "Lucky", 50], "a defesa ganha o normal");
+      });
+
+      test("test_conquistas", () => {
+        const C = window.SuecaConquistas;
+        assertEq(new Set(C.LIST.map((a) => a.id)).size, C.LIST.length, "ids repetidos");
+        const vaza = (cartas, trump, n) => {
+          const cards = cartas.map((card, i) => ({ seat: "ABC"[i], card }));
+          return { trickNumber: n || 3, cards, winner: E.ganhar(cards, trump), value: cards.reduce((t, c) => t + E.VALOR[c.card[0]], 0) };
+        };
+        const naVaza = (cartas, trump, me, n) => C.fromTrick({ lastTrick: vaza(cartas, trump, n), trump, viewerSeat: me });
+        assertEq(naVaza(["AE", "7E", "3C"], "C", "C"), ["doiscoelhos"]);
+        assertEq(naVaza(["7E", "AO", "2C"], "C", "C"), ["doiscoelhos", "duque"], "ás baldado também conta");
+        assertEq(naVaza(["AE", "7E", "3C"], "C", "A"), [], "quem perde a vaza não ganha nada");
+        assertEq(naVaza(["7C", "KC", "AC"], "C", "C"), [], "ganhar em trunfo não é cortar");
+        assertEq(naVaza(["AE", "7O", "7P"], "C", "A"), ["ouro30"]);
+        assertEq(naVaza(["AE", "7E", "2P"], "C", "A", 10), ["ultima"]);
+
+        const ronda = (res, extra, tricks) => C.fromRound(Object.assign({
+          viewerSeat: "A", trump: "C", raisedFrom: null, tricksWon: { A: 5, B: 3, C: 2 },
+          resolution: Object.assign({ apostador: "A", aposta: 60, total: 70, final: 70, tipo: "Unlucky", ganhou: true, exchangeCount: 2 }, res),
+        }, extra), tricks || []);
+        assertEq(ronda({}), []);
+        assertEq(ronda({ total: 100, final: 96 }), ["cem"]);
+        assertEq(ronda({ total: 100, final: 96, apostador: "B" }), [], "a ronda tem de ser tua");
+        assertEq(ronda({ aposta: 105, total: 110, final: 106 }), ["cem", "a85", "a100"]);
+        assertEq(ronda({ aposta: 75, total: 75, final: 75, tipo: "Bullseye" }), ["bull", "bull75"]);
+        assertEq(ronda({ aposta: 60, total: 50, final: 60, tipo: "Lucky" }), ["milagre", "justa"]);
+        assertEq(ronda({ aposta: 75, total: 80, final: 69, ganhou: false, apostador: "B" }), ["festa", "muralha"]);
+        assertEq(ronda({ aposta: 65, exchangeCount: 0 }, { raisedFrom: 50 }), ["sobe", "semtroca"]);
+        assertEq(ronda({}, { tricksWon: { A: 10, B: 0, C: 0 } }), ["limpeza"]);
+        assertEq(ronda({}, {}, [vaza(["2C", "AE", "3E"], "C"), vaza(["3C", "7E", "4O"], "C")]), [], "sair a trunfo não é cortar");
+        const corte = (carta) => { const t = vaza([carta, "4E", "5E"], "C"); t.cards = [{ seat: "B", card: carta }, { seat: "C", card: "4E" }, { seat: "A", card: "6C" }]; t.winner = "A"; return t; };
+        assertEq(ronda({}, {}, [corte("AE"), corte("7E"), corte("7O")]), ["talhante"]);
+
+        const h = (apostador, ganhou, A, B, Cc) => ({ apostador, ganhou, depois: { A, B, C: Cc } });
+        const partida = (scores, roundHistory) => C.fromMatch({ viewerSeat: "A", winners: ["A"], scores, roundHistory });
+        assertEq(partida({ A: 10, B: 8, C: 1 }, [h("B", true, 3, 8, 1), h("A", true, 10, 8, 1)]), ["volta"]);
+        assertEq(partida({ A: 10, B: 3, C: 0 }, [h("A", true, 3, 0, 0), h("A", true, 6, 0, 0), h("A", true, 10, 3, 0)]), ["goleada", "espinhas"]);
+
+        const jogo = (won, online, nomes) => ({ won, online, bullseyes: 0, rivals: nomes.map((name) => ({ name, score: 1 })) });
+        const mestres = ["Zé (Mestre)", "Rui (Mestre)"];
+        assertEq(C.fromCareer(Array(4).fill(jogo(true, false, mestres))), ["m1"]);
+        assertEq(C.fromCareer(Array(5).fill(jogo(true, false, ["Zé (Mestre)", "Rui (Difícil)"]))), ["s5"]);
+        assertEq(C.fromCareer(Array(10).fill(jogo(true, true, mestres))).includes("h10"), false, "online só com bots não conta");
+        assertEq(C.fromCareer(Array(10).fill(jogo(true, true, ["Vasco", "Rui (Mestre)"]))), ["v10", "s5", "s10", "h10"]);
       });
 
       test("test_net_room_codes_broker_routing_e_privacidade_guest", () => {

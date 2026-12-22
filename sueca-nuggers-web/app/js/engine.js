@@ -29,6 +29,8 @@
   }
   const JOGADORES = ["A", "B", "C"];
   const LIMIARES = [45, 55, 65, 75, 85, 95, 105, 115];
+  const APOSTA_MAX = 120; // todos os pontos do baralho; acima de 115 o prémio continua a ser 8
+  const BONUS_BULLSEYE = 1; // só no acerto direto (T = B), nunca quando é a última carta a acertar
   const DESEMPATES = ["maior", "todos"];
 
   function seguinte(j) {
@@ -40,7 +42,7 @@
   }
 
   function premio(b) {
-    if (!Number.isInteger(b) || b < 45 || b > 115) {
+    if (!Number.isInteger(b) || b < 45 || b > APOSTA_MAX) {
       throw new Error("Aposta inválida: " + b);
     }
     return 1 + Math.floor((b - 45) / 10);
@@ -96,8 +98,8 @@
     return best.seat;
   }
 
-  function marcar(pontos, apostador, b, venceu) {
-    const p = premio(b);
+  function marcar(pontos, apostador, b, venceu, bonus) {
+    const p = premio(b) + (bonus || 0);
     const out = {};
     for (const j of JOGADORES) {
       out[j] = pontos[j] + ((j === apostador) === venceu ? p : 0);
@@ -210,9 +212,11 @@
       this.currentBid = null;
       this.currentLeader = null;
       this.consecutivePasses = 0;
+      this.auctionSkipped = { A: false, B: false, C: false };
       this.forcedAuction = false;
       this.apostador = null;
       this.aposta = null;
+      this.raisedFrom = null; // aposta com que ganhou o leilão, se depois a subiu
       this.trump = null;
       this.discards = [];
       this.drawnCards = [];
@@ -230,6 +234,8 @@
     }
 
     startMatch() {
+      // Cada partida (incluindo desforras) tem o seu id, para os registos .jsonl não se misturarem
+      this.matchId = Date.now().toString(36) + "-" + secureRandomInt(9999);
       this.scores = { A: 0, B: 0, C: 0 };
       this.roundNumber = 0;
       this.winners = [];
@@ -320,33 +326,50 @@
         return;
       }
 
-      if (!Number.isInteger(bid) || bid < minBid || bid > 115) {
+      if (!Number.isInteger(bid) || bid < minBid || bid > APOSTA_MAX) {
         throw new Error("Aposta ilegal: " + bid + " (mínimo " + minBid + ")");
       }
+      this.auctionSkipped[seat] = false;
       this.auctionHistory.push({ seat, bid });
       this.currentBid = bid;
       this.currentLeader = seat;
       this.consecutivePasses = 0;
       this.bannerEvent = { type: "BID", seat, bid, premio: premio(bid) };
 
-      if (bid === 115) {
+      if (bid === APOSTA_MAX) {
         this.apostador = seat;
-        this.aposta = 115;
+        this.aposta = bid;
         this.forcedAuction = false;
         this.currentTurn = seat;
         this.phase = "TRUMP";
         this.bannerEvent = {
           type: "AUCTION_WON",
           seat: this.apostador,
-          bid: 115,
-          premio: 8,
+          bid,
+          premio: premio(bid),
         };
         return;
       }
       this.currentTurn = seguinte(seat);
     }
 
-    applyTrump(seat, suit) {
+    setAuctionSkip(seat, skip) {
+      if (this.phase !== "AUCTION") return;
+      if (!JOGADORES.includes(seat)) return;
+      this.auctionSkipped[seat] = !!skip;
+      if (this.auctionSkipped[seat] && this.currentTurn === seat) {
+        this.applyBid(seat, null);
+      }
+    }
+
+    /** Escalões para onde o vencedor do leilão ainda pode subir (vazio no sorteio dos 45). */
+    getRaiseOptions() {
+      if (this.phase !== "TRUMP" || this.forcedAuction) return [];
+      return LIMIARES.filter((x) => x > this.aposta);
+    }
+
+    /** raiseTo (opcional): subir a própria aposta para um escalão acima, antes de ver o monte. */
+    applyTrump(seat, suit, raiseTo) {
       if (this.phase !== "TRUMP") {
         throw new Error("Não estamos na fase de escolha de trunfo.");
       }
@@ -355,6 +378,13 @@
       }
       if (!NAIPES.includes(suit)) {
         throw new Error("Naipe de trunfo inválido: " + suit);
+      }
+      if (raiseTo !== undefined && raiseTo !== null && raiseTo !== this.aposta) {
+        if (!this.getRaiseOptions().includes(raiseTo)) {
+          throw new Error("Subida de aposta ilegal: " + raiseTo);
+        }
+        this.raisedFrom = this.aposta;
+        this.aposta = raiseTo;
       }
       this.trump = suit;
       this.phase = "EXCHANGE";
@@ -471,13 +501,15 @@
       const b = this.aposta;
       const topo = t === b ? null : this.monte[this.exchangeCount];
       const res = resolver(b, t, topo);
-      const ptsAfter = marcar(this.scores, this.apostador, b, res.ganhou);
-      const rPremio = premio(b);
+      const bonus = res.tipo === "Bullseye" ? BONUS_BULLSEYE : 0;
+      const ptsAfter = marcar(this.scores, this.apostador, b, res.ganhou, bonus);
+      const rPremio = premio(b) + bonus; // pontos que a ronda valeu mesmo
 
       this.resolution = {
         apostador: this.apostador,
         aposta: b,
         premio: rPremio,
+        bonus,
         total: t,
         topo,
         tipo: res.tipo,
@@ -526,6 +558,10 @@
         antes: this.resolution.scoresBefore,
         depois: this.resolution.scoresAfter,
       });
+      if (bonus) this.roundLogs[this.roundLogs.length - 1].bonus_bullseye = bonus;
+      if (this.raisedFrom !== null) {
+        this.roundLogs[this.roundLogs.length - 1].subiu_de = this.raisedFrom;
+      }
 
       const wins = vencedoresPartida(this.scores, this.config.desempate);
       if (wins.length > 0) {
@@ -597,6 +633,7 @@
 
       return {
         viewerSeat,
+        matchId: this.matchId,
         phase: this.phase,
         roundNumber: this.roundNumber,
         desempate: this.config.desempate,
@@ -610,9 +647,12 @@
         currentBid: this.currentBid,
         currentLeader: this.currentLeader,
         minBid: this.getAuctionMinBid(),
+        auctionSkipped: Object.assign({}, this.auctionSkipped),
         forcedAuction: this.forcedAuction,
         apostador: this.apostador,
         aposta: this.aposta,
+        raisedFrom: this.raisedFrom,
+        raiseOptions: viewerSeat === this.apostador ? this.getRaiseOptions() : [],
         premio: this.aposta ? premio(this.aposta) : null,
         trump: this.trump,
         exchangeCount: this.exchangeCount,
@@ -636,7 +676,36 @@
         winners: this.winners.slice(),
         bannerEvent: this.bannerEvent,
         totalRoundsLogged: this.roundLogs.length,
+        roundHistory: this.getRoundHistory(),
       };
+    }
+
+    /** Resumo público das rondas já terminadas (para a folha de jogo). */
+    getRoundHistory() {
+      return this.roundLogs.map((r) => ({
+        ronda: r.ronda,
+        apostador: r.apostador,
+        aposta: r.aposta,
+        trunfo: r.trunfo,
+        total: r.total,
+        final: r.final,
+        tipo: r.tipo,
+        ganhou: r.ganhou,
+        premio: r.premio,
+        depois: r.depois,
+      }));
+    }
+
+    /** Recria uma partida a partir de JSON.parse(JSON.stringify(match)). */
+    static restore(data) {
+      if (!data || !data.config || !data.hands || !data.scores || !data.phase) {
+        throw new Error("Partida guardada inválida.");
+      }
+      const match = new MatchController(data.config);
+      for (const key of Object.keys(match)) {
+        if (data[key] !== undefined) match[key] = data[key];
+      }
+      return match;
     }
 
     exportJSONL() {
@@ -654,6 +723,8 @@
     PESO,
     JOGADORES,
     LIMIARES,
+    APOSTA_MAX,
+    BONUS_BULLSEYE,
     DESEMPATES,
     seguinte,
     anterior,
