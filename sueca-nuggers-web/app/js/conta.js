@@ -117,7 +117,7 @@
 
   // --- Conquistas ---
 
-  const careerIds = () => (current() ? C.fromCareer(current().matches) : []);
+  const careerIds = () => (current() ? C.fromCareer(current().matches).concat(global.SuecaLook.prefs.brawl ? "brawl" : []) : []);
 
   /** Guarda as conquistas novas e põe-nas na fila de avisos. */
   function unlock(ids) {
@@ -130,6 +130,12 @@
       for (const id of fresh) a.unlocked[id] = Date.now();
     });
     for (const id of fresh) pending.push({ conquista: C.LIST.find((a) => a.id === id) });
+  }
+
+  /** Chamado ao descobrir o baralho Brawl. Sem conta aberta, a conquista fica para quando a pessoa entrar. */
+  function foundBrawl() {
+    unlock(careerIds());
+    announce();
   }
 
   function roundTricks(state) {
@@ -305,7 +311,7 @@
           ? "Conseguida a " + date.format(new Date(at))
           : a.goal > 1 ? value + " de " + a.goal : "";
         return '<li class="tier-' + a.tier + (at ? " got" : "") + '">' + global.SuecaLook.nuggetSvg() +
-          "<div><strong>" + a.name + " <small>" + TIERS[a.tier] + "</small></strong><span>" + a.desc + "</span>" +
+          "<div><strong>" + a.name + " <small>" + TIERS[a.tier] + "</small></strong><span>" + (a.secret && !at ? "Conquista secreta: descobre como se faz" : a.desc) + "</span>" +
           (!at && a.goal > 1 ? '<div class="win-bar empty"><i style="width:' + (100 * value) / a.goal + '%"></i></div>' : "") +
           (foot ? "<em>" + foot + "</em>" : "") + "</div></li>";
       }).join("") + "</ul>"
@@ -545,5 +551,5 @@
     });
   });
 
-  global.SuecaConta = { track, announce, renderLobbyFriends };
+  global.SuecaConta = { track, announce, foundBrawl, renderLobbyFriends };
 })(window);

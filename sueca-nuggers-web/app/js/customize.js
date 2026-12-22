@@ -115,6 +115,7 @@
         global.SuecaUI.showToast("Baralho secreto desbloqueado: Brawl!");
         A.sfx.slam();
         setTimeout(() => A.sfx.verdict(true, true), 350);
+        global.SuecaConta.foundBrawl();
       }
       open();
     });

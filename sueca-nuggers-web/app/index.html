@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=12" />
-  <link rel="stylesheet" href="css/pixel.css?v=12" />
+  <link rel="stylesheet" href="css/styles.css?v=13" />
+  <link rel="stylesheet" href="css/pixel.css?v=13" />
 </head>
 <body>
   <div id="app">
@@ -105,6 +105,18 @@
                 <option value="visible">Visíveis</option>
               </select>
             </label>
+            <label class="toggle-row">
+              <span>
+                <strong>Tempo por jogada:</strong>
+                <small>Se acabar, o jogo decide por ti</small>
+              </span>
+              <select id="select-practice-time" class="compact-select">
+                <option value="0" selected>Sem limite</option>
+                <option value="20">20 s</option>
+                <option value="30">30 s</option>
+                <option value="60">60 s</option>
+              </select>
+            </label>
           </div>
 
           <button id="btn-start-practice" class="btn-primary btn-lg" type="button">Jogar Contra Bots</button>
@@ -133,6 +145,18 @@
               <select id="select-online-points" class="compact-select">
                 <option value="hidden" selected>Escondidos</option>
                 <option value="visible">Visíveis</option>
+              </select>
+            </label>
+            <label class="toggle-row">
+              <span>
+                <strong>Tempo por jogada:</strong>
+                <small>Se acabar, o jogo decide por essa pessoa</small>
+              </span>
+              <select id="select-online-time" class="compact-select">
+                <option value="0">Sem limite</option>
+                <option value="20">20 s</option>
+                <option value="30" selected>30 s</option>
+                <option value="60">60 s</option>
               </select>
             </label>
           </div>
@@ -187,6 +211,16 @@
             A aguardar que o anfitrião inicie a partida...
           </div>
         </div>
+
+        <!-- Conversa da sala (conteúdo em js/chat.js) -->
+        <aside class="card-panel chat-panel" aria-label="Conversa da sala">
+          <div class="lobby-seats-title">Conversa</div>
+          <ul id="chat-log" class="chat-log" aria-live="polite"></ul>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" type="text" maxlength="200" autocomplete="off" aria-label="Mensagem" />
+            <button id="chat-send" class="btn-primary" type="submit">Enviar</button>
+          </form>
+        </aside>
       </div>
     </section>
 
@@ -375,8 +409,8 @@
             <span>6·5·4·3·2 = 0</span>
           </div>
           <h4>2. Leilão e Escalões</h4>
-          <p>Quem fizer a aposta mais alta (<strong>B</strong>) joga sozinho como <strong>Apostador</strong> contra os outros dois (<strong>Defensores</strong>). Passar <strong>não elimina</strong> do leilão (podes voltar a licitar se outro subir). Se todos passarem, sorteia-se alguém para 45.</p>
-          <p>Quem ganha o leilão pode ainda <strong>subir a própria aposta</strong> para um escalão acima (55, 65, 75...) antes de anunciar o trunfo, para a ronda valer mais pontos. No sorteio dos 45 não se pode subir.</p>
+          <p>Quem fizer a aposta mais alta (<strong>B</strong>) joga sozinho como <strong>Apostador</strong> contra os outros dois (<strong>Defensores</strong>). Passar <strong>não elimina</strong> do leilão (podes voltar a licitar se outro subir). A <strong>moeda</strong>, sorteada no início de cada ronda, mostra quem joga a 45 se todos passarem.</p>
+          <p>Quem ganha o leilão pode ainda <strong>subir a própria aposta</strong> para um escalão acima (55, 65, 75...) antes de anunciar o trunfo, para a ronda valer mais pontos. Quem joga a 45 por ter a moeda não pode subir.</p>
           <div class="rules-tiers">
             <span>45–54: <b>1 pt</b></span>
             <span>55–64: <b>2 pts</b></span>
@@ -402,20 +436,21 @@
   </div>
 
   <!-- Dados treinados dos bots oficiais (modelo_tv_hap2 + DAG maior/todos) -->
-  <script src="js/models-data.js?v=12"></script>
+  <script src="js/models-data.js?v=13"></script>
   <!-- Ao publicar alterações, aumenta o ?v= de todos os ficheiros para ninguém ficar com a versão antiga em cache -->
   <!-- Motor, Bots, Rede (MQTT/WSS nativo, 0 dependências externas) e Interface -->
-  <script src="js/engine.js?v=12"></script>
-  <script src="js/bots.js?v=12"></script>
-  <script src="js/net.js?v=12"></script>
-  <script src="js/brawl-art.js?v=12"></script>
-  <script src="js/look.js?v=12"></script>
-  <script src="js/audio.js?v=12"></script>
-  <script src="js/ui.js?v=12"></script>
-  <script src="js/customize.js?v=12"></script>
-  <script src="js/falas.js?v=12"></script>
-  <script src="js/conquistas.js?v=12"></script>
-  <script src="js/amigos.js?v=12"></script>
-  <script src="js/conta.js?v=12"></script>
+  <script src="js/engine.js?v=13"></script>
+  <script src="js/bots.js?v=13"></script>
+  <script src="js/net.js?v=13"></script>
+  <script src="js/brawl-art.js?v=13"></script>
+  <script src="js/look.js?v=13"></script>
+  <script src="js/audio.js?v=13"></script>
+  <script src="js/ui.js?v=13"></script>
+  <script src="js/chat.js?v=13"></script>
+  <script src="js/customize.js?v=13"></script>
+  <script src="js/falas.js?v=13"></script>
+  <script src="js/conquistas.js?v=13"></script>
+  <script src="js/amigos.js?v=13"></script>
+  <script src="js/conta.js?v=13"></script>
 </body>
 </html>

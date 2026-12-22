@@ -83,6 +83,36 @@
     setTimeout(() => { UI.actionLocked = false; }, 650);
   }
 
+  // --- Relógio da vez ---
+
+  const secondsLeft = () => Math.max(0, Math.ceil((UI.turnEndsAt - Date.now()) / 1000));
+
+  /** Segundos que faltam, junto de quem está a jogar ("" se a mesa não tiver limite). */
+  function clockHtml(state) {
+    if (typeof state.turnLeft !== "number") return "";
+    const s = secondsLeft();
+    return '<b class="turn-clock' + (s <= 5 ? " low" : "") + '" title="Tempo para jogar">' + s + "</b>";
+  }
+
+  function tickClock() {
+    const state = UI.state;
+    if (!state || typeof state.turnLeft !== "number") return;
+    const s = secondsLeft();
+    if (s === UI.clockShown) return;
+    UI.clockShown = s;
+    document.querySelectorAll(".turn-clock").forEach((el) => {
+      el.textContent = s;
+      el.classList.toggle("low", s <= 5);
+    });
+    if (s > 0 && s <= 5 && state.currentTurn === state.viewerSeat) SFX.tick(5 - s);
+  }
+
+  // Moeda: enquanto ninguém aposta, está com quem joga a 45 se todos passarem
+  function coinHtml(state, seat) {
+    if (state.phase !== "AUCTION" || state.currentBid !== null || state.coinSeat !== seat) return "";
+    return '<span class="coin-badge" role="img" title="Joga a 45 se ninguém apostar" aria-label="Moeda: joga a 45 se ninguém apostar">45</span>';
+  }
+
   // --- Utilitários de UI ---
 
   function showToast(msg, isError, extraClass) {
@@ -304,6 +334,7 @@
         botC: $("select-bot-c").value,
         desempate: $("select-practice-rule").value,
         showPoints: $("select-practice-points").value === "visible",
+        turnSeconds: Number($("select-practice-time").value),
       });
     });
 
@@ -316,6 +347,7 @@
         playerName: name,
         desempate: $("select-online-rule").value,
         showPoints: $("select-online-points").value === "visible",
+        turnSeconds: Number($("select-online-time").value),
       });
     });
 
@@ -499,6 +531,7 @@
     UI.actionLocked = false;
     const prev = UI.state;
     UI.state = state;
+    if (state && typeof state.turnLeft === "number") UI.turnEndsAt = Date.now() + state.turnLeft;
 
     if (!state) {
       clearPackTimers();
@@ -544,12 +577,19 @@
       showToast(shortName(state, state.apostador) + (n ? " trocou " + n + (n === 1 ? " carta" : " cartas") : " não trocou cartas"));
     }
 
+    if (state.timeout && UI.lastTimeoutKey !== state.timeout.key) {
+      UI.lastTimeoutKey = state.timeout.key;
+      showToast(state.timeout.seat === state.viewerSeat
+        ? "Acabou o teu tempo! O jogo decidiu por ti."
+        : "Acabou o tempo de " + shortName(state, state.timeout.seat) + ".");
+    }
+
     // Toasts de eventos importantes (ex.: Todos Passam -> Sorteio 45)
     if (state.bannerEvent && state.bannerEvent.type === "FORCED_45") {
       const bKey = state.roundNumber + "-FORCED_45";
       if (UI.lastBannerKey !== bKey) {
         UI.lastBannerKey = bKey;
-        showToast("Todos passaram! Sorteio: " + seatName(state, state.bannerEvent.seat) + " fica com 45.");
+        showToast("Todos passaram! " + (state.bannerEvent.seat === state.viewerSeat ? "Tens a moeda: jogas" : shortName(state, state.bannerEvent.seat) + " tem a moeda: joga") + " a 45.");
       }
     }
 
@@ -566,7 +606,8 @@
     $("lobby-room-code").textContent = state.roomCode || "-----";
     $("lobby-rule-pill").textContent =
       "Regra: " + (state.desempate === "maior" ? "Maior" : "Todos") +
-      (state.showPoints ? " · Pts visíveis" : " · Pts escondidos");
+      (state.showPoints ? " · Pts visíveis" : " · Pts escondidos") +
+      (state.turnSeconds ? " · " + state.turnSeconds + " s" : "");
 
     const isHost = state.mode === "ONLINE_HOST";
     $("lobby-host-controls").classList.toggle("hidden", !isHost);
@@ -627,6 +668,7 @@
       $("btn-start-online").disabled = !state.canStart;
     }
     global.SuecaConta.renderLobbyFriends();
+    global.SuecaChat.render(state);
   }
 
   // --- Render Mesa de Jogo ---
@@ -748,12 +790,12 @@
     container.innerHTML =
       emoteHtml +
       '<div class="opp-top">' +
-        '<div class="opp-name-wrap">' + dealerHtml + '<span class="opp-name">' + escapeHtml(cfg.name) + "</span></div>" +
+        '<div class="opp-name-wrap">' + dealerHtml + coinHtml(state, seat) + '<span class="opp-name">' + escapeHtml(cfg.name) + "</span></div>" +
         roleHtml +
       "</div>" +
       '<div class="opp-bottom">' +
         '<span><strong style="color:var(--gold-bright)">' + state.scores[seat] + "</strong>/10 pts</span>" +
-        '<span class="opp-fan" aria-hidden="true">' + "<i></i>".repeat(state.handCounts[seat]) + "</span>" +
+        ((isTurn && clockHtml(state)) || '<span class="opp-fan" aria-hidden="true">' + "<i></i>".repeat(state.handCounts[seat]) + "</span>") +
         "<span>" + state.tricksWon[seat] + (state.tricksWon[seat] === 1 ? " vaza" : " vazas") + "</span>" +
       "</div>" +
       reconnectHtml +
@@ -824,7 +866,7 @@
 
     const statusHtml =
       '<div class="auction-status-box">' +
-        '<span>' + (curBid ? "Aposta atual: <strong style=\"color:var(--gold-bright)\">" + curBid + "</strong> (" + escapeHtml(shortName(state, curLeader)) + ")" : "Sem apostas ainda (mín. 45)") + "</span>" +
+        '<span>' + (curBid ? "Aposta atual: <strong style=\"color:var(--gold-bright)\">" + curBid + "</strong> (" + escapeHtml(shortName(state, curLeader)) + ")" : "Se ninguém apostar, " + (state.coinSeat === state.viewerSeat ? "<strong>jogas tu</strong>" : "joga <strong>" + escapeHtml(shortName(state, state.coinSeat)) + "</strong>") + " a 45") + "</span>" +
         '<span class="pill-badge">' + (curBid ? E.premio(curBid) + " pt" + (E.premio(curBid) > 1 ? "s" : "") : "1 pt") + "</span>" +
       "</div>";
 
@@ -1086,7 +1128,8 @@
         state.phase === "TRUMP" ? "Escolhe o trunfo" :
         state.phase === "EXCHANGE" ? "Troca cartas" :
         "A tua vez de jogar!";
-      turnHtml = '<span class="turn-pill">' + label + "</span>";
+      const clock = clockHtml(state);
+      turnHtml = '<span class="turn-pill">' + (clock ? "A tua vez " + clock : label) + "</span>";
     }
 
     const discardsHtml =
@@ -1098,7 +1141,7 @@
     const emoteHtml = emote ? '<span class="emote-float" style="position:static">' + escapeHtml(emote.text) + "</span>" : "";
 
     $("my-meta-row").innerHTML =
-      '<div class="my-name-group">' + dealerHtml + "<strong>" + escapeHtml(seatName(state, me)) + "</strong>" + roleHtml + turnHtml + emoteHtml + "</div>" +
+      '<div class="my-name-group">' + dealerHtml + coinHtml(state, me) + "<strong>" + escapeHtml(seatName(state, me)) + "</strong>" + roleHtml + turnHtml + emoteHtml + "</div>" +
       discardsHtml;
   }
 
@@ -1707,6 +1750,8 @@
         : UI.state.mode === "LOCAL" ? "A treinar contra bots" : "A jogar online",
     atTable: () => !!UI.state && UI.state.phase !== "LOBBY",
     sendEmote: (text) => UI.session.sendEmote(text),
+    sendChat: (text) => UI.session.sendChat(text),
+    chatReady: () => UI.session.chatReady(),
     redrawCards: () => {
       UI.handKey = null;
       if (UI.state && UI.state.phase !== "LOBBY") renderTable(UI.state);
@@ -1721,8 +1766,11 @@
       onStatus: (msg, isErr) => showToast(msg, isErr),
       onEmote,
       onConnecting,
+      onChat: (seat, text) => global.SuecaChat.add(UI.state, seat, text),
+      onChatReady: () => global.SuecaChat.render(UI.state),
     });
     initHome();
+    setInterval(tickClock, 200);
     window.addEventListener("resize", () => {
       if (UI.state && UI.state.phase !== "LOBBY") renderTable(UI.state);
     });

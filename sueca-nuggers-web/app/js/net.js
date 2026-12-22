@@ -512,6 +512,64 @@
   // SessionManager — Local Practice + Online Host/Guest via MQTT/WSS
   // =========================================================================
 
+  const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const fromB64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+  /** Cifra da conversa da sala. Os brokers são públicos, por isso o anfitrião cria uma chave AES-GCM e
+   *  entrega-a a cada convidado por ECDH: quem só escuta o tópico não lê as mensagens. */
+  class RoomCipher {
+    static available() {
+      return !!(global.crypto && global.crypto.subtle);
+    }
+
+    constructor() {
+      this.key = null;
+      this._raw = null;
+      this._pair = null;
+    }
+
+    async publicKey() {
+      if (!this._pair) this._pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
+      return toB64(await crypto.subtle.exportKey("raw", this._pair.publicKey));
+    }
+
+    async _shared(pub) {
+      const other = await crypto.subtle.importKey("raw", fromB64(pub), { name: "ECDH", namedCurve: "P-256" }, false, []);
+      return crypto.subtle.deriveKey({ name: "ECDH", public: other }, this._pair.privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    }
+
+    async _setKey(raw) {
+      this.key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+      this._raw = raw;
+    }
+
+    async create() {
+      await this.publicKey();
+      await this._setKey(crypto.getRandomValues(new Uint8Array(32)));
+    }
+
+    async wrapFor(pub) {
+      return { pub: await this.publicKey(), data: await this.seal(toB64(this._raw), await this._shared(pub)) };
+    }
+
+    async unwrap(box) {
+      await this._setKey(fromB64(await this.open(box.data, await this._shared(box.pub))));
+    }
+
+    async seal(value, key) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key || this.key, new TextEncoder().encode(JSON.stringify(value)));
+      return toB64(iv) + "." + toB64(data);
+    }
+
+    async open(text, key) {
+      const [iv, data] = String(text).slice(0, 4000).split(".").map(fromB64);
+      return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key || this.key, data)));
+    }
+  }
+
+  const CHAT_MAX = 200;
+
   class SessionManager {
     constructor(callbacks) {
       this.cb = callbacks || {};
@@ -532,7 +590,14 @@
       this._guestName = null;
       this._sessionToken = 0;
       this.lobbySeats = null;
-      this.lobbyConfig = { desempate: "maior", showPoints: false };
+      this.lobbyConfig = { desempate: "maior", showPoints: false, turnSeconds: 0 };
+      this.cipher = null;
+      this._chatPub = null;
+      this._chatTimes = {}; // seat -> horas das últimas mensagens
+      this._turnKey = "";
+      this._turnTimer = null;
+      this._turnEndsAt = 0;
+      this._timeout = null;
 
       // Avisar o anfitrião antes de sair: fechar a página termina a partida para todos.
       this._onBeforeUnload = (ev) => {
@@ -566,6 +631,8 @@
       this._timers = [];
       for (const iv of this._intervals) clearInterval(iv);
       this._intervals = [];
+      clearTimeout(this._turnTimer);
+      this._turnKey = "";
       if (this._joinRetryTimer) {
         clearInterval(this._joinRetryTimer);
         this._joinRetryTimer = null;
@@ -622,6 +689,7 @@
           phase: "LOBBY",
           desempate: this.lobbyConfig.desempate,
           showPoints: this.lobbyConfig.showPoints,
+          turnSeconds: this.lobbyConfig.turnSeconds || 0,
           seats: seatsPub,
           canStart: this._canStartLobby(),
         };
@@ -632,12 +700,110 @@
       view.roomCode = this.roomCode;
       view.seats = seatsPub;
       view.canStart = true;
+      view.turnSeconds = this.lobbyConfig.turnSeconds || 0;
+      // Tempo que falta, e não a hora: os relógios dos aparelhos podem não estar certos
+      view.turnLeft = this._turnKey ? Math.max(0, this._turnEndsAt - Date.now()) : null;
+      view.timeout = this._timeout;
       return view;
+    }
+
+    /** Liga o relógio quando começa a vez de uma pessoa. Só corre em quem manda na mesa. */
+    _updateTurnClock() {
+      const m = this.match;
+      const limit = this.lobbyConfig.turnSeconds || 0;
+      const waiting = m && limit && ["AUCTION", "TRUMP", "EXCHANGE", "PLAY"].includes(m.phase) && !this.lobbySeats[m.currentTurn].isBot;
+      const key = waiting
+        ? [m.matchId, m.roundNumber, m.phase, m.currentTurn, m.auctionHistory.length, m.allPlaysFlat.length].join("|")
+        : "";
+      if (key === this._turnKey) return;
+      clearTimeout(this._turnTimer);
+      this._turnKey = key;
+      if (!key) return;
+      const seat = m.currentTurn;
+      this._turnEndsAt = Date.now() + limit * 1000;
+      // Pequena folga para jogadas feitas no último segundo por quem está longe
+      this._turnTimer = setTimeout(() => { if (this._turnKey === key) this._timeUp(seat); }, limit * 1000 + 700);
+    }
+
+    /** Acabou o tempo: passa no leilão, não troca cartas e, no resto, decide o bot Equilibrado. */
+    _timeUp(seat) {
+      const m = this.match;
+      const action =
+        m.phase === "AUCTION" ? { kind: "PASS" } :
+        m.phase === "TRUMP" ? { kind: "TRUMP", suit: B.decideTrump("HA-B", m.hands[seat]) } :
+        m.phase === "EXCHANGE" ? { kind: "EXCHANGE", discards: [] } :
+        { kind: "PLAY_CARD", card: B.decidePlay("HA-B", m.getBotPlayVista(seat)) };
+      this._timeout = { seat, key: this._turnKey };
+      this._handleAction(seat, action);
+      this._timeout = null;
+    }
+
+    // --- Conversa da sala (só antes de a partida começar, para ninguém combinar jogadas) ---
+
+    chatReady() {
+      return !!(this.cipher && this.cipher.key);
+    }
+
+    /** Devolve false se não der para enviar. */
+    sendChat(text) {
+      const clean = String(text || "").trim().slice(0, CHAT_MAX);
+      if (!clean || !this.chatReady() || !this.mqtt || !this.mqtt.connected) return false;
+      if (this.mode === "ONLINE_HOST") {
+        this._postChat("A", clean);
+        return true;
+      }
+      if (this.mode !== "ONLINE_GUEST" || !this._joined) return false;
+      const mqtt = this.mqtt;
+      const topic = this._topic("host");
+      this.cipher.seal(clean).then((data) => mqtt.publish(topic, { type: "CHAT", clientId: this.clientId, data })).catch(() => {});
+      return true;
+    }
+
+    /** Anfitrião: mostra a mensagem e reenvia-a a toda a sala. */
+    _postChat(seat, raw) {
+      const text = typeof raw === "string" ? raw.trim().slice(0, CHAT_MAX) : "";
+      if (!text || this.match) return;
+      const now = Date.now();
+      const recent = (this._chatTimes[seat] || []).filter((t) => now - t < 6000);
+      if (recent.length >= 5) return;
+      this._chatTimes[seat] = recent.concat(now);
+      if (this.cb.onChat) this.cb.onChat(seat, text);
+      const mqtt = this.mqtt;
+      const topic = this._topic("room");
+      this.cipher.seal({ seat, text }).then((data) => mqtt.publish(topic, { type: "CHAT", data })).catch(() => {});
+    }
+
+    async _sendChatKey(guestClientId, pub) {
+      const cipher = this.cipher;
+      if (!cipher || !cipher.key || typeof pub !== "string") return;
+      try {
+        const box = await cipher.wrapFor(pub);
+        if (cipher !== this.cipher || !this._seatForClientId(guestClientId)) return;
+        this.mqtt.publish(this._topic("to/" + guestClientId), { type: "CHAT_KEY", pub: box.pub, data: box.data });
+      } catch (_) {}
+    }
+
+    async _onChatPacket(msg) {
+      const cipher = this.cipher;
+      if (!cipher) return;
+      try {
+        if (msg.type === "CHAT_KEY") {
+          await cipher.unwrap(msg);
+          if (cipher === this.cipher && this.cb.onChatReady) this.cb.onChatReady();
+          return;
+        }
+        const body = await cipher.open(msg.data);
+        if (cipher !== this.cipher || !body) return;
+        if (E.JOGADORES.includes(body.seat) && typeof body.text === "string" && this.cb.onChat) {
+          this.cb.onChat(body.seat, body.text.slice(0, CHAT_MAX));
+        }
+      } catch (_) {}
     }
 
     _emitState() {
       if (this.mode !== "LOCAL" && this.mode !== "ONLINE_HOST") return;
       this._stateSeq += 1;
+      this._updateTurnClock();
       if (this.mode === "LOCAL") this._savePractice();
       const hostView = this._buildHostOrLocalView("A");
       if (this.cb.onState) this.cb.onState(hostView);
@@ -709,6 +875,9 @@
       this._joined = false;
       this._guestName = null;
       this._lastGuestSeq = 0;
+      this.cipher = null;
+      this._chatPub = null;
+      this._chatTimes = {};
       this._emitConnecting(false, "");
     }
 
@@ -725,6 +894,7 @@
       this.lobbyConfig = {
         desempate: opts.desempate || "maior",
         showPoints: !!opts.showPoints,
+        turnSeconds: opts.turnSeconds || 0,
       };
       const pickB = defaultBotName(botB, "B", []);
       const pickC = defaultBotName(botC, "C", [pickB.baseName]);
@@ -800,6 +970,7 @@
       this.lobbyConfig = {
         desempate: opts.desempate || "maior",
         showPoints: !!opts.showPoints,
+        turnSeconds: opts.turnSeconds || 0,
       };
       this.lobbySeats = {
         A: { name: playerName, isBot: false, botType: null, connected: true, clientId: this.clientId },
@@ -863,6 +1034,13 @@
       await this.mqtt.subscribe(this._topic("host"));
       if (this._sessionToken !== token) return;
 
+      if (RoomCipher.available()) {
+        const cipher = new RoomCipher();
+        try { await cipher.create(); } catch (_) {}
+        if (this._sessionToken !== token) return;
+        this.cipher = cipher;
+      }
+
       // Monitorizar timeouts de heartbeat dos convidados (25s sem sinal -> offline)
       this._every(5000, () => {
         if (this.mode !== "ONLINE_HOST") return;
@@ -897,6 +1075,7 @@
 
       if (msg.type === "JOIN") {
         this._assignGuestSeat(msg.name, msg.clientId);
+        this._sendChatKey(msg.clientId, msg.pub);
         return;
       }
       const seat = this._seatForClientId(msg.clientId);
@@ -920,6 +1099,9 @@
         this._handleAction(seat, msg.action);
       } else if (msg.type === "EMOTE") {
         this._broadcastEmote(seat, msg.text);
+      } else if (msg.type === "CHAT" && this.cipher) {
+        const cipher = this.cipher;
+        cipher.open(msg.data).then((text) => { if (cipher === this.cipher) this._postChat(seat, text); }).catch(() => {});
       } else if (msg.type === "LEAVE") {
         this._handleGuestLeave(seat, msg.clientId);
       }
@@ -1146,6 +1328,12 @@
 
       if (this._sessionToken !== token) return;
 
+      if (RoomCipher.available()) {
+        this.cipher = new RoomCipher();
+        try { this._chatPub = await this.cipher.publicKey(); } catch (_) {}
+        if (this._sessionToken !== token) return;
+      }
+
       // Enviar JOIN com retries automáticos até receber WELCOME (máx ~9s)
       this._sendJoinPacket();
       this._joinRetryTimer = setInterval(() => {
@@ -1181,6 +1369,7 @@
         type: "JOIN",
         name: this._guestName || "Amigo",
         clientId: this.clientId,
+        pub: this._chatPub,
       });
     }
 
@@ -1233,6 +1422,8 @@
         }
       } else if (msg.type === "EMOTE") {
         this._emitEmote(msg.seat, msg.text);
+      } else if (msg.type === "CHAT" || msg.type === "CHAT_KEY") {
+        this._onChatPacket(msg);
       } else if (msg.type === "HOST_CLOSED") {
         this.destroy(true);
         this._emitStatus("O anfitrião fechou a sala.", true);
@@ -1417,6 +1608,7 @@
 
   global.SuecaNet = {
     SessionManager,
+    RoomCipher,
     MqttWsClient,
     BROKERS,
     parseRoomCode,

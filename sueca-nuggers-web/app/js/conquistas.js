@@ -5,6 +5,7 @@
  *   vaza(v)   -> no fim de cada vaza
  *   ronda(r)  -> no fim de cada ronda
  *   partida(p)-> no fim de cada partida
+ * secret: true esconde a descrição até a conquista ser ganha.
  * Níveis: 1 = bronze, 2 = prata, 3 = ouro. */
 (function (global) {
   "use strict";
@@ -13,6 +14,10 @@
   const BOT_NAME = /\((Mestre|Difícil|Equilibrado|Conservador|Agressivo)\)$/;
 
   const strong = (card) => card[0] === "A" || card[0] === "7"; // ases e biscas
+
+  // Só conta 6, depois 7 do mesmo naipe, e por fim o meu corte
+  const sixSeven = ([a, b, c], mine, trump) =>
+    a[0] === "6" && b[0] === "7" && a[1] === b[1] && a[1] !== trump && c === mine && c[1] === trump;
 
   const LIST = [
     // --- Carreira ---
@@ -25,6 +30,10 @@
     { id: "h10", tier: 2, name: "Rei da mesa", desc: "Ganha 10 partidas online com outras pessoas", goal: 10, total: (c) => c.humanWins },
     { id: "m1", tier: 2, name: "Passou o mestre", desc: "Ganha uma partida contra dois bots Mestre", goal: 1, total: (c) => c.masterWins },
     { id: "m15", tier: 3, name: "O novo mestre", desc: "Ganha 15 partidas contra dois bots Mestre", goal: 15, total: (c) => c.masterWins },
+
+    // --- Segredos ---
+    { id: "brawl", tier: 2, name: "Caça ao tesouro", desc: "Encontra o baralho secreto do Brawl", secret: true }, // dada por conta.js
+    { id: "seisete", tier: 3, name: "Six seven", desc: "Corta um 6 e um 7 do mesmo naipe, jogados por esta ordem", secret: true, vaza: (v) => sixSeven(v.order, v.card, v.trump) },
 
     // --- Apostas ---
     { id: "cem", tier: 2, name: "Centena", desc: "Ganha uma ronda tua com 100 ou mais pontos nas vazas", ronda: (r) => r.won && r.total >= 100 },
@@ -60,7 +69,7 @@
     const mine = trick.cards.find((p) => p.seat === me).card;
     const won = trick.winner === me;
     return {
-      won, trump, card: mine, value: trick.value, number: trick.trickNumber,
+      won, trump, order: trick.cards.map((p) => p.card), card: mine, value: trick.value, number: trick.trickNumber,
       cut: won && mine[1] === trump && trick.cards[0].card[1] !== trump,
       victims: trick.cards.filter((p) => p.seat !== me && p.card[1] !== trump).map((p) => p.card),
     };
