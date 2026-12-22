@@ -390,6 +390,47 @@
         assertEq(C.fromCareer(Array(10).fill(jogo(true, true, ["Vasco", "Rui (Mestre)"]))), ["v10", "s5", "s10", "h10"]);
       });
 
+      test("test_conquista_six_seven_so_por_ordem", () => {
+        const vaza = (cartas, eu) => window.SuecaConquistas.fromTrick({
+          viewerSeat: eu, trump: "P",
+          lastTrick: { trickNumber: 3, winner: eu, value: 10, cards: ["A", "B", "C"].map((seat, i) => ({ seat, card: cartas[i] })) },
+        }).includes("seisete");
+        assertEq(vaza(["6E", "7E", "2P"], "C"), true, "6-7-corte");
+        assertEq(vaza(["7E", "6E", "2P"], "C"), false, "7-6-corte");
+        assertEq(vaza(["6E", "2P", "7E"], "B"), false, "6-corte-7");
+        assertEq(vaza(["6E", "7O", "2P"], "C"), false, "naipes diferentes");
+        assertEq(vaza(["6P", "7P", "AP"], "C"), false, "naipe de trunfo não é corte");
+        assertEq(vaza(["6E", "7E", "AE"], "C"), false, "assistir não é cortar");
+      });
+
+      test("test_moeda_joga_a_45_se_todos_passarem", () => {
+        for (let i = 0; i < 20; i++) {
+          const mc = new E.MatchController({});
+          mc.startMatch();
+          const coin = mc.getSanitizedView("B").coinSeat;
+          assert(E.JOGADORES.includes(coin), "a moeda é visível desde o início");
+          for (let k = 0; k < 3; k++) mc.applyBid(mc.currentTurn, null);
+          assertEq([mc.phase, mc.apostador, mc.aposta], ["TRUMP", coin, 45]);
+        }
+      });
+
+      test("test_limite_de_tempo_decide_pela_pessoa", () => {
+        const sm = new window.SuecaNet.SessionManager({});
+        const pessoa = { name: "X", isBot: false, connected: true };
+        sm.lobbySeats = { A: pessoa, B: pessoa, C: pessoa };
+        sm.match = new E.MatchController({ seats: sm._publicSeats() });
+        sm.match.startMatch();
+        for (let i = 0; i < 3; i++) sm._timeUp(sm.match.currentTurn);
+        assertEq([sm.match.phase, sm.match.aposta], ["TRUMP", 45]);
+        sm._timeUp(sm.match.currentTurn);
+        assertEq(sm.match.phase, "EXCHANGE");
+        sm._timeUp(sm.match.currentTurn);
+        assertEq([sm.match.phase, sm.match.exchangeCount], ["PLAY", 0]);
+        for (let i = 0; i < 3; i++) sm._timeUp(sm.match.currentTurn);
+        assertEq([sm.match.phase, sm.match.allPlaysFlat.length], ["TRICK_END", 3]);
+        sm.destroy(true);
+      });
+
       test("test_net_room_codes_broker_routing_e_privacidade_guest", () => {
         const N = window.SuecaNet;
         assert(N && typeof N.SessionManager === "function", "SuecaNet carregado");

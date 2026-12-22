@@ -25,7 +25,7 @@
     ] },
     { name: "Drama", lines: [
       "Que roubo!! 😡", "O monte odeia-me 💀", "Não acredito...", "Eu tinha o Ás...", "Foi sem querer!",
-      "Isto está viciado!", "Uff, por pouco!", "Preciso de um milagre 🙏", "Estou tramado", "Vou chamar o árbitro",
+      "Isto está viciado!", "Uff, por pouco!", "Ahh almost", "Preciso de um milagre 🙏", "Estou tramado", "Vou chamar o árbitro",
     ] },
     { name: "Crazy", lines: [
       "FAHHH!!! 🗣️", "HUSS HUSS HUSS", "SIUUUUU!", "NUGGEEEETS 🍗", "É O ZAIDUUU!", "BULLSEYEEE 🎯",

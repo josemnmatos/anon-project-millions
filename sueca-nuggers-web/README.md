@@ -23,6 +23,7 @@ sueca-nuggers-web/
 │       ├── audio.js             # Músicas e efeitos sonoros (sintetizados, sem ficheiros)
 │       ├── ui.js                # Controlador da interface e animações
 │       ├── brawl-art.js         # Figuras do baralho secreto (SVG cartoon)
+│       ├── chat.js              # Conversa na sala de espera
 │       ├── customize.js         # Janela "Personalizar"
 │       ├── falas.js             # Catálogo e deck de falas (teclas 1 a 8)
 │       ├── conquistas.js        # Catálogo e regras das conquistas
@@ -48,12 +49,15 @@ sueca-nuggers-web/
 - **Privacidade estrita:** `MatchController.getSanitizedView(viewerSeat)` em `app/js/engine.js` nunca expõe mãos adversárias nem cartas ocultas do monte aos clientes convidados; por defeito `showPoints = false` (pontos das vazas ocultos durante a ronda, como na sueca de mesa).
 - **Compatibilidade com `file://`:** Os scripts usam `<script src="...">` clássicos (em vez de ES modules) para que qualquer pessoa possa abrir `app/index.html` diretamente sem CORS nem build step.
 - **Atualizar pesos dos bots:** `app/js/models-data.js` contém os campos essenciais de `modelos/modelo_tv_hap2.json`, `modelos/modelo_dag_maior.json` e `modelos/modelo_dag_todos.json` (sem `diagnostico`, ~24 KB).
-- **Cache ao publicar:** `app/index.html` carrega o CSS e o JS com `?v=12`. Sempre que publicarem alterações, aumentem esse número em todos os ficheiros; senão, quem já visitou o site pode ficar com ficheiros antigos.
+- **Cache ao publicar:** `app/index.html` carrega o CSS e o JS com `?v=13`. Sempre que publicarem alterações, aumentem esse número em todos os ficheiros; senão, quem já visitou o site pode ficar com ficheiros antigos.
 - **Juntar cores, padrões ou músicas:** basta acrescentar uma entrada em `TABLE_COLORS`, `BACK_COLORS` ou `PAPERS` (`look.js`), ou em `TRACKS` (`audio.js`); aparecem sozinhas na janela Personalizar. As escolhas ficam em `localStorage`, por jogador.
 - **Retomar partidas:** o treino é guardado em `localStorage` a cada jogada (`MatchController.restore` em `engine.js`). Online, um convidado que recarregue a página volta à sua cadeira; se o anfitrião sair, a sala fecha.
 - **Contas:** não há servidor, por isso as contas e o histórico vivem no `localStorage` de cada browser (palavra-passe só como hash PBKDF2). Para sincronizar entre aparelhos é preciso um serviço externo; basta trocar `readAll`/`writeAll` e `submit` em `conta.js`.
 - **Conquistas:** cada uma é uma entrada em `LIST` (`conquistas.js`); as de carreira usam o histórico já guardado, as outras são avaliadas no fim de cada vaza, ronda ou partida.
 - **Amigos:** não há servidor nem base de dados. O código de amigo de cada conta gera o tópico e a chave que cifra a presença; quem tem o código consegue ver essa pessoa online. Os pedidos só chegam com os dois ligados ao mesmo tempo (são reenviados sozinhos). Na sala, o anfitrião pode convidar os amigos online (mensagem `INV` com o código da sala). A ligação só existe depois de a pessoa abrir a página Amigos pela primeira vez.
+- **Moeda:** quem joga a 45 se todos passarem é sorteado no início da ronda (`coinSeat` em `engine.js`) e fica à vista de todos. A probabilidade é a mesma de antes; os bots não têm a moeda em conta.
+- **Tempo por jogada:** `turnSeconds` (0 = sem limite) corre no anfitrião ou no treino. Quando acaba, `_timeUp` em `net.js` passa no leilão, não troca cartas e, no trunfo e nas vazas, usa a decisão do bot Equilibrado.
+- **Conversa da sala:** só existe antes de a partida começar. As mensagens passam pelos brokers públicos cifradas com uma chave da sala, entregue a cada convidado por ECDH (`RoomCipher` em `net.js`); não ficam guardadas.
 - **Falas:** para juntar falas, acrescentem-nas ao `CATALOG` em `falas.js` (máximo de 40 caracteres).
 - **Bullseye:** o acerto direto (T = B) vale o prémio normal mais 1 ponto (`BONUS_BULLSEYE` em `engine.js`); acertar por causa da Lucky/Unlucky Card não dá extra. No registo, `premio` já inclui o extra e `bonus_bullseye` indica-o. As tabelas treinadas dos bots são anteriores a esta regra.
 - **Subir a aposta:** quem ganha o leilão pode subir para um escalão acima ao escolher o trunfo (`applyTrump(seat, suit, raiseTo)`). No registo, `aposta` é o valor final e `subiu_de` (só existe se houve subida) é o valor com que ganhou o leilão. Os bots também sobem (`decideRaise` em `bots.js`), só quando isso melhora o valor esperado no marcador, com as tabelas do estudo. As decisões de licitar, trocar e jogar não mudaram.
