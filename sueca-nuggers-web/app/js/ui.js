@@ -107,12 +107,6 @@
     if (s > 0 && s <= 5 && state.currentTurn === state.viewerSeat) SFX.tick(5 - s);
   }
 
-  // Moeda: enquanto ninguém aposta, está com quem joga a 45 se todos passarem
-  function coinHtml(state, seat) {
-    if (state.phase !== "AUCTION" || state.currentBid !== null || state.coinSeat !== seat) return "";
-    return '<span class="coin-badge" role="img" title="Joga a 45 se ninguém apostar" aria-label="Moeda: joga a 45 se ninguém apostar">45</span>';
-  }
-
   // --- Utilitários de UI ---
 
   function showToast(msg, isError, extraClass) {
@@ -589,7 +583,7 @@
       const bKey = state.roundNumber + "-FORCED_45";
       if (UI.lastBannerKey !== bKey) {
         UI.lastBannerKey = bKey;
-        showToast("Todos passaram! " + (state.bannerEvent.seat === state.viewerSeat ? "Tens a moeda: jogas" : shortName(state, state.bannerEvent.seat) + " tem a moeda: joga") + " a 45.");
+        showToast("Todos passaram! " + (state.bannerEvent.seat === state.viewerSeat ? "És o dealer: jogas" : shortName(state, state.bannerEvent.seat) + " é o dealer: joga") + " a 45.");
       }
     }
 
@@ -760,7 +754,7 @@
     const isTurn = state.currentTurn === seat;
     container.className = "opponent-card" + (isTurn ? " active-turn" : "");
 
-    const dealerHtml = state.dealer === seat ? '<span class="dealer-badge" title="Distribuidor">D</span>' : "";
+    const dealerHtml = state.dealer === seat ? '<span class="dealer-badge" title="Dealer: dá as cartas e joga a 45 se ninguém apostar">D</span>' : "";
     let roleHtml = "";
     if (state.apostador) {
       roleHtml = state.apostador === seat
@@ -790,7 +784,7 @@
     container.innerHTML =
       emoteHtml +
       '<div class="opp-top">' +
-        '<div class="opp-name-wrap">' + dealerHtml + coinHtml(state, seat) + '<span class="opp-name">' + escapeHtml(cfg.name) + "</span></div>" +
+        '<div class="opp-name-wrap">' + dealerHtml + '<span class="opp-name">' + escapeHtml(cfg.name) + "</span></div>" +
         roleHtml +
       "</div>" +
       '<div class="opp-bottom">' +
@@ -866,7 +860,7 @@
 
     const statusHtml =
       '<div class="auction-status-box">' +
-        '<span>' + (curBid ? "Aposta atual: <strong style=\"color:var(--gold-bright)\">" + curBid + "</strong> (" + escapeHtml(shortName(state, curLeader)) + ")" : "Se ninguém apostar, " + (state.coinSeat === state.viewerSeat ? "<strong>jogas tu</strong>" : "joga <strong>" + escapeHtml(shortName(state, state.coinSeat)) + "</strong>") + " a 45") + "</span>" +
+        '<span>' + (curBid ? "Aposta atual: <strong style=\"color:var(--gold-bright)\">" + curBid + "</strong> (" + escapeHtml(shortName(state, curLeader)) + ")" : "Se ninguém apostar, " + (state.dealer === state.viewerSeat ? "<strong>jogas tu</strong>" : "joga <strong>" + escapeHtml(shortName(state, state.dealer)) + "</strong>") + " a 45") + "</span>" +
         '<span class="pill-badge">' + (curBid ? E.premio(curBid) + " pt" + (E.premio(curBid) > 1 ? "s" : "") : "1 pt") + "</span>" +
       "</div>";
 
@@ -1112,7 +1106,7 @@
   function renderMyMeta(state) {
     const me = state.viewerSeat;
     const isTurn = state.currentTurn === me;
-    const dealerHtml = state.dealer === me ? '<span class="dealer-badge" title="Distribuidor">D</span>' : "";
+    const dealerHtml = state.dealer === me ? '<span class="dealer-badge" title="Dealer: dá as cartas e joga a 45 se ninguém apostar">D</span>' : "";
 
     let roleHtml = "";
     if (state.apostador) {
@@ -1141,7 +1135,7 @@
     const emoteHtml = emote ? '<span class="emote-float" style="position:static">' + escapeHtml(emote.text) + "</span>" : "";
 
     $("my-meta-row").innerHTML =
-      '<div class="my-name-group">' + dealerHtml + coinHtml(state, me) + "<strong>" + escapeHtml(seatName(state, me)) + "</strong>" + roleHtml + turnHtml + emoteHtml + "</div>" +
+      '<div class="my-name-group">' + dealerHtml + "<strong>" + escapeHtml(seatName(state, me)) + "</strong>" + roleHtml + turnHtml + emoteHtml + "</div>" +
       discardsHtml;
   }
 

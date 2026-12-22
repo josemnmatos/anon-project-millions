@@ -403,14 +403,13 @@
         assertEq(vaza(["6E", "7E", "AE"], "C"), false, "assistir não é cortar");
       });
 
-      test("test_moeda_joga_a_45_se_todos_passarem", () => {
+      test("test_dealer_joga_a_45_se_todos_passarem", () => {
         for (let i = 0; i < 20; i++) {
           const mc = new E.MatchController({});
           mc.startMatch();
-          const coin = mc.getSanitizedView("B").coinSeat;
-          assert(E.JOGADORES.includes(coin), "a moeda é visível desde o início");
+          const dealer = mc.getSanitizedView("B").dealer;
           for (let k = 0; k < 3; k++) mc.applyBid(mc.currentTurn, null);
-          assertEq([mc.phase, mc.apostador, mc.aposta], ["TRUMP", coin, 45]);
+          assertEq([mc.phase, mc.apostador, mc.aposta], ["TRUMP", dealer, 45]);
         }
       });
 

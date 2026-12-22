@@ -214,7 +214,6 @@
       this.consecutivePasses = 0;
       this.auctionSkipped = { A: false, B: false, C: false };
       this.forcedAuction = false;
-      this.coinSeat = null; // quem joga a 45 se ninguém apostar
       this.apostador = null;
       this.aposta = null;
       this.raisedFrom = null; // aposta com que ganhou o leilão, se depois a subiu
@@ -264,7 +263,6 @@
 
       // Leilão começa no jogador seguinte ao distribuidor (PDF v2 Sec. 1.2)
       this.opener = seguinte(this.dealer);
-      this.coinSeat = JOGADORES[secureRandomInt(3)];
       this.currentTurn = this.opener;
       this.phase = "AUCTION";
       this.bannerEvent = {
@@ -300,8 +298,8 @@
         this.bannerEvent = { type: "PASS", seat };
 
         if (this.currentBid === null && this.consecutivePasses === 3) {
-          // Todos passaram -> joga a 45 quem tem a moeda, sorteada no início da ronda
-          const drawn = this.coinSeat || JOGADORES[secureRandomInt(3)];
+          // Todos passaram -> o distribuidor joga a 45 (é o último a falar e roda a cada ronda)
+          const drawn = this.dealer;
           this.apostador = drawn;
           this.aposta = 45;
           this.forcedAuction = true;
@@ -364,7 +362,7 @@
       }
     }
 
-    /** Escalões para onde o vencedor do leilão ainda pode subir (vazio no sorteio dos 45). */
+    /** Escalões para onde o vencedor do leilão ainda pode subir (vazio nos 45 obrigatórios). */
     getRaiseOptions() {
       if (this.phase !== "TRUMP" || this.forcedAuction) return [];
       return LIMIARES.filter((x) => x > this.aposta);
@@ -651,7 +649,6 @@
         minBid: this.getAuctionMinBid(),
         auctionSkipped: Object.assign({}, this.auctionSkipped),
         forcedAuction: this.forcedAuction,
-        coinSeat: this.coinSeat,
         apostador: this.apostador,
         aposta: this.aposta,
         raisedFrom: this.raisedFrom,
