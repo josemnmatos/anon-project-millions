@@ -1917,24 +1917,24 @@
         "</div>";
     }
 
-    const flipCardFrontHtml = !res.topo
-      ? ""
-      : res.topo2
-      ? '<div class="dual-monte-cards">' +
-          buildCardHtml(res.topo, { isTrump: res.topo[1] === state.trump }) +
-          buildCardHtml(res.topo2, { isTrump: res.topo2[1] === state.trump }) +
-        "</div>"
-      : buildCardHtml(res.topo, { isTrump: res.topo[1] === state.trump });
+    const buildFlipSlot = (card, suffix) =>
+      '<div class="flip-stage levitate" id="pack-flip-stage' + suffix + '">' +
+        '<div class="flip-inner" id="res-flip-inner' + suffix + '">' +
+          '<div class="flip-face flip-back"><span>?</span></div>' +
+          '<div class="flip-face flip-front">' + buildCardHtml(card, { isTrump: card[1] === state.trump }) + "</div>" +
+        "</div>" +
+      "</div>";
 
     const stageCenterHtml = isBullseye || !res.topo
       ? '<div class="bullseye-emblem">' + L.nuggetSvg() + "</div>"
-      : '<div class="fifa-overlay" id="fifa-overlay"></div>' +
-        '<div class="flip-stage levitate' + (res.topo2 ? " dual" : "") + '" id="pack-flip-stage">' +
-          '<div class="flip-inner" id="res-flip-inner">' +
-            '<div class="flip-face flip-back"><span>' + (res.topo2 ? "??" : "?") + "</span></div>" +
-            '<div class="flip-face flip-front">' + flipCardFrontHtml + "</div>" +
-          "</div>" +
-        "</div>";
+      : res.topo2
+      ? '<div class="fifa-overlay" id="fifa-overlay"></div>' +
+        '<div class="dual-flip-row">' +
+          buildFlipSlot(res.topo, "") +
+          '<span class="dual-flip-plus">+</span>' +
+          buildFlipSlot(res.topo2, "-2") +
+        "</div>"
+      : '<div class="fifa-overlay" id="fifa-overlay"></div>' + buildFlipSlot(res.topo, "");
 
     box.innerHTML =
       '<div class="pack-topbar">' +
@@ -1982,6 +1982,8 @@
     const overlayEl = $("fifa-overlay");
     const flipStage = $("pack-flip-stage");
     const flipInner = $("res-flip-inner");
+    const flipStage2 = $("pack-flip-stage-2");
+    const flipInner2 = $("res-flip-inner-2");
     const detailsEl = $("res-reveal-details");
     const skipBtn = $("btn-pack-skip");
     const muteBtn = $("btn-pack-mute");
@@ -2029,6 +2031,11 @@
         flipStage.classList.add("walkout-pop");
       }
       if (flipInner) flipInner.classList.add("revealed");
+      if (flipStage2) {
+        flipStage2.classList.remove("levitate", "shaking");
+        flipStage2.classList.add("walkout-pop");
+      }
+      if (flipInner2) flipInner2.classList.add("revealed");
       spawnPackSparks(sparksEl, res.ganhou, isBullseye);
       A.setMood("normal"); // também corta os sons de suspense, se a pessoa saltou
       SFX.slam();
@@ -2074,23 +2081,72 @@
     });
 
     const INTRO_MS = 4100;
+    const rankMeta = (card) => {
+      const r = card[0];
+      const name =
+        r === "A" ? T("ÁS · 11 PTS") :
+        r === "7" ? T("MANILHA · 10 PTS") :
+        r === "K" ? T("REI · 4 PTS") :
+        r === "J" ? T("VALETE · 3 PTS") :
+        r === "Q" ? T("DAMA · 2 PTS") :
+        T("0 PONTOS");
+      return { rank: r, name, high: r === "A" || r === "7", suit: E.SUIT_INFO[card[1]] };
+    };
+    const showSuitBeat = (card, tag) => {
+      const m = rankMeta(card);
+      if (stageEl) stageEl.classList.add("dim-card");
+      if (overlayEl) {
+        overlayEl.innerHTML =
+          '<div class="fifa-beat">' +
+            '<div class="fifa-beat-symbol ' + (m.suit.color === "red" ? "suit-red" : "suit-black") + '">' + L.suitSvg(card[1]) + "</div>" +
+            '<div class="fifa-beat-sub">' + (tag ? tag + " · " : "") + T(m.suit.name) + "</div>" +
+          "</div>";
+      }
+      SFX.tease(1, false);
+    };
+    const showRankBeat = (card, tag) => {
+      const m = rankMeta(card);
+      if (overlayEl) {
+        overlayEl.innerHTML =
+          '<div class="fifa-beat">' +
+            '<div class="fifa-beat-symbol' + (m.high ? " rank-high" : "") + '">' + m.rank + "</div>" +
+            '<div class="fifa-beat-sub">' + (tag ? tag + " · " : "") + m.name + "</div>" +
+          "</div>";
+      }
+      SFX.tease(2, m.high);
+    };
+
     if (isBullseye || !res.topo) {
       later(INTRO_MS, finishReveal);
+    } else if (res.topo2) {
+      // Monte Duplo: revela as 2 cartas em sequência com suspense FIFA para cada uma!
+      later(INTRO_MS, endIntro);
+      later(INTRO_MS + 450, () => {
+        if (stageEl) stageEl.classList.add("charging");
+        if (flipStage) { flipStage.classList.remove("levitate"); flipStage.classList.add("shaking"); }
+        if (flipStage2) { flipStage2.classList.remove("levitate"); flipStage2.classList.add("shaking"); }
+        A.setMood("tension");
+        SFX.charge();
+      });
+      // Carta 1/2
+      later(INTRO_MS + 900, () => showSuitBeat(res.topo, "1/2"));
+      later(INTRO_MS + 1750, () => showRankBeat(res.topo, "1/2"));
+      later(INTRO_MS + 2550, () => {
+        if (stageEl) stageEl.classList.remove("dim-card");
+        if (overlayEl) overlayEl.innerHTML = "";
+        if (flipStage) { flipStage.classList.remove("shaking"); flipStage.classList.add("walkout-pop"); }
+        if (flipInner) flipInner.classList.add("revealed");
+        SFX.slam();
+      });
+      // Carta 2/2
+      later(INTRO_MS + 3250, () => showSuitBeat(res.topo2, "2/2"));
+      later(INTRO_MS + 4100, () => showRankBeat(res.topo2, "2/2"));
+      later(INTRO_MS + 4950, () => finishReveal());
     } else {
       later(INTRO_MS, endIntro);
-      const suit = E.SUIT_INFO[res.topo[1]];
-      const rank = res.topo[0];
-      const rankName =
-        rank === "A" ? T("ÁS · 11 PTS") :
-        rank === "7" ? T("MANILHA · 10 PTS") :
-        rank === "K" ? T("REI · 4 PTS") :
-        rank === "J" ? T("VALETE · 3 PTS") :
-        rank === "Q" ? T("DAMA · 2 PTS") :
-        T("0 PONTOS");
-      const isHighRank = rank === "A" || rank === "7";
 
       // Passo 1 (0.55s): Carga + abanão + batida de suspense
-      UI.packTimers.push(setTimeout(() => {
+      later(INTRO_MS + 550, () => {
         if (stageEl) stageEl.classList.add("charging");
         if (flipStage) {
           flipStage.classList.remove("levitate");
@@ -2098,37 +2154,16 @@
         }
         A.setMood("tension");
         SFX.charge();
-      }, INTRO_MS + 550));
+      });
 
       // Passo 2 (1.05s): SÍMBOLO DO NAIPE aparece grande por cima da carta (estilo FIFA!)
-      UI.packTimers.push(setTimeout(() => {
-        if (stageEl) stageEl.classList.add("dim-card");
-        if (overlayEl) {
-          overlayEl.innerHTML =
-            '<div class="fifa-beat">' +
-              '<div class="fifa-beat-symbol ' + (suit.color === "red" ? "suit-red" : "suit-black") + '">' + L.suitSvg(res.topo[1]) + "</div>" +
-              '<div class="fifa-beat-sub">' + T(suit.name) + "</div>" +
-            "</div>";
-        }
-        SFX.tease(1, false);
-      }, INTRO_MS + 1050));
+      later(INTRO_MS + 1050, () => showSuitBeat(res.topo, ""));
 
       // Passo 3 (2.00s): NÚMERO / FIGURA aparece grande por cima da carta!
-      UI.packTimers.push(setTimeout(() => {
-        if (overlayEl) {
-          overlayEl.innerHTML =
-            '<div class="fifa-beat">' +
-              '<div class="fifa-beat-symbol' + (isHighRank ? " rank-high" : "") + '">' + rank + "</div>" +
-              '<div class="fifa-beat-sub">' + rankName + "</div>" +
-            "</div>";
-        }
-        SFX.tease(2, isHighRank);
-      }, INTRO_MS + 2000));
+      later(INTRO_MS + 2000, () => showRankBeat(res.topo, ""));
 
       // Passo 4 (2.92s): EXPLOSÃO + ONDA DE CHOQUE + FLASH + CARTA REVELADA!
-      UI.packTimers.push(setTimeout(() => {
-        finishReveal();
-      }, INTRO_MS + 2920));
+      later(INTRO_MS + 2920, () => finishReveal());
     }
 
     const nextBtn = $("btn-next-round");

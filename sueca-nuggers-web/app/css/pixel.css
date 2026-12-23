@@ -526,9 +526,30 @@ body.quake #app { animation: quake 0.4s steps(8); }
 #modal-round-end .pack-sparks { overflow: visible; }
 
 #modal-round-end .flip-stage { --ch: min(90cqh, 80cqw, 46dvh); width: calc(var(--ch) * 0.695); height: var(--ch); margin: 0; }
-#modal-round-end .flip-stage.dual { width: calc(var(--ch) * 1.48); }
-#modal-round-end .flip-stage.dual .dual-monte-cards { width: 100%; height: 100%; gap: calc(var(--ch) * 0.08); }
-#modal-round-end .flip-stage.dual .pcard { width: calc(var(--ch) * 0.695); height: var(--ch); }
+#modal-round-end .dual-flip-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.6cqw, 22px);
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+}
+#modal-round-end .dual-flip-row .flip-stage {
+  --ch: min(86cqh, 54cqw, 40dvh);
+  width: calc(var(--ch) * 0.695);
+  height: var(--ch);
+  margin: 0;
+  flex-shrink: 0;
+}
+#modal-round-end .dual-flip-plus {
+  font-family: var(--font-display);
+  font-size: calc(var(--u) * 6.5);
+  line-height: 1;
+  color: var(--gold-bright);
+  text-shadow: 0 4px 0 rgba(0, 0, 0, 0.5);
+  z-index: 5;
+}
 #modal-round-end .flip-front .pcard { width: 100%; height: 100%; padding: calc(var(--ch) * 0.035) calc(var(--ch) * 0.045); --px: 3px; }
 #modal-round-end .pcard-rank { font-size: calc(var(--ch) * 0.23); }
 #modal-round-end .pcard-suit-sm .px-suit { width: calc(var(--ch) * 0.14); height: calc(var(--ch) * 0.14); }
@@ -544,7 +565,7 @@ body.quake #app { animation: quake 0.4s steps(8); }
 #modal-round-end .pack-util-btn { font-family: var(--font-sans); font-size: 0.95rem; padding: 6px 12px; }
 #modal-round-end .stakes-intro.done { display: none; }
 #modal-round-end .stakes-intro { background: none; gap: calc(var(--u) * 4); }
-#modal-round-end .pack-stage:has(.stakes-intro:not(.done)) :is(.flip-stage, .bullseye-emblem) { visibility: hidden; }
+#modal-round-end .pack-stage:has(.stakes-intro:not(.done)) :is(.flip-stage, .dual-flip-row, .bullseye-emblem) { visibility: hidden; }
 #modal-round-end .stakes-duel { width: min(100%, calc(var(--u) * 110)); }
 #modal-round-end .stakes-side span { font-size: max(1.1rem, calc(var(--u) * 4.6)); }
 #modal-round-end .stakes-side strong { font-size: min(calc(var(--u) * 34), 27vw); }
@@ -973,10 +994,6 @@ body.quake #app { animation: quake 0.4s steps(8); }
 .arcade-desc { color: var(--text-muted); font-size: 0.76rem; }
 
 .spectator-banner { --fc: #46c97e; color: #b7ffd2; }
-
-.flip-stage.dual { width: 168px; }
-.dual-monte-cards { display: flex; gap: 8px; align-items: center; justify-content: center; }
-.dual-monte-cards .pcard { width: 76px; height: 110px; }
 
 .win-graph-box {
   background: var(--panel-deep);
