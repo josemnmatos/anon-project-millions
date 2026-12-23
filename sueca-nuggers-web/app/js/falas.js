@@ -36,7 +36,7 @@
       "VAMOOOOS!", "Miau.", "LEBRON!!!", "Say wallahi", "BOMBOCLAT", "Bruhh", "What the sigma?", "Emotional damage! 💔",
     ] },
     { name: "Brawl", secret: "brawl", lines: ["EL PRIMOOO! 👑", "HA HA HA, BOBO! 🃏", "Doce derrota 🍬"] },
-    { name: "Nugget dourado", secret: "nugger", lines: ["NUGGER! 🍗"] },
+    { name: "Nugget dourado", secret: "nugger", lines: ["NIGGER! 🍗"] },
   ];
 
   const DEFAULT_DECK = [
