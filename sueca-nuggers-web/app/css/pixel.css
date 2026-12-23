@@ -637,11 +637,13 @@ body.quake #app { animation: quake 0.4s steps(8); }
 .conq-list .got.tier-1 .px-nugget { filter: saturate(0.75) brightness(0.8); }
 .conq-list .got.tier-2 .px-nugget { filter: grayscale(1) brightness(1.35); }
 .conq-list .got.tier-3 .px-nugget { filter: drop-shadow(0 0 5px var(--gold)); }
+.conq-list .got.tier-4 .px-nugget { filter: hue-rotate(150deg) saturate(0.7) brightness(1.45) drop-shadow(0 0 6px #9ff0ff); }
 .conq-list strong { display: block; font-size: 1.12rem; }
 .conq-list strong small { font-size: 0.8rem; margin-left: 4px; }
 .conq-list .tier-1 small { color: #dc9a63; }
 .conq-list .tier-2 small { color: #d5dcee; }
 .conq-list .tier-3 small { color: var(--gold-bright); }
+.conq-list .tier-4 small { color: #9ff0ff; }
 .conq-list span { display: block; font-size: 0.94rem; }
 .conq-list em { display: block; font-style: normal; font-size: 0.82rem; margin-top: 3px; color: var(--text-muted); }
 .conq-list .win-bar { height: 8px; margin-top: 6px; background: var(--panel-soft); }
@@ -666,6 +668,24 @@ body.quake #app { animation: quake 0.4s steps(8); }
   #screen-lobby .lobby-header { grid-column: 1 / -1; }
   .chat-panel { grid-column: 2; grid-row: 2 / span 2; }
 }
+
+/* Nome clicável: abre o perfil do jogador */
+.name-link {
+  max-width: 100%; padding: 0; border: none; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit;
+  text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.name-link:hover, .name-link:focus-visible { color: var(--gold-bright); }
+.perfil-actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 14px; }
+.perfil-actions button { flex: 1 1 140px; }
+
+/* Mesas públicas */
+.public-rooms { margin-top: 22px; }
+.public-rooms .hist-list { margin-top: 8px; }
+.public-rooms .room-count { width: auto; min-width: 48px; padding: 0 6px; background: #1f8a4c; }
+
+/* O bot joga pelo anfitrião ausente */
+.away-pill { display: inline-flex; align-items: center; gap: 8px; }
 
 /* Amigos */
 .amigo-code { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: var(--panel-deep); padding: 10px 12px; }

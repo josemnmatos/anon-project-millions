@@ -32,6 +32,7 @@
   const APOSTA_MAX = 120; // todos os pontos do baralho; acima de 115 o prémio continua a ser 8
   const BONUS_BULLSEYE = 1; // só no acerto direto (T = B), nunca quando é a última carta a acertar
   const DESEMPATES = ["maior", "todos"];
+  const META = 10; // pontos para ganhar a partida (o modo rápido usa 5)
 
   function seguinte(j) {
     return j === "A" ? "B" : j === "B" ? "C" : "A";
@@ -107,17 +108,18 @@
     return out;
   }
 
-  function vencedoresPartida(pontos, desempate) {
+  function vencedoresPartida(pontos, desempate, meta) {
+    const alvo = meta || META;
     const rule = desempate || "maior";
     if (!DESEMPATES.includes(rule)) {
       throw new Error("Regra de desempate inválida: " + rule);
     }
     const topo = Math.max(pontos.A, pontos.B, pontos.C);
-    if (topo < 10) return [];
+    if (topo < alvo) return [];
     if (rule === "maior") {
       return JOGADORES.filter((j) => pontos[j] === topo);
     }
-    return JOGADORES.filter((j) => pontos[j] >= 10);
+    return JOGADORES.filter((j) => pontos[j] >= alvo);
   }
 
   function secureRandomInt(maxExclusive) {
@@ -178,6 +180,7 @@
       this.config = Object.assign(
         {
           desempate: "maior",
+          meta: META,
           showPoints: false, // false = como na original (pontos das vazas ocultos até ao fim)
           seats: {
             A: { name: "Jogador A", isBot: false, botType: null },
@@ -213,6 +216,7 @@
       this.currentLeader = null;
       this.consecutivePasses = 0;
       this.auctionSkipped = { A: false, B: false, C: false };
+      this.auctionBanned = { A: false, B: false, C: false }; // faltou demasiadas vezes: não aposta mais nesta ronda
       this.forcedAuction = false;
       this.apostador = null;
       this.aposta = null;
@@ -329,6 +333,7 @@
       if (!Number.isInteger(bid) || bid < minBid || bid > APOSTA_MAX) {
         throw new Error("Aposta ilegal: " + bid + " (mínimo " + minBid + ")");
       }
+      if (this.auctionBanned[seat]) throw new Error("Já não podes apostar nesta ronda.");
       this.auctionSkipped[seat] = false;
       this.auctionHistory.push({ seat, bid });
       this.currentBid = bid;
@@ -355,11 +360,18 @@
 
     setAuctionSkip(seat, skip) {
       if (this.phase !== "AUCTION") return;
-      if (!JOGADORES.includes(seat)) return;
+      if (!JOGADORES.includes(seat) || this.auctionBanned[seat]) return;
       this.auctionSkipped[seat] = !!skip;
       if (this.auctionSkipped[seat] && this.currentTurn === seat) {
         this.applyBid(seat, null);
       }
+    }
+
+    /** Tira alguém do leilão até ao fim da ronda. Se todos passarem, o dealer joga a 45 na mesma. */
+    banFromAuction(seat) {
+      if (this.phase !== "AUCTION") return;
+      this.auctionSkipped[seat] = true;
+      this.auctionBanned[seat] = true;
     }
 
     /** Escalões para onde o vencedor do leilão ainda pode subir (vazio nos 45 obrigatórios). */
@@ -563,7 +575,8 @@
         this.roundLogs[this.roundLogs.length - 1].subiu_de = this.raisedFrom;
       }
 
-      const wins = vencedoresPartida(this.scores, this.config.desempate);
+      if (this.config.meta && this.config.meta !== META) this.roundLogs[this.roundLogs.length - 1].meta = this.config.meta;
+      const wins = vencedoresPartida(this.scores, this.config.desempate, this.config.meta);
       if (wins.length > 0) {
         this.winners = wins;
         this.phase = "MATCH_END";
@@ -584,10 +597,12 @@
      * Constrói a Vista estritamente privada para o bot (compatível com bots.js).
      */
     getBotAuctionVista(seat) {
+      // Os bots só conhecem partidas até 10. Faltar 3 pontos é o mesmo numa partida até 5, por isso soma-se a diferença.
+      const extra = META - (this.config.meta || META);
       return {
         eu: seat,
         mao: this.hands[seat].slice(),
-        pontos: [this.scores.A, this.scores.B, this.scores.C],
+        pontos: [this.scores.A + extra, this.scores.B + extra, this.scores.C + extra],
         atual: this.currentBid,
         lider: this.currentLeader,
         passagens: this.consecutivePasses,
@@ -638,6 +653,7 @@
         roundNumber: this.roundNumber,
         desempate: this.config.desempate,
         showPoints: !!this.config.showPoints,
+        meta: this.config.meta || META,
         seats: this.config.seats,
         scores: Object.assign({}, this.scores),
         dealer: this.dealer,
@@ -648,6 +664,7 @@
         currentLeader: this.currentLeader,
         minBid: this.getAuctionMinBid(),
         auctionSkipped: Object.assign({}, this.auctionSkipped),
+        auctionBanned: Object.assign({}, this.auctionBanned),
         forcedAuction: this.forcedAuction,
         apostador: this.apostador,
         aposta: this.aposta,
@@ -726,6 +743,7 @@
     APOSTA_MAX,
     BONUS_BULLSEYE,
     DESEMPATES,
+    META,
     seguinte,
     anterior,
     premio,

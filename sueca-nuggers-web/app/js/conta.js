@@ -21,7 +21,7 @@
   const ITERATIONS = 150000;
   const MAX_MATCHES = 2000;
   const ROUND_KEY = "sueca_nuggers_round_v1"; // vazas da ronda a decorrer (sobrevive a recarregar a página)
-  const TIERS = { 1: "Bronze", 2: T("Prata"), 3: T("Ouro") };
+  const TIERS = { 1: "Bronze", 2: T("Prata"), 3: T("Ouro"), 4: T("Platina") };
 
   let creating = false; // formulário: criar conta ou entrar
   let filter = "tudo"; // tudo | online | treino
@@ -158,7 +158,7 @@
     const num = (x) => (Number.isFinite(x) ? x : 0);
     const str = (x, max) => String(x === undefined || x === null ? "" : x).slice(0, max);
     const arr = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === "object") : []);
-    const person = (p) => ({ code: p.code, name: str(p.name, 18) });
+    const person = (p) => Object.assign({ code: p.code, name: str(p.name, 18) }, F.validToken(p.tok) ? { tok: p.tok } : {});
     try {
       const data = JSON.parse(text);
       const a = data.app === "sueca-nuggers" && data.account;
@@ -167,7 +167,7 @@
       const out = {
         name: a.name, salt: a.salt, hash: a.hash, iterations: a.iterations, created: num(a.created),
         matches: arr(a.matches).filter((m) => typeof m.id === "string").slice(-MAX_MATCHES).map((m) => ({
-          id: m.id, at: num(m.at), online: !!m.online, won: !!m.won, score: num(m.score),
+          id: m.id, at: num(m.at), online: !!m.online, fast: !!m.fast, won: !!m.won, score: num(m.score),
           rivals: arr(m.rivals).slice(0, 2).map((r) => ({ name: str(r.name, 60), score: num(r.score) })),
           rounds: num(m.rounds), bids: num(m.bids), made: num(m.made), bullseyes: num(m.bullseyes), lucky: num(m.lucky),
         })),
@@ -175,6 +175,7 @@
         friends: arr(a.friends).filter((f) => F.validCode(f.code)).map((f) => Object.assign(person(f), { ok: !!f.ok, seen: num(f.seen) })),
         requests: arr(a.requests).filter((r) => F.validCode(r.code)).map(person),
         blocked: (Array.isArray(a.blocked) ? a.blocked : []).filter(F.validCode),
+        asked: (Array.isArray(a.asked) ? a.asked : []).filter(F.validToken).slice(-50),
       };
       for (const c of C.LIST) if (a.unlocked && Number.isFinite(a.unlocked[c.id])) out.unlocked[c.id] = a.unlocked[c.id];
       if (F.validCode(a.friendCode)) out.friendCode = a.friendCode;
@@ -212,6 +213,7 @@
       friends: [...friends.values()],
       requests: [...requests.values()],
       blocked: [...new Set((a.blocked || []).concat(b.blocked || []))].filter((c) => !friends.has(c)).slice(-200),
+      asked: [...new Set((a.asked || []).concat(b.asked || []))].slice(-50),
     });
   }
 
@@ -242,7 +244,7 @@
 
   // --- Conquistas ---
 
-  const careerIds = () => (current() ? C.fromCareer(current().matches).concat(global.SuecaLook.prefs.brawl ? "brawl" : []) : []);
+  const careerIds = () => (current() ? C.fromCareer(current().matches).concat(["brawl", "nugger"].filter((id) => global.SuecaLook.prefs[id])) : []);
 
   /** Guarda as conquistas novas e põe-nas na fila de avisos. */
   function unlock(ids) {
@@ -257,8 +259,8 @@
     for (const id of fresh) pending.push({ conquista: C.LIST.find((a) => a.id === id) });
   }
 
-  /** Chamado ao descobrir o baralho Brawl. Sem conta aberta, a conquista fica para quando a pessoa entrar. */
-  function foundBrawl() {
+  /** Chamado ao descobrir o baralho Brawl ou o nugget dourado. Sem conta aberta, a conquista fica para quando a pessoa entrar. */
+  function foundSecret() {
     unlock(careerIds());
     announce();
   }
@@ -305,6 +307,7 @@
       id,
       at: Date.now(),
       online: state.mode !== "LOCAL",
+      fast: !!state.fast,
       won: state.winners.includes(me),
       score: state.scores[me],
       rivals: E.JOGADORES.filter((s) => s !== me).map((s) => ({ name: state.seats[s].name, score: state.scores[s] })),
@@ -327,6 +330,7 @@
     for (const p of pending) if (!p.conquista) U.showToast(p.text);
     const won = pending.filter((p) => p.conquista).map((p) => p.conquista);
     if (won.length) {
+      U.shareProfile();
       global.SuecaAudio.sfx.bid(6);
       // Várias de uma vez vão num só aviso, para não taparem o resultado
       U.showToast(won.length === 1
@@ -395,7 +399,7 @@
         '<b>' + (m.won ? (I.en ? "W" : "V") : I.en ? "L" : "D") + "</b>" +
         '<span class="hist-main"><strong>' + m.score + T(" pts</strong> contra ") +
           m.rivals.map((r) => U.escapeHtml(I.bot(r.name)) + " " + r.score).join(T(" e ")) +
-        "<small>" + date.format(new Date(m.at)) + " · " + (m.online ? "Online" : T("Treino")) + " · " + m.rounds + (m.rounds === 1 ? T(" ronda") : T(" rondas")) + "</small></span>" +
+        "<small>" + date.format(new Date(m.at)) + " · " + (m.online ? "Online" : T("Treino")) + (m.fast ? T(" · Rápido") : "") + " · " + m.rounds + (m.rounds === 1 ? T(" ronda") : T(" rondas")) + "</small></span>" +
       "</li>"
     ).join("");
 
@@ -420,28 +424,49 @@
     );
   }
 
-  function conquistasHtml(acc) {
-    const got = acc.unlocked || {};
-    const progress = C.progress(acc.matches);
-    const date = new Intl.DateTimeFormat(I.locale, { day: "2-digit", month: "2-digit", year: "numeric" });
+  /** Sempre pela mesma ordem (raridade e depois nome), ganhas ou não, para se poder comparar com a de um amigo.
+   * `mine`: as minhas, quando a lista é de outra pessoa; as secretas só mostram como se fazem a quem já as tem. */
+  function conquistasList(got, foot, progress, mine) {
     const count = C.LIST.filter((a) => got[a.id]).length;
-    // Primeiro as ganhas (mais recentes à frente), depois as que faltam, da mais fácil para a mais difícil
-    const list = C.LIST.slice().sort((a, b) => (got[b.id] || 0) - (got[a.id] || 0) || a.tier - b.tier);
+    const list = C.LIST.slice().sort((a, b) => a.tier - b.tier || T(a.name).localeCompare(T(b.name), I.locale));
     return (
       '<div class="win-rate"><strong>' + count + "/" + C.LIST.length + T("</strong><span>conquistas</span>") +
         '<div class="win-bar empty"><i style="width:' + Math.round((100 * count) / C.LIST.length) + '%"></i></div></div>' +
       '<ul class="conq-list">' + list.map((a) => {
-        const at = got[a.id];
-        const value = progress(a);
-        const foot = at
-          ? T("Conseguida a ") + date.format(new Date(at))
-          : a.goal > 1 ? value + T(" de ") + a.goal : "";
-        return '<li class="tier-' + a.tier + (at ? " got" : "") + '">' + global.SuecaLook.nuggetSvg() +
-          "<div><strong>" + T(a.name) + " <small>" + TIERS[a.tier] + "</small></strong><span>" + (a.secret && !at ? T("Conquista secreta: descobre como se faz") : T(a.desc)) + "</span>" +
-          (!at && a.goal > 1 ? '<div class="win-bar empty"><i style="width:' + (100 * value) / a.goal + '%"></i></div>' : "") +
-          (foot ? "<em>" + foot + "</em>" : "") + "</div></li>";
+        const has = !!got[a.id];
+        const value = progress ? progress(a) : 0;
+        const note = foot(a, has, value);
+        return '<li class="tier-' + a.tier + (has ? " got" : "") + '">' + global.SuecaLook.nuggetSvg() +
+          "<div><strong>" + T(a.name) + " <small>" + TIERS[a.tier] + "</small></strong><span>" + (a.secret && !(mine || got)[a.id] ? T("Conquista secreta: descobre como se faz") : T(a.desc)) + "</span>" +
+          (progress && !has && a.goal > 1 ? '<div class="win-bar empty"><i style="width:' + (100 * value) / a.goal + '%"></i></div>' : "") +
+          (note ? "<em>" + note + "</em>" : "") + "</div></li>";
       }).join("") + "</ul>"
     );
+  }
+
+  function conquistasHtml(acc) {
+    const got = acc.unlocked || {};
+    const date = new Intl.DateTimeFormat(I.locale, { day: "2-digit", month: "2-digit", year: "numeric" });
+    return conquistasList(got, (a, has, value) => (has ? T("Conseguida a ") + date.format(new Date(got[a.id])) : a.goal > 1 ? value + T(" de ") + a.goal : ""), C.progress(acc.matches));
+  }
+
+  /** O que os outros jogadores da mesa podem ver de mim. */
+  async function getProfile(room) {
+    const acc = current();
+    if (!acc) return { acc: false };
+    const s = summary(acc.matches);
+    return {
+      acc: true, got: Object.keys(acc.unlocked || {}), wins: s.wins, played: s.total,
+      tag: acc.friendCode ? await F.tagFor(acc.friendCode, room) : "",
+    };
+  }
+
+  /** Garante que a conta tem código de amigo e está ligada. */
+  async function ensureCode() {
+    if (current().friendCode) return;
+    update((a) => { a.friendCode = F.newCode(); });
+    await F.start();
+    U.shareProfile();
   }
 
   function amigosHtml(acc) {
@@ -695,5 +720,5 @@
     });
   });
 
-  global.SuecaConta = { mergeAccounts, cleanCopy, track, announce, foundBrawl, renderLobbyFriends };
+  global.SuecaConta = { mergeAccounts, cleanCopy, track, announce, foundSecret, renderLobbyFriends, current, conquistasList, ensureCode, getProfile, refreshAmigos };
 })(window);

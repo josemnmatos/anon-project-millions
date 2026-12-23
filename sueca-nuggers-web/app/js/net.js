@@ -107,6 +107,18 @@
     }
   }
 
+  /** Marca deste browser, diferente em cada sala: serve só para quem foi tirado da mesa não voltar noutro separador. */
+  async function deviceTag(room) {
+    const KEY = "sueca_nuggers_device";
+    let id = localStorage.getItem(KEY);
+    if (!id) {
+      id = randomBytesHex(16);
+      localStorage.setItem(KEY, id);
+    }
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id + "|" + room));
+    return Array.from(new Uint8Array(hash).slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
   function defaultBotName(botType, slot, usedBaseNames, keepBaseName) {
     if (keepBaseName && B.formatBotName) {
       return { baseName: keepBaseName, fullName: B.formatBotName(keepBaseName, botType) };
@@ -572,6 +584,91 @@
 
   const CHAT_MAX = 200;
 
+  const FAST = { meta: 5, card: 5, think: 10 }; // modo rápido: pontos para ganhar e segundos (cartas; leilão, trunfo e trocas)
+  const AUCTION_SECONDS = 20; // apostar demora menos do que escolher uma carta
+
+  // Quem deixa acabar o tempo muitas vezes seguidas
+  const IDLE_BOT = "HA-B";
+  const IDLE_TRICKS = 4; // à 4.ª vaza falhada sai da mesa
+  const IDLE_TRICKS_BACK = 2; // depois de voltar, à 2.ª sai de vez
+  const IDLE_BIDS = 4; // à 4.ª aposta falhada fica fora do leilão dessa ronda
+
+  const PUBLIC_TOPIC = TOPIC_NS + "/publicas";
+  const PUBLIC_EVERY = 8000;
+  const PUBLIC_TTL = 21000;
+
+  function configFrom(opts) {
+    const fast = !!opts.fast;
+    return {
+      desempate: opts.desempate || "maior",
+      showPoints: !!opts.showPoints,
+      fast,
+      isPublic: !!opts.isPublic,
+      turnSeconds: fast ? FAST.card : opts.turnSeconds || 0,
+    };
+  }
+
+  /** Perfil que chega de outra pessoa: só passa o que tem a forma certa. */
+  function cleanProfile(p) {
+    const int = (x) => (Number.isInteger(x) && x >= 0 && x < 1e6 ? x : 0);
+    if (!p || typeof p !== "object") return null;
+    return {
+      acc: !!p.acc,
+      got: (Array.isArray(p.got) ? p.got : []).filter((x) => typeof x === "string" && /^[a-z0-9]{1,16}$/.test(x)).slice(0, 60),
+      wins: int(p.wins),
+      played: int(p.played),
+      tag: typeof p.tag === "string" && /^[0-9a-f]{32}$/.test(p.tag) ? p.tag : "",
+      pub: typeof p.pub === "string" ? p.pub.slice(0, 200) : "",
+    };
+  }
+
+  /** Lista das mesas públicas. Não há servidor: cada anfitrião anuncia a sua num tópico comum do seu broker, e quem
+   * está a ver escuta os três. Uma mesa sai da lista quando enche, começa, fecha ou deixa de dar sinal. */
+  function watchPublic(onChange) {
+    const rooms = new Map();
+    const clients = [];
+    let stopped = false;
+    const emit = () => { if (!stopped) onChange([...rooms.values()].sort((a, b) => b.n - a.n || a.since - b.since), clients.some((c) => c.connected)); };
+
+    for (const broker of BROKERS) {
+      const ask = () => client.publish(PUBLIC_TOPIC, { type: "ASK" });
+      const client = new MqttWsClient(broker, {
+        autoReconnect: true,
+        onReconnect: ask,
+        onMessage: (_, text) => {
+          if (stopped || text.length > 600) return;
+          let m;
+          try { m = JSON.parse(text); } catch (_) { return; }
+          if (!m || typeof m.code !== "string" || !/^[A-Z0-9]{5}$/.test(m.code) || brokerForCode(m.code) !== broker) return;
+          if (m.type === "GONE") {
+            if (rooms.delete(m.code)) emit();
+            return;
+          }
+          if (m.type !== "ROOM" || (m.n !== 1 && m.n !== 2)) return;
+          const old = rooms.get(m.code);
+          if (!old && rooms.size >= 40) return;
+          rooms.set(m.code, {
+            code: m.code, name: String(m.name || "").trim().slice(0, 18) || "Anfitrião", n: m.n, fast: !!m.fast,
+            at: Date.now(), since: old ? old.since : Date.now(),
+          });
+          emit();
+        },
+      });
+      clients.push(client);
+      client.connect(6000).then(() => client.subscribe(PUBLIC_TOPIC)).then(() => { if (!stopped) { ask(); emit(); } }).catch(() => client.close());
+    }
+    const timer = setInterval(() => {
+      for (const [code, r] of rooms) if (Date.now() - r.at > PUBLIC_TTL) rooms.delete(code);
+      emit();
+    }, 3000);
+
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      for (const c of clients) c.close();
+    };
+  }
+
   class SessionManager {
     constructor(callbacks) {
       this.cb = callbacks || {};
@@ -592,7 +689,9 @@
       this._guestName = null;
       this._sessionToken = 0;
       this.lobbySeats = null;
-      this.lobbyConfig = { desempate: "maior", showPoints: false, turnSeconds: 0 };
+      this.lobbyConfig = configFrom({});
+      this._resetSocial();
+      this._resetIdle();
       this.cipher = null;
       this._chatPub = null;
       this._chatTimes = {}; // seat -> horas das últimas mensagens
@@ -613,6 +712,7 @@
       this._onPageHide = () => {
         if (!this.mqtt || !this.mqtt.connected || !this.roomCode) return;
         if (this.mode === "ONLINE_HOST") {
+          this._hidePublic();
           this.mqtt.publish(this._topic("room"), { type: "HOST_CLOSED" });
         } else if (this.mode === "ONLINE_GUEST") {
           this.mqtt.publish(this._topic("host"), { type: "LEAVE", clientId: this.clientId });
@@ -622,6 +722,19 @@
         global.addEventListener("beforeunload", this._onBeforeUnload);
         global.addEventListener("pagehide", this._onPageHide);
       }
+    }
+
+    _resetSocial() {
+      this.profiles = {}; // seat -> perfil público de cada pessoa
+      this._banned = new Set(); // clientId e aparelho de quem o anfitrião tirou
+      this._out = {}; // clientId -> { seat, matchId, final } de quem saiu por estar ausente
+      this._device = "";
+      this._shown = false; // está na lista das mesas públicas
+    }
+
+    _resetIdle() {
+      this._idle = {};
+      for (const seat of E.JOGADORES) this._idle[seat] = { tricks: 0, bids: 0, back: false };
     }
 
     _topic(suffix) {
@@ -669,6 +782,7 @@
           isBot: !!s.isBot,
           botType: s.botType || null,
           connected: !!s.connected,
+          away: !!s.away, // anfitrião ausente: o bot joga por ele
         };
       }
       return out;
@@ -692,6 +806,8 @@
           desempate: this.lobbyConfig.desempate,
           showPoints: this.lobbyConfig.showPoints,
           turnSeconds: this.lobbyConfig.turnSeconds || 0,
+          fast: !!this.lobbyConfig.fast,
+          isPublic: !!this.lobbyConfig.isPublic,
           seats: seatsPub,
           canStart: this._canStartLobby(),
         };
@@ -702,6 +818,7 @@
       view.roomCode = this.roomCode;
       view.seats = seatsPub;
       view.canStart = true;
+      view.fast = !!this.lobbyConfig.fast;
       view.turnSeconds = this.lobbyConfig.turnSeconds || 0;
       // Tempo que falta, e não a hora: os relógios dos aparelhos podem não estar certos
       view.turnLeft = this._turnKey ? Math.max(0, this._turnEndsAt - Date.now()) : null;
@@ -709,11 +826,25 @@
       return view;
     }
 
+    /** Segundos para a jogada atual (0 = sem limite). */
+    _turnLimit(phase) {
+      const base = this.lobbyConfig.turnSeconds || 0;
+      if (!base) return 0;
+      if (this.lobbyConfig.fast) return phase === "PLAY" ? FAST.card : FAST.think;
+      return phase === "AUCTION" ? Math.min(base, AUCTION_SECONDS) : base;
+    }
+
+    /** Quem joga por esta cadeira é um bot? (também quando o anfitrião está ausente) */
+    _botPlays(seat) {
+      const cfg = this.match && this.match.config.seats[seat];
+      return !!cfg && (cfg.isBot || !!cfg.away);
+    }
+
     /** Liga o relógio quando começa a vez de uma pessoa. Só corre em quem manda na mesa. */
     _updateTurnClock() {
       const m = this.match;
-      const limit = this.lobbyConfig.turnSeconds || 0;
-      const waiting = m && limit && ["AUCTION", "TRUMP", "EXCHANGE", "PLAY"].includes(m.phase) && !this.lobbySeats[m.currentTurn].isBot;
+      const limit = m ? this._turnLimit(m.phase) : 0;
+      const waiting = limit && ["AUCTION", "TRUMP", "EXCHANGE", "PLAY"].includes(m.phase) && !this.lobbySeats[m.currentTurn].isBot && !this.lobbySeats[m.currentTurn].away;
       const key = waiting
         ? [m.matchId, m.roundNumber, m.phase, m.currentTurn, m.auctionHistory.length, m.allPlaysFlat.length].join("|")
         : "";
@@ -730,14 +861,182 @@
     /** Acabou o tempo: passa no leilão, não troca cartas e, no resto, decide o bot Equilibrado. */
     _timeUp(seat) {
       const m = this.match;
+      const phase = m.phase;
       const action =
         m.phase === "AUCTION" ? { kind: "PASS" } :
         m.phase === "TRUMP" ? { kind: "TRUMP", suit: B.decideTrump("HA-B", m.hands[seat]) } :
         m.phase === "EXCHANGE" ? { kind: "EXCHANGE", discards: [] } :
         { kind: "PLAY_CARD", card: B.decidePlay("HA-B", m.getBotPlayVista(seat)) };
-      this._timeout = { seat, key: this._turnKey };
+      const idle = this._idle[seat];
+      // Aviso na penúltima oportunidade
+      const last = phase === "PLAY" && this.mode === "ONLINE_HOST" && seat !== "A" && idle.tricks + 2 === (idle.back ? IDLE_TRICKS_BACK : IDLE_TRICKS);
+      this._timeout = { seat, key: this._turnKey, last };
       this._handleAction(seat, action);
       this._timeout = null;
+      this._countMiss(seat, phase);
+    }
+
+    /** Conta as jogadas falhadas seguidas; jogar a tempo põe a conta a zero (em _handleAction). */
+    _countMiss(seat, phase) {
+      const idle = this._idle[seat];
+      if (phase === "AUCTION") {
+        idle.bids += 1;
+        if (idle.bids >= IDLE_BIDS && this.match.phase === "AUCTION") {
+          this.match.banFromAuction(seat);
+          this._emitState();
+        }
+      } else if (phase === "PLAY" && this.mode === "ONLINE_HOST") {
+        idle.tricks += 1;
+        if (idle.tricks >= (idle.back ? IDLE_TRICKS_BACK : IDLE_TRICKS)) this._removeIdle(seat);
+      }
+    }
+
+    /** O bot Equilibrado fica no lugar de quem está ausente. A partida corre no browser do anfitrião, por isso esse não sai. */
+    _removeIdle(seat) {
+      const idle = this._idle[seat];
+      const s = this.lobbySeats[seat];
+      idle.tricks = 0;
+      if (seat === "A") {
+        s.away = true;
+      } else {
+        const id = s.clientId;
+        const final = idle.back;
+        this._out[id] = { seat, matchId: this.match.matchId, final };
+        this._sendOut(seat, {
+          reason: "IDLE",
+          canReturn: !final,
+          message: final ? "Voltaste a faltar: ficaste fora desta partida." : "Ficaste ausente e o bot está a jogar por ti. Podes voltar uma vez.",
+        });
+        this._seatBot(seat, IDLE_BOT, { name: s.name, clientId: id });
+      }
+      this._seatsChanged();
+    }
+
+    /** Anfitrião de volta: deixa de ser o bot a jogar por ele. */
+    comeBack() {
+      if (this.mode !== "ONLINE_HOST" || !this.lobbySeats.A.away) return;
+      this.lobbySeats.A.away = false;
+      this._idle.A.tricks = 0;
+      this._seatsChanged();
+    }
+
+    _seatsChanged() {
+      if (this.match) this.match.config.seats = this._publicSeats();
+      this._emitState();
+      this._driveBotsIfNeeded();
+    }
+
+    /** Avisa a pessoa de que saiu e esquece-a. */
+    _sendOut(seat, extra) {
+      const g = this.guestPeers[seat];
+      if (g && this.mqtt && this.mqtt.connected) {
+        this.mqtt.publish(this._topic("to/" + g.clientId), Object.assign({ type: "KICKED" }, extra));
+      }
+      delete this.guestPeers[seat];
+    }
+
+    /** `standIn`: a pessoa por quem o bot joga (fica com o nome dela, para se perceber quem é). */
+    _seatBot(seat, botType, standIn) {
+      const other = this.lobbySeats[seat === "B" ? "C" : "B"];
+      const picked = standIn
+        ? { baseName: standIn.name, fullName: B.formatBotName(standIn.name, botType) }
+        : defaultBotName(botType, seat, other && other.botBaseName ? [other.botBaseName] : []);
+      delete this.profiles[seat];
+      this.lobbySeats[seat] = {
+        name: picked.fullName, isBot: true, botType, botBaseName: picked.baseName, connected: true, clientId: null,
+        standIn: standIn ? standIn.clientId : null,
+      };
+    }
+
+    /** Anfitrião tira uma pessoa, que não volta a entrar nesta sala. A meio da partida fica um bot no lugar. */
+    removePlayer(seat) {
+      const s = this.mode === "ONLINE_HOST" && seat !== "A" && this.lobbySeats[seat];
+      if (!s || s.isBot || !s.clientId) return;
+      this._banned.add(s.clientId);
+      if (s.device) this._banned.add(s.device);
+      this._sendOut(seat, { reason: "HOST", message: "Foste removido da mesa pelo anfitrião." });
+      if (this.match) this._seatBot(seat, IDLE_BOT);
+      else {
+        delete this.profiles[seat];
+        this.lobbySeats[seat] = { name: "À espera...", isBot: false, botType: null, connected: false, clientId: null };
+      }
+      this._seatsChanged();
+    }
+
+    // --- Mesas públicas (anfitrião) ---
+
+    _announcePublic() {
+      if (this.mode !== "ONLINE_HOST" || !this.lobbyConfig.isPublic || !this.mqtt || !this.roomCode) return;
+      const n = E.JOGADORES.filter((s) => this.lobbySeats[s].isBot || this.lobbySeats[s].connected).length;
+      if (this.match || n > 2) {
+        this._hidePublic();
+        return;
+      }
+      this._shown = true;
+      this.mqtt.publish(PUBLIC_TOPIC, { type: "ROOM", code: this.roomCode, name: this.lobbySeats.A.name, n, fast: !!this.lobbyConfig.fast });
+    }
+
+    _hidePublic() {
+      if (this._shown && this.mqtt) this.mqtt.publish(PUBLIC_TOPIC, { type: "GONE", code: this.roomCode });
+      this._shown = false;
+    }
+
+    // --- Perfis e pedidos de amizade (cifrados com a chave da sala; o pedido, só para quem o recebe) ---
+
+    /** Envia o meu perfil à sala. Chamado ao entrar e quando ganho conquistas. */
+    async shareProfile() {
+      const cipher = this.cipher;
+      if (!this.chatReady() || !this.cb.getProfile || (this.mode === "ONLINE_GUEST" && !this._joined)) return;
+      const mine = cleanProfile(await this.cb.getProfile(this.roomCode));
+      if (!mine || cipher !== this.cipher) return;
+      mine.pub = await cipher.publicKey();
+      if (this.mode === "ONLINE_HOST") {
+        this.profiles.A = mine;
+        this._sendProfiles();
+      } else {
+        const data = await cipher.seal(mine);
+        if (cipher === this.cipher) this.mqtt.publish(this._topic("host"), { type: "PROFILE", clientId: this.clientId, data });
+      }
+    }
+
+    _sendProfiles() {
+      const cipher = this.cipher;
+      if (this.cb.onProfiles) this.cb.onProfiles();
+      cipher.seal(this.profiles).then((data) => {
+        if (cipher === this.cipher && this.mqtt) this.mqtt.publish(this._topic("room"), { type: "PROFILES", data });
+      }).catch(() => {});
+    }
+
+    /** Manda o meu código de amigo a uma só pessoa. Nem os brokers nem o resto da mesa o conseguem ler. */
+    async sendFriend(seat, body) {
+      const cipher = this.cipher;
+      const to = this.profiles[seat];
+      if (!to || !to.pub || !this.chatReady() || !this.mqtt || !this.mqtt.connected) return false;
+      try {
+        const data = await cipher.seal(body, await cipher._shared(to.pub));
+        if (cipher !== this.cipher) return false;
+        if (this.mode === "ONLINE_HOST") this._relayFriend("A", seat, data);
+        else this.mqtt.publish(this._topic("host"), { type: "FRIEND", clientId: this.clientId, to: seat, data });
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    _relayFriend(from, to, data) {
+      if (from === to || typeof data !== "string" || data.length > 1000) return;
+      if (to === "A") this._onFriend(from, data);
+      else if (this.guestPeers[to]) this.mqtt.publish(this._topic("to/" + this.guestPeers[to].clientId), { type: "FRIEND", from, data });
+    }
+
+    async _onFriend(from, data) {
+      const cipher = this.cipher;
+      const p = this.profiles[from];
+      if (!cipher || !p || !p.pub) return;
+      try {
+        const body = await cipher.open(data, await cipher._shared(p.pub));
+        if (cipher === this.cipher && body && this.cb.onFriend) this.cb.onFriend(from, body);
+      } catch (_) {}
     }
 
     // --- Conversa da sala (só antes de a partida começar, para ninguém combinar jogadas) ---
@@ -792,10 +1091,17 @@
         if (msg.type === "CHAT_KEY") {
           await cipher.unwrap(msg);
           if (cipher === this.cipher && this.cb.onChatReady) this.cb.onChatReady();
+          this.shareProfile();
           return;
         }
         const body = await cipher.open(msg.data);
         if (cipher !== this.cipher || !body) return;
+        if (msg.type === "PROFILES") {
+          this.profiles = {};
+          for (const seat of E.JOGADORES) if (cleanProfile(body[seat])) this.profiles[seat] = cleanProfile(body[seat]);
+          if (this.cb.onProfiles) this.cb.onProfiles();
+          return;
+        }
         if (E.JOGADORES.includes(body.seat) && typeof body.text === "string" && this.cb.onChat) {
           this.cb.onChat(body.seat, body.text.slice(0, CHAT_MAX));
         }
@@ -807,6 +1113,7 @@
       this._stateSeq += 1;
       this._updateTurnClock();
       if (this.mode === "LOCAL") this._savePractice();
+      else this._announcePublic();
       const hostView = this._buildHostOrLocalView("A");
       if (this.cb.onState) this.cb.onState(hostView);
 
@@ -860,6 +1167,7 @@
       let sentBye = false;
       if (!silent && this.mqtt && this.mqtt.connected && this.roomCode) {
         if (this.mode === "ONLINE_HOST") {
+          this._hidePublic();
           sentBye = this.mqtt.publish(this._topic("room"), { type: "HOST_CLOSED" });
         } else if (this.mode === "ONLINE_GUEST") {
           sentBye = this.mqtt.publish(this._topic("host"), { type: "LEAVE", clientId: this.clientId });
@@ -880,6 +1188,8 @@
       this.cipher = null;
       this._chatPub = null;
       this._chatTimes = {};
+      this._resetSocial();
+      this._resetIdle();
       this._emitConnecting(false, "");
     }
 
@@ -893,11 +1203,7 @@
       const botB = opts.botB || "HA-P2-DAG";
       const botC = opts.botC || "HA-B";
 
-      this.lobbyConfig = {
-        desempate: opts.desempate || "maior",
-        showPoints: !!opts.showPoints,
-        turnSeconds: opts.turnSeconds || 0,
-      };
+      this.lobbyConfig = configFrom(opts);
       const pickB = defaultBotName(botB, "B", []);
       const pickC = defaultBotName(botC, "C", [pickB.baseName]);
       this.lobbySeats = {
@@ -909,6 +1215,7 @@
       this.match = new E.MatchController({
         desempate: this.lobbyConfig.desempate,
         showPoints: this.lobbyConfig.showPoints,
+        meta: this.lobbyConfig.fast ? FAST.meta : E.META,
         seats: this._publicSeats(),
       });
       this.match.startMatch();
@@ -969,11 +1276,7 @@
       this.mySeat = "A";
       const playerName = (opts.playerName || "Anfitrião").trim().slice(0, 18) || "Anfitrião";
 
-      this.lobbyConfig = {
-        desempate: opts.desempate || "maior",
-        showPoints: !!opts.showPoints,
-        turnSeconds: opts.turnSeconds || 0,
-      };
+      this.lobbyConfig = configFrom(opts);
       this.lobbySeats = {
         A: { name: playerName, isBot: false, botType: null, connected: true, clientId: this.clientId },
         B: { name: "À espera...", isBot: false, botType: null, connected: false, clientId: null },
@@ -1060,6 +1363,13 @@
         if (changed) this._emitState();
       });
 
+      if (this.lobbyConfig.isPublic) {
+        await this.mqtt.subscribe(PUBLIC_TOPIC); // para responder a quem abre a lista
+        if (this._sessionToken !== token) return;
+        this._every(PUBLIC_EVERY, () => this._announcePublic());
+      }
+      this.shareProfile();
+
       this._emitConnecting(false, "");
       this._emitStatus(T("Sala ") + this.roomCode + T(" pronta! Partilha o link ou o código."), false);
       this._emitState();
@@ -1075,8 +1385,15 @@
       }
       if (!msg || typeof msg !== "object") return;
 
+      if (topic === PUBLIC_TOPIC) {
+        if (msg.type === "ASK" && Date.now() - (this._asked || 0) > 1000) {
+          this._asked = Date.now();
+          this._announcePublic();
+        }
+        return;
+      }
       if (msg.type === "JOIN") {
-        this._assignGuestSeat(msg.name, msg.clientId);
+        this._assignGuestSeat(msg.name, msg.clientId, msg.device);
         this._sendChatKey(msg.clientId, msg.pub);
         return;
       }
@@ -1104,6 +1421,15 @@
       } else if (msg.type === "CHAT" && this.cipher) {
         const cipher = this.cipher;
         cipher.open(msg.data).then((text) => { if (cipher === this.cipher) this._postChat(seat, text); }).catch(() => {});
+      } else if (msg.type === "PROFILE" && this.cipher) {
+        const cipher = this.cipher;
+        cipher.open(msg.data).then((body) => {
+          if (cipher !== this.cipher || this._seatForClientId(msg.clientId) !== seat || !cleanProfile(body)) return;
+          this.profiles[seat] = cleanProfile(body);
+          this._sendProfiles();
+        }).catch(() => {});
+      } else if (msg.type === "FRIEND" && E.JOGADORES.includes(msg.to)) {
+        this._relayFriend(seat, msg.to, msg.data);
       } else if (msg.type === "LEAVE") {
         this._handleGuestLeave(seat, msg.clientId);
       }
@@ -1129,20 +1455,36 @@
         if (!this.match) {
           this.lobbySeats[seat].name = "À espera...";
           this.lobbySeats[seat].clientId = null;
+          delete this.profiles[seat];
         }
       }
       this._emitStatus(oldName + T(" saiu da mesa."), false);
       this._emitState();
     }
 
-    _assignGuestSeat(rawName, guestClientId) {
+    _assignGuestSeat(rawName, guestClientId, rawDevice) {
       if (!guestClientId || typeof guestClientId !== "string") return;
       const name = String(rawName || "Amigo").trim().slice(0, 18) || "Amigo";
+      const device = typeof rawDevice === "string" ? rawDevice.slice(0, 64) : "";
+      const refuse = (message) => this.mqtt.publish(this._topic("to/" + guestClientId), { type: "ERROR", fatal: true, message });
+      if (this._banned.has(guestClientId) || (device && this._banned.has(device))) {
+        refuse("O anfitrião tirou-te desta mesa.");
+        return;
+      }
       let assigned = null;
       let isReconnect = false;
 
+      // 0. Quem saiu por estar ausente volta para o lugar que o bot guardou, uma vez por partida
+      const out = this._out[guestClientId];
+      const sameMatch = !!out && !!this.match && this.match.matchId === out.matchId;
+      if (sameMatch && out.final) {
+        refuse("Ficaste ausente vezes de mais. Já não podes voltar a esta partida.");
+        return;
+      }
+      if (out && this.lobbySeats[out.seat].standIn === guestClientId) assigned = out.seat;
+
       // 1. Reconexão se o mesmo clientId já tinha cadeira
-      for (const seat of ["B", "C"]) {
+      if (!assigned) for (const seat of ["B", "C"]) {
         const s = this.lobbySeats[seat];
         if (!s.isBot && s.clientId && s.clientId === guestClientId) {
           assigned = seat;
@@ -1162,12 +1504,12 @@
       }
 
       if (!assigned) {
-        this.mqtt.publish(this._topic("to/" + guestClientId), {
-          type: "ERROR",
-          fatal: true,
-          message: "A mesa já está cheia (3 jogadores).",
-        });
+        refuse("A mesa já está cheia (3 jogadores).");
         return;
+      }
+      if (!isReconnect) {
+        this._idle[assigned] = { tricks: 0, bids: 0, back: sameMatch };
+        delete this.profiles[assigned];
       }
 
       this.guestPeers[assigned] = {
@@ -1181,6 +1523,7 @@
         botType: null,
         connected: true,
         clientId: guestClientId,
+        device,
       };
       if (this.match) {
         this.match.config.seats = this._publicSeats();
@@ -1213,6 +1556,7 @@
           }
           delete this.guestPeers[seat];
         }
+        delete this.profiles[seat];
         const bt = botType || "HA-P2-DAG";
         const otherSeat = seat === "B" ? "C" : "B";
         const otherBase = this.lobbySeats[otherSeat] && this.lobbySeats[otherSeat].botBaseName;
@@ -1260,8 +1604,10 @@
       this.match = new E.MatchController({
         desempate: this.lobbyConfig.desempate,
         showPoints: this.lobbyConfig.showPoints,
+        meta: this.lobbyConfig.fast ? FAST.meta : E.META,
         seats: this._publicSeats(),
       });
+      this._resetIdle();
       this.match.startMatch();
       this._emitState();
       this._driveBotsIfNeeded();
@@ -1332,7 +1678,10 @@
 
       if (RoomCipher.available()) {
         this.cipher = new RoomCipher();
-        try { this._chatPub = await this.cipher.publicKey(); } catch (_) {}
+        try {
+          this._chatPub = await this.cipher.publicKey();
+          this._device = await deviceTag(cleanCode);
+        } catch (_) {}
         if (this._sessionToken !== token) return;
       }
 
@@ -1372,6 +1721,7 @@
         name: this._guestName || "Amigo",
         clientId: this.clientId,
         pub: this._chatPub,
+        device: this._device,
       });
     }
 
@@ -1424,16 +1774,20 @@
         }
       } else if (msg.type === "EMOTE") {
         this._emitEmote(msg.seat, msg.text);
-      } else if (msg.type === "CHAT" || msg.type === "CHAT_KEY") {
+      } else if (msg.type === "FRIEND" && E.JOGADORES.includes(msg.from) && typeof msg.data === "string") {
+        this._onFriend(msg.from, msg.data);
+      } else if (msg.type === "CHAT" || msg.type === "CHAT_KEY" || msg.type === "PROFILES") {
         this._onChatPacket(msg);
       } else if (msg.type === "HOST_CLOSED") {
         this.destroy(true);
         this._emitStatus(T("O anfitrião fechou a sala."), true);
         if (this.cb.onState) this.cb.onState(null);
       } else if (msg.type === "KICKED") {
+        const room = this.roomCode;
         this.destroy(true);
         this._emitStatus(msg.message || T("Foste removido da mesa pelo anfitrião."), true);
         if (this.cb.onState) this.cb.onState(null);
+        if (msg.canReturn && this.cb.onCanReturn) this.cb.onCanReturn(room);
       } else if (msg.type === "ERROR") {
         this._emitStatus(msg.message || T("Erro na sala."), true);
         if (msg.fatal) {
@@ -1459,6 +1813,7 @@
         return;
       }
       if (this.mode === "LOCAL" || this.mode === "ONLINE_HOST") {
+        this.comeBack();
         this._handleAction(this.mySeat, action);
       }
     }
@@ -1514,6 +1869,7 @@
           this.match.applyExchange(seat, action.discards || []);
         } else if (action.kind === "PLAY_CARD") {
           const res = this.match.applyPlay(seat, action.card);
+          if (!this._timeout) this._idle[seat].tricks = 0;
           this._emitState();
           if (res && res.trickComplete) {
             this._scheduleTrickAdvance();
@@ -1525,9 +1881,11 @@
           }
         } else if (action.kind === "REMATCH") {
           if (this.match.phase === "MATCH_END" && seat === "A") {
+            this._resetIdle();
             this.match.startMatch();
           }
         }
+        if (!this._timeout && ["BID", "PASS", "PASS_ALL"].includes(action.kind)) this._idle[seat].bids = 0;
         this._emitState();
         this._driveBotsIfNeeded();
       } catch (err) {
@@ -1545,6 +1903,14 @@
     _driveBotsIfNeeded() {
       if (!this.match) return;
       const phase = this.match.phase;
+      // Com o anfitrião ausente ninguém carregava em "Próxima Ronda"
+      if (phase === "ROUND_END" && this._botPlays("A")) {
+        const round = this.match.roundNumber;
+        this._after(12000, () => {
+          if (this.match && this.match.phase === "ROUND_END" && this.match.roundNumber === round && this._botPlays("A")) this._handleAction("A", { kind: "NEXT_ROUND" });
+        });
+        return;
+      }
       if (phase !== "AUCTION" && phase !== "TRUMP" && phase !== "EXCHANGE" && phase !== "PLAY") {
         return;
       }
@@ -1554,7 +1920,7 @@
       if (!seatCfg) return;
 
       // Se um jogador humano escolheu "Passar até ao fim do leilão", passa automaticamente na sua vez
-      if (!seatCfg.isBot) {
+      if (!this._botPlays(turnSeat)) {
         if (phase === "AUCTION" && this.match.auctionSkipped && this.match.auctionSkipped[turnSeat]) {
           this._after(320, () => {
             if (
@@ -1571,11 +1937,11 @@
         return;
       }
 
-      const botType = seatCfg.botType || "HA-B";
+      const botType = seatCfg.botType || IDLE_BOT;
       const delay = phase === "PLAY" ? 650 : phase === "AUCTION" ? 700 : 850;
 
       this._after(delay, () => {
-        if (!this.match || this.match.phase !== phase || this.match.currentTurn !== turnSeat) {
+        if (!this.match || this.match.phase !== phase || this.match.currentTurn !== turnSeat || !this._botPlays(turnSeat)) {
           return;
         }
         if (phase === "AUCTION") {
@@ -1618,5 +1984,6 @@
     generateRoomCode,
     defaultBotName,
     readPracticeSave,
+    watchPublic,
   };
 })(window);

@@ -24,6 +24,7 @@
     actionLocked: false,
     packTimers: [],
     sfxMuted: false,
+    muted: {}, // seat -> nome de quem silenciei nesta sala (só para mim)
     shownTrickCards: new Set(), // cartas da vaza já animadas (para não repetir a animação)
   };
 
@@ -129,6 +130,34 @@
     for (const id of ["screen-home", "screen-lobby", "screen-table"]) {
       $(id).classList.toggle("active", id === "screen-" + name);
     }
+    syncPublicList();
+  }
+
+  // --- Mesas públicas: só há ligação enquanto a página "Entrar" está à vista ---
+
+  function syncPublicList() {
+    const busy = UI.session && UI.session.mode !== "IDLE";
+    const want = !busy && $("screen-home").classList.contains("active") && $("tab-join").classList.contains("active");
+    if (want && !UI.stopPublic) {
+      renderPublicRooms([], false);
+      UI.stopPublic = N.watchPublic(renderPublicRooms);
+    } else if (!want && UI.stopPublic) {
+      UI.stopPublic();
+      UI.stopPublic = null;
+    }
+  }
+
+  function renderPublicRooms(rooms, connected) {
+    const html = rooms.length
+      ? '<ul class="hist-list">' + rooms.map((r) =>
+          '<li><b class="room-count">' + r.n + '/3</b><span class="hist-main"><strong>' + T("Mesa de ") + escapeHtml(r.name) + "</strong><small>" +
+            (r.fast ? T("Modo rápido") : T("Partida normal")) + "</small></span>" +
+            '<button type="button" class="btn-primary btn-sm" data-room="' + r.code + '">' + T("Entrar") + "</button></li>").join("") + "</ul>"
+      : '<p class="conta-note">' + (connected ? T("Não há mesas públicas abertas agora. Cria tu uma!") : T("À procura de mesas...")) + "</p>";
+    const box = $("public-rooms");
+    if (box.dataset.html === html) return;
+    box.dataset.html = html;
+    box.innerHTML = html;
   }
 
   function escapeHtml(s) {
@@ -138,6 +167,16 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
+
+  /** Nome de quem está na cadeira; o das outras pessoas é um botão que abre o perfil. */
+  function nameHtml(state, seat, cls) {
+    const cfg = state.seats[seat];
+    const name = escapeHtml(seatName(state, seat)) + (isMuted(seat) ? " 🔇" : "");
+    if (cfg.isBot || !cfg.connected || seat === state.viewerSeat) return '<span class="' + cls + '">' + name + "</span>";
+    return '<button type="button" class="name-link ' + cls + '" data-profile="' + seat + T('" title="Ver perfil">') + name + "</button>";
+  }
+
+  const isMuted = (seat) => !!UI.state && !!UI.state.seats[seat] && UI.muted[seat] === UI.state.seats[seat].name;
 
   function seatName(state, seat) {
     if (!state || !state.seats || !state.seats[seat]) return seat;
@@ -291,6 +330,7 @@
         document.querySelectorAll(".tab-pane").forEach((p) => {
           p.classList.toggle("active", p.id === "tab-" + tab);
         });
+        syncPublicList();
       });
     });
 
@@ -317,8 +357,14 @@
       $("practice-rule-desc").textContent =
         e.target.value === "maior"
           ? T("Vence a maior pontuação")
-          : T("Partilha de vitória com ≥ 10 pts");
+          : T("Ganham todos os que chegarem à meta");
     });
+    // No modo rápido o tempo é sempre o mesmo
+    for (const kind of ["practice", "online"]) {
+      $("select-" + kind + "-pace").addEventListener("change", (e) => {
+        $("select-" + kind + "-time").disabled = e.target.value === "fast";
+      });
+    }
 
     // Iniciar Practice Mode
     $("btn-start-practice").addEventListener("click", () => {
@@ -332,6 +378,7 @@
         desempate: $("select-practice-rule").value,
         showPoints: $("select-practice-points").value === "visible",
         turnSeconds: Number($("select-practice-time").value),
+        fast: $("select-practice-pace").value === "fast",
       });
     });
 
@@ -345,10 +392,18 @@
         desempate: $("select-online-rule").value,
         showPoints: $("select-online-points").value === "visible",
         turnSeconds: Number($("select-online-time").value),
+        fast: $("select-online-pace").value === "fast",
+        isPublic: $("select-online-public").value === "public",
       });
     });
 
     // Entrar numa Mesa Online
+    $("public-rooms").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-room]");
+      if (!btn) return;
+      $("input-room-code").value = btn.dataset.room;
+      triggerJoin();
+    });
     const triggerJoin = () => {
       const name = $("input-player-name").value.trim() || T("Amigo");
       const code = N.parseRoomCode($("input-room-code").value);
@@ -412,6 +467,10 @@
         ? T("És o anfitrião: se saíres, a partida acaba para todos. Queres sair?")
         : T("Queres sair da partida atual e voltar ao menu?");
       if (confirm(question)) leaveToHome();
+    });
+
+    $("my-meta-row").addEventListener("click", (e) => {
+      if (e.target.closest("[data-come-back]")) UI.session.comeBack();
     });
 
     // Folha de jogo (marcador ou botão ☰)
@@ -529,6 +588,8 @@
     const prev = UI.state;
     UI.state = state;
     if (state && typeof state.turnLeft === "number") UI.turnEndsAt = Date.now() + state.turnLeft;
+    if (!state || !prev || prev.roomCode !== state.roomCode) UI.muted = {};
+    global.SuecaPerfil.onState(prev, state);
 
     if (!state) {
       clearPackTimers();
@@ -577,8 +638,24 @@
     if (state.timeout && UI.lastTimeoutKey !== state.timeout.key) {
       UI.lastTimeoutKey = state.timeout.key;
       showToast(state.timeout.seat === state.viewerSeat
-        ? T("Acabou o teu tempo! O jogo decidiu por ti.")
+        ? (state.timeout.last ? T("Acabou o teu tempo! Se faltares à próxima vaza, sais da mesa.") : T("Acabou o teu tempo! O jogo decidiu por ti."))
         : T("Acabou o tempo de ") + shortName(state, state.timeout.seat) + ".");
+    }
+
+    // Alguém saiu e ficou um bot, ou voltou
+    if (prev && prev.matchId === state.matchId) {
+      for (const seat of E.JOGADORES) {
+        const was = prev.seats[seat];
+        const now = state.seats[seat];
+        if (seat !== state.viewerSeat && ((!was.isBot && now.isBot) || (!was.away && now.away))) {
+          showToast(was.name + T(" saiu do jogo: agora joga um bot."));
+        } else if (seat !== state.viewerSeat && state.mode === "ONLINE_GUEST" && ((was.isBot && !now.isBot) || (was.away && !now.away))) {
+          showToast(now.name + T(" voltou ao jogo!"));
+        }
+      }
+      if (!prev.auctionBanned[state.viewerSeat] && state.auctionBanned[state.viewerSeat]) {
+        showToast(T("Faltaste a 4 apostas seguidas: nesta ronda já não podes apostar."), true);
+      }
     }
 
     // Toasts de eventos importantes (ex.: Todos Passam -> Sorteio 45)
@@ -604,7 +681,8 @@
     $("lobby-rule-pill").textContent =
       T("Regra: ") + (state.desempate === "maior" ? T("Maior") : T("Todos")) +
       (state.showPoints ? T(" · Pts visíveis") : T(" · Pts escondidos")) +
-      (state.turnSeconds ? " · " + state.turnSeconds + " s" : "");
+      (state.fast ? T(" · Rápido, até aos 5") : state.turnSeconds ? " · " + state.turnSeconds + " s" : "") +
+      (state.isPublic ? T(" · Pública") : "");
 
     const isHost = state.mode === "ONLINE_HOST";
     $("lobby-host-controls").classList.toggle("hidden", !isHost);
@@ -630,7 +708,8 @@
             (cfg.isBot
               ? '<select class="compact-select seat-bot-select" data-seat="' + seat + '" style="min-width:110px">' + botOptions + "</select>" +
                 '<button class="btn-ghost btn-sm seat-toggle-human" data-seat="' + seat + T('" type="button">Abrir p/ Amigo</button>')
-              : '<button class="btn-secondary btn-sm seat-toggle-bot" data-seat="' + seat + T('" type="button">+ Por Bot</button>')) +
+              : (cfg.connected ? '<button class="btn-ghost btn-sm" data-kick="' + seat + T('" type="button">Tirar</button>') : "") +
+                '<button class="btn-secondary btn-sm seat-toggle-bot" data-seat="' + seat + T('" type="button">+ Por Bot</button>')) +
           "</div>";
       } else {
         controlsHtml = '<span class="pill-badge">' + roleDesc + "</span>";
@@ -639,7 +718,7 @@
       row.innerHTML =
         '<div class="lobby-seat-info">' +
           '<span class="seat-dot ' + dotCls + '"></span>' +
-          '<div><strong>' + escapeHtml(seatName(state, seat)) + T('</strong><div style="font-size:0.75rem;color:var(--text-muted)">Cadeira ') + seat + " · " + roleDesc + "</div></div>" +
+          '<div style="min-width:0"><strong>' + nameHtml(state, seat, "") + T('</strong><div style="font-size:0.75rem;color:var(--text-muted)">Cadeira ') + seat + " · " + roleDesc + "</div></div>" +
         "</div>" +
         controlsHtml;
 
@@ -693,7 +772,7 @@
     sb.innerHTML = E.JOGADORES.map((seat) => {
       const pts = state.scores[seat];
       const isMe = seat === state.viewerSeat;
-      const cls = "score-pill" + (isMe ? " me" : "") + (pts >= 8 ? " danger-near" : "");
+      const cls = "score-pill" + (isMe ? " me" : "") + (pts >= state.meta - 2 ? " danger-near" : "");
       let rawName = shortName(state, seat);
       if (isNarrow) {
         rawName = rawName.replace(/^Bot\s+/i, "").slice(0, 6);
@@ -759,7 +838,9 @@
 
     const dealerHtml = state.dealer === seat ? T('<span class="dealer-badge" title="Dealer: começa o leilão e joga a 45 se ninguém apostar">D</span>') : "";
     let roleHtml = "";
-    if (state.apostador) {
+    if (cfg.away) {
+      roleHtml = T('<span class="role-tag defensor">Ausente</span>');
+    } else if (state.apostador) {
       roleHtml = state.apostador === seat
         ? T('<span class="role-tag apostador">Apostador</span>')
         : T('<span class="role-tag defensor">Defesa</span>');
@@ -787,11 +868,11 @@
     container.innerHTML =
       emoteHtml +
       '<div class="opp-top">' +
-        '<div class="opp-name-wrap">' + dealerHtml + '<span class="opp-name">' + escapeHtml(seatName(state, seat)) + "</span></div>" +
+        '<div class="opp-name-wrap">' + dealerHtml + nameHtml(state, seat, "opp-name") + "</div>" +
         roleHtml +
       "</div>" +
       '<div class="opp-bottom">' +
-        '<span><strong style="color:var(--gold-bright)">' + state.scores[seat] + "</strong>/10 pts</span>" +
+        '<span><strong style="color:var(--gold-bright)">' + state.scores[seat] + "</strong>/" + state.meta + " pts</span>" +
         ((isTurn && clockHtml(state)) || '<span class="opp-fan" aria-hidden="true">' + "<i></i>".repeat(state.handCounts[seat]) + "</span>") +
         "<span>" + state.tricksWon[seat] + (state.tricksWon[seat] === 1 ? T(" vaza") : T(" vazas")) + "</span>" +
       "</div>" +
@@ -850,6 +931,7 @@
     const panel = $("panel-auction");
     const myTurn = state.currentTurn === state.viewerSeat;
     const iSkipped = !!(state.auctionSkipped && state.auctionSkipped[state.viewerSeat]);
+    const banned = !!state.auctionBanned[state.viewerSeat];
     const minBid = state.minBid;
     const curBid = state.currentBid;
     const curLeader = state.currentLeader;
@@ -868,7 +950,9 @@
       "</div>";
 
     if (!myTurn || iSkipped) {
-      const skipControlHtml = iSkipped
+      const skipControlHtml = banned
+        ? T('<div class="skip-active-bar"><span>Faltaste a 4 apostas seguidas: voltas a apostar na próxima ronda</span></div>')
+        : iSkipped
         ? T('<div class="skip-active-bar"><span>A passar até ao fim do leilão</span><button type="button" class="btn-ghost btn-sm" id="btn-auction-cancel-skip">Voltar</button></div>')
         : T('<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>');
 
@@ -1128,11 +1212,14 @@
       const clock = clockHtml(state);
       turnHtml = '<span class="turn-pill">' + (clock ? T("A tua vez ") + clock : label) + "</span>";
     }
+    if (state.seats[me].away) {
+      turnHtml = T('<span class="away-pill">O bot está a jogar por ti <button type="button" class="btn-primary btn-sm" data-come-back>Voltar a jogar</button></span>');
+    }
 
     const discardsHtml =
       state.myDiscards && state.myDiscards.length > 0
         ? T('<span class="discards-pill" title="Só tu vês os teus descartes">Descartes: ') + state.myDiscards.map(E.formatCardText).join(" ") + "</span>"
-        : '<span style="color:var(--text-muted);font-size:0.78rem">' + state.tricksWon[me] + T(" vazas · <strong>") + state.scores[me] + "</strong>/10 pts</span>";
+        : '<span style="color:var(--text-muted);font-size:0.78rem">' + state.tricksWon[me] + T(" vazas · <strong>") + state.scores[me] + "</strong>/" + state.meta + " pts</span>";
 
     const emote = UI.activeEmotes[me];
     const emoteHtml = emote ? '<span class="emote-float" style="position:static">' + escapeHtml(emote.text) + "</span>" : "";
@@ -1271,8 +1358,9 @@
       const isWin = p.seat === state.lastTrick.winner;
       return (
         '<div class="lt-item">' +
-          "<span>" + escapeHtml(seatName(state, p.seat)) + (isWin ? " ★" : "") + "</span>" +
+          '<span class="lt-name" title="' + escapeHtml(seatName(state, p.seat)) + '">' + escapeHtml(p.seat === state.viewerSeat ? T("Tu") : shortName(state, p.seat)) + "</span>" +
           buildCardHtml(p.card, { isTrump: p.card[1] === state.trump, winnerGlow: isWin }) +
+          '<span class="lt-note">' + (isWin ? T("Ganhou") : "") + "</span>" +
         "</div>"
       );
     }).join("");
@@ -1694,6 +1782,7 @@
   // --- Emotes ---
 
   function onEmote(seat, text) {
+    if (isMuted(seat)) return;
     SFX.emote(text);
     text = T(text); // na rede viaja em português
     // Com o resultado aberto a mesa fica tapada: a fala aparece por cima
@@ -1722,6 +1811,7 @@
       btnJoin.disabled = busy;
       btnJoin.textContent = busy && UI.session && UI.session.mode === "ONLINE_GUEST" ? (label || T("A ligar...")) : T("Entrar na Mesa");
     }
+    syncPublicList();
   }
 
   global.SuecaUI = {
@@ -1750,6 +1840,18 @@
     sendEmote: (text) => UI.session.sendEmote(text),
     sendChat: (text) => UI.session.sendChat(text),
     chatReady: () => UI.session.chatReady(),
+    state: () => UI.state,
+    profileOf: (seat) => UI.session.profiles[seat] || null,
+    shareProfile: () => { if (UI.session) UI.session.shareProfile(); },
+    sendFriend: (seat, body) => UI.session.sendFriend(seat, body),
+    removePlayer: (seat) => UI.session.removePlayer(seat),
+    isMuted,
+    setMuted: (seat, on) => {
+      if (on) UI.muted[seat] = UI.state.seats[seat].name;
+      else delete UI.muted[seat];
+      if (UI.state.phase === "LOBBY") renderLobby(UI.state);
+      else renderTable(UI.state);
+    },
     redrawCards: () => {
       UI.handKey = null;
       if (UI.state && UI.state.phase !== "LOBBY") renderTable(UI.state);
@@ -1766,6 +1868,13 @@
       onConnecting,
       onChat: (seat, text) => global.SuecaChat.add(UI.state, seat, text),
       onChatReady: () => global.SuecaChat.render(UI.state),
+      getProfile: (room) => global.SuecaConta.getProfile(room),
+      onProfiles: () => global.SuecaPerfil.refresh(),
+      onFriend: (seat, body) => global.SuecaPerfil.onFriend(seat, body),
+      onCanReturn: (room) => {
+        setLastRoom(room);
+        renderResumePanel();
+      },
     });
     initHome();
     setInterval(tickClock, 200);

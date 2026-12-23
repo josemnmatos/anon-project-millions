@@ -32,9 +32,9 @@
     "Caos": "Chaos",
     "Adversário à direita": "Opponent on the right",
     "Adversário à esquerda": "Opponent on the left",
-    "Desempate aos 10 pts:": "Tie-break at 10 pts:",
+    "Desempate:": "Tie-break:",
     "Vence a maior pontuação": "Highest score wins",
-    "Partilha de vitória com ≥ 10 pts": "Everyone on 10 pts or more shares the win",
+    "Ganham todos os que chegarem à meta": "Everyone who reaches the goal wins",
     "Maior": "Highest",
     "Todos": "Everyone",
     "Pontos das vazas durante a ronda:": "Trick points during the round:",
@@ -573,7 +573,67 @@
     "Goleada": "Thrashing",
     "Ganha com os dois rivais a 5 pontos ou menos": "Win with both rivals on 5 points or fewer",
     "Sem espinhas": "Flawless",
-    "Ganha uma partida a cumprir todas as tuas apostas (pelo menos 3)": "Win a match making every one of your bids (at least 3)"
+    "Ganha uma partida a cumprir todas as tuas apostas (pelo menos 3)": "Win a match making every one of your bids (at least 3)",
+    "Ritmo:": "Pace:",
+    "Rápido: 5 s por carta, 10 s para o resto, até aos 5 pontos": "Fast: 5 s per card, 10 s for the rest, first to 5 points",
+    "Normal": "Normal",
+    "Rápido": "Fast",
+    "Quem pode entrar:": "Who can join:",
+    "Pública: aparece na lista e qualquer pessoa pode entrar": "Public: shown in the list and anyone can join",
+    "Privada": "Private",
+    "Pública": "Public",
+    "· Pública": "· Public",
+    "· Rápido": "· Fast",
+    "· Rápido, até aos 5": "· Fast, first to 5",
+    "Se acabar, o jogo decide por ti. Para apostar, no máximo 20 s": "If it runs out, the game decides for you. Bids get 20 s at most",
+    "Se acabar, o jogo decide por essa pessoa. Para apostar, no máximo 20 s": "If it runs out, the game decides for that person. Bids get 20 s at most",
+    "Mesas públicas": "Public tables",
+    "Mesa de": "Table hosted by",
+    "Modo rápido": "Fast mode",
+    "Partida normal": "Normal match",
+    "Não há mesas públicas abertas agora. Cria tu uma!": "No public tables open right now. Create one!",
+    "À procura de mesas...": "Looking for tables...",
+    "Acabou o teu tempo! Se faltares à próxima vaza, sais da mesa.": "Your time ran out! Miss the next trick and you leave the table.",
+    "saiu do jogo: agora joga um bot.": "left the game: a bot is playing now.",
+    "voltou ao jogo!": "is back in the game!",
+    "Faltaste a 4 apostas seguidas: nesta ronda já não podes apostar.": "You missed 4 bids in a row: no more bidding this round.",
+    "Faltaste a 4 apostas seguidas: voltas a apostar na próxima ronda": "You missed 4 bids in a row: you can bid again next round",
+    "Já não podes apostar nesta ronda.": "You cannot bid any more this round.",
+    "Tirar": "Remove",
+    "Ver perfil": "View profile",
+    "Ausente": "Away",
+    "O bot está a jogar por ti": "The bot is playing for you",
+    "Voltar a jogar": "Take over",
+    "Ganhou": "Won",
+    "Voltaste a faltar: ficaste fora desta partida.": "You went missing again: you are out of this match.",
+    "Ficaste ausente e o bot está a jogar por ti. Podes voltar uma vez.": "You were away and the bot is playing for you. You can come back once.",
+    "O anfitrião tirou-te desta mesa.": "The host removed you from this table.",
+    "Ficaste ausente vezes de mais. Já não podes voltar a esta partida.": "You were away too many times. You cannot return to this match.",
+    "Platina": "Platinum",
+    "Nugger": "Nugger",
+    "Encontra o verso secreto do nugget dourado": "Find the secret golden nugget card back",
+    "Capote": "Whitewash",
+    "Ganha uma partida online com os dois rivais a zero": "Win an online match with both rivals on zero",
+    "Que vergonha": "How embarrassing",
+    "Perde uma partida contra dois bots Conservador": "Lose a match against two Conservative bots",
+    "Máquina zero": "Zero machine",
+    "Ganha uma partida contra o David Carecho": "Win a match against David Carecho",
+    "Nugget dourado": "Golden nugget",
+    "Verso e fala secretos desbloqueados: NUGGER! 🍗": "Secret card back and phrase unlocked: NUGGER! 🍗",
+    "Para pedires amizade, entra primeiro na tua conta.": "To send a friend request, log in to your account first.",
+    "Já são amigos.": "You are already friends.",
+    "Aceitar amizade": "Accept friend request",
+    "Esta pessoa está a jogar sem conta.": "This person is playing without an account.",
+    "Pedido enviado": "Request sent",
+    "Pedir amizade": "Add friend",
+    "Deixar de silenciar": "Unmute",
+    "Silenciar": "Mute",
+    "Tirar da mesa": "Remove from table",
+    "vitórias em": "wins in",
+    "Também tens": "You have it too",
+    "quer ser teu amigo. Carrega no nome para aceitar.": "wants to be your friend. Tap their name to accept.",
+    "O pedido não foi enviado. Tenta outra vez.": "The request was not sent. Try again.",
+    "Tirar esta pessoa da mesa? Não vai poder voltar a esta sala.": "Remove this person from the table? They will not be able to return to this room."
   };
 
   // Erros do motor que levam nomes ou números pelo meio
@@ -586,7 +646,7 @@
   ];
 
   const RULES_EN =
-    "<p><strong>3 players · 40-card deck (120 pts) · Goal: 10 match points.</strong></p>" +
+    "<p><strong>3 players · 40-card deck (120 pts) · Goal: 10 match points (5 in fast mode).</strong></p>" +
     "<h4>1. Card Values (strongest to weakest)</h4>" +
     '<div class="rules-cards-strip"><span><strong>A</strong> 11</span><span><strong>7</strong> 10</span><span><strong>K</strong> 4</span>' +
       "<span><strong>J</strong> 3</span><span><strong>Q</strong> 2</span><span>6·5·4·3·2 = 0</span></div>" +
@@ -601,7 +661,7 @@
     "<ul><li><strong>Bullseye (T = B):</strong> Exact hit! The bidder wins at once, with no card turned, and gets <strong>1 extra point</strong> on top of the prize.</li>" +
       "<li><strong>Lucky Card (T &lt; B):</strong> The top card of the stock is turned and its value is <strong>added</strong> (<code>T + V</code>).</li>" +
       "<li><strong>Unlucky Card (T &gt; B):</strong> The top card of the stock is turned and its value is <strong>subtracted</strong> (<code>T − V</code>).</li></ul>" +
-    "<p>If the final result is <strong>≥ B</strong>, the bidder takes the whole prize (landing exactly on the bid because of the card gives no extra point). If not, <strong>both defenders</strong> get the prize! Under the <strong>Highest</strong> rule, once someone reaches 10 points or more, the highest total wins alone.</p>";
+    "<p>If the final result is <strong>≥ B</strong>, the bidder takes the whole prize (landing exactly on the bid because of the card gives no extra point). If not, <strong>both defenders</strong> get the prize! Under the <strong>Highest</strong> rule, once someone reaches the goal, the highest total wins alone.</p>";
 
   const has = (key) => Object.prototype.hasOwnProperty.call(EN, key);
 

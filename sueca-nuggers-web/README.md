@@ -29,7 +29,8 @@ sueca-nuggers-web/
 │       ├── i18n.js              # Dicionário português-inglês
 │       ├── conquistas.js        # Catálogo e regras das conquistas
 │       ├── amigos.js            # Amigos e estado online (MQTT, cifrado com o código de amigo)
-│       └── conta.js             # Contas locais, vitórias, histórico e janela da conta
+│       ├── conta.js             # Contas locais, vitórias, histórico e janela da conta
+│       └── perfil.js            # Perfil dos outros jogadores: conquistas, amizade, silenciar, tirar da mesa
 ├── verify.html                  # Suite de testes automáticos (port de tests/test_ha.py)
 ├── COMO_JOGAR_E_PUBLICAR.md     # Guia simples para publicar grátis online
 └── README.md                    # Este ficheiro
@@ -50,7 +51,7 @@ sueca-nuggers-web/
 - **Privacidade estrita:** `MatchController.getSanitizedView(viewerSeat)` em `app/js/engine.js` nunca expõe mãos adversárias nem cartas ocultas do monte aos clientes convidados; por defeito `showPoints = false` (pontos das vazas ocultos durante a ronda, como na sueca de mesa).
 - **Compatibilidade com `file://`:** Os scripts usam `<script src="...">` clássicos (em vez de ES modules) para que qualquer pessoa possa abrir `app/index.html` diretamente sem CORS nem build step.
 - **Atualizar pesos dos bots:** `app/js/models-data.js` contém os campos essenciais de `modelos/modelo_tv_hap2.json`, `modelos/modelo_dag_maior.json` e `modelos/modelo_dag_todos.json` (sem `diagnostico`, ~24 KB).
-- **Cache ao publicar:** `app/index.html` carrega o CSS e o JS com `?v=16`. Sempre que publicarem alterações, aumentem esse número em todos os ficheiros; senão, quem já visitou o site pode ficar com ficheiros antigos.
+- **Cache ao publicar:** `app/index.html` carrega o CSS e o JS com `?v=17`. Sempre que publicarem alterações, aumentem esse número em todos os ficheiros; senão, quem já visitou o site pode ficar com ficheiros antigos.
 - **Juntar cores, padrões ou músicas:** basta acrescentar uma entrada em `TABLE_COLORS`, `BACK_COLORS` ou `PAPERS` (`look.js`), ou em `TRACKS` (`audio.js`); aparecem sozinhas na janela Personalizar. As escolhas ficam em `localStorage`, por jogador.
 - **Retomar partidas:** o treino é guardado em `localStorage` a cada jogada (`MatchController.restore` em `engine.js`). Online, um convidado que recarregue a página volta à sua cadeira; se o anfitrião sair, a sala fecha.
 - **Contas:** não há servidor, por isso as contas e o histórico vivem no `localStorage` de cada browser (palavra-passe só como hash PBKDF2). Para sincronizar entre aparelhos é preciso um serviço externo; basta trocar `readAll`/`writeAll` e `submit` em `conta.js`.
@@ -61,6 +62,10 @@ sueca-nuggers-web/
 - **Leilão:** quem abre é o distribuidor (`opener` em `engine.js`), que roda a cada ronda.
 - **45 obrigatórios:** se todos passarem, joga a 45 o distribuidor (o "D" na mesa), em vez do sorteio do regulamento. Ao longo da partida cabe o mesmo a cada um, porque o distribuidor roda; os bots não têm esta regra em conta.
 - **Tempo por jogada:** `turnSeconds` (0 = sem limite) corre no anfitrião ou no treino. Quando acaba, `_timeUp` em `net.js` passa no leilão, não troca cartas e, no trunfo e nas vazas, usa a decisão do bot Equilibrado.
+- **Modo rápido:** `FAST` em `net.js` (5 pontos, 5 s por carta, 10 s para o resto). A meta passa em `config.meta`; os bots recebem o marcador somado de 5, porque só conhecem partidas até 10. Contam para o histórico, mas não para as conquistas de vitórias.
+- **Ausentes (online):** à 4.ª vaza seguida sem jogar, a pessoa sai e o bot Equilibrado joga por ela; pode voltar uma vez e, se falhar mais 2 seguidas, fica fora dessa partida. O anfitrião não sai, porque a partida corre no browser dele: o bot joga por ele até voltar. À 4.ª aposta falhada fica-se fora do leilão dessa ronda (`banFromAuction`).
+- **Mesas públicas:** não há servidor. O anfitrião anuncia a mesa num tópico comum do seu broker e quem abre "Entrar" escuta os três (`watchPublic` em `net.js`). O nome do anfitrião e o código dessas mesas são públicos.
+- **Perfis e pedidos de amizade à mesa:** os perfis vão cifrados com a chave da sala; o pedido leva o código de amigo cifrado só para quem o recebe (`sendFriend` em `net.js`, `ask`/`receive` em `amigos.js`).
 - **Conversa da sala:** só existe antes de a partida começar. As mensagens passam pelos brokers públicos cifradas com uma chave da sala, entregue a cada convidado por ECDH (`RoomCipher` em `net.js`); não ficam guardadas.
 - **Falas:** para juntar falas, acrescentem-nas ao `CATALOG` em `falas.js` (máximo de 40 caracteres).
 - **Bullseye:** o acerto direto (T = B) vale o prémio normal mais 1 ponto (`BONUS_BULLSEYE` em `engine.js`); acertar por causa da Lucky/Unlucky Card não dá extra. No registo, `premio` já inclui o extra e `bonus_bullseye` indica-o. As tabelas treinadas dos bots são anteriores a esta regra.
