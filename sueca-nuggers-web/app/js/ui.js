@@ -1795,7 +1795,10 @@
 
     const canAdvance = state.mode === "LOCAL" || state.mode === "ONLINE_HOST";
     const reviewOn = state.mode === "LOCAL" && !!state.reviewEnabled && !!global.SuecaReview;
-    const matchReview = reviewOn ? global.SuecaReview.analyzeMatch(UI.session.getRoundLogs(), "A") : null;
+    let matchReview = null;
+    if (reviewOn) {
+      try { matchReview = global.SuecaReview.analyzeMatch(UI.session.getRoundLogs(), "A"); } catch (_) { matchReview = null; }
+    }
     const latestReview = matchReview && matchReview.latest ? matchReview.latest : null;
 
     let reviewStripHtml = "";
@@ -1914,14 +1917,16 @@
         "</div>";
     }
 
-    const flipCardFrontHtml = res.topo2
+    const flipCardFrontHtml = !res.topo
+      ? ""
+      : res.topo2
       ? '<div class="dual-monte-cards">' +
           buildCardHtml(res.topo, { isTrump: res.topo[1] === state.trump }) +
           buildCardHtml(res.topo2, { isTrump: res.topo2[1] === state.trump }) +
         "</div>"
       : buildCardHtml(res.topo, { isTrump: res.topo[1] === state.trump });
 
-    const stageCenterHtml = isBullseye
+    const stageCenterHtml = isBullseye || !res.topo
       ? '<div class="bullseye-emblem">' + L.nuggetSvg() + "</div>"
       : '<div class="fifa-overlay" id="fifa-overlay"></div>' +
         '<div class="flip-stage levitate' + (res.topo2 ? " dual" : "") + '" id="pack-flip-stage">' +
@@ -2069,7 +2074,7 @@
     });
 
     const INTRO_MS = 4100;
-    if (isBullseye) {
+    if (isBullseye || !res.topo) {
       later(INTRO_MS, finishReveal);
     } else {
       later(INTRO_MS, endIntro);
