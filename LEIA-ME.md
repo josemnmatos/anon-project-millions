@@ -19,6 +19,7 @@ sueca-n/
 │   ├── licitacao_prob.py         # Modelo probabilístico HA-P / HA-P0 / HA-M
 │   ├── dag_equilibrio.py         # Solver retroativo no DAG (S=27->0) + anti-MAD (HA-DAG)
 │   ├── modelo_tv.py              # Preditor paramétrico P(T,v) 24 coef. (HA-P2 / HA-P2-DAG)
+│   ├── pimc.py                   # Agente PIMC consciente do marcador + solver exato de fim de jogo (Fase 2)
 │   ├── exportar_web.py           # Ponte Investigação → App (gera app/js/models-data.js)
 │   └── sueca_nuggers.py          # Simulador aleatório original v1.0 (preservado)
 ├── experiencias/                 # Scripts reproduzíveis das experiências
@@ -29,7 +30,8 @@ sueca-n/
 │   ├── experiencia_base_hap.py   # Exp. 1.5 (Fase 0) — 100 000 partidas em autojogo 3× HA-P
 │   ├── experiencia_dag.py        # Exp. 2.1 (Fase 1) — Soma constante + DAG (HA-DAG)
 │   ├── experiencia_tv.py         # Exp. 2.2 (Fase 1) — Preditor P(T,v) (HA-P2 / HA-P2-DAG)
-│   └── experiencia_anatomia.py   # Exp. 2.3 (Fase 1) — Anatomia de partidas e 7 estilos
+│   ├── experiencia_anatomia.py   # Exp. 2.3 (Fase 1) — Anatomia de partidas e 7 estilos
+│   └── experiencia_pimc.py       # Exp. 3.1 (Fase 2) — PIMC consciente do marcador + dilema 4-8-9
 ├── tests/                        # Testes unitários (regras, privacidade, modelos)
 │   └── test_ha.py
 ├── modelos/                      # Modelos treinados e grelhas serializadas (JSON)
@@ -42,7 +44,8 @@ sueca-n/
 │   ├── fase0_base_hap/
 │   ├── exp2_1_dag/
 │   ├── exp2_2_tv_hap2/
-│   └── exp2_3_anatomia/
+│   ├── exp2_3_anatomia/
+│   └── exp3_1_pimc/
 ├── docs/                         # Regulamento, relatórios, caderno e decisões
 │   ├── CADERNO_EXPERIENCIAS.md   # ★ Registo cronológico completo de todas as experiências
 │   ├── DECISOES.md               # ★ Registo de decisões técnicas, metodológicas e de regras

@@ -2,7 +2,7 @@
 
 **Última atualização:** 23 de dezembro de 2026  
 **Arquitetura do projeto:** Duas vias em paralelo — **Via A (Investigação & Motor Python)** e **Via B (Web App v28 ao vivo)**, onde os resultados da investigação informam as escolhas de regras, bots e *coaching* da app (`DEC-11`).  
-**Estado atual:** Fase 1 concluída (`Exp. 2.1`, `Exp. 2.2`, `Exp. 2.3`, `M1 + M2 + M3`) · Motor preparado para arrancar a **Fase 2 (`Exp. 3.1` — PIMC consciente do marcador)**.
+**Estado atual:** Fase 2 concluída (`Exp. 3.1` — PIMC consciente do marcador, `M4`, `modelo_tv_pimc.json`) · Pronto para arrancar a **Fase 3 (`Exp. 3.2` — Auditoria das Regras App + Otimização v2.0)**.
 
 ---
 
@@ -77,7 +77,7 @@ A conclusão da Fase 1 (`Exp. 2.1–2.3`) e a chegada rápida da Web App à **v2
 | **M1** | Soma variável nos empates | Soma constante ($\sum u_i = 1$; `0,5` em empate exato). | `licitacao_prob.py`, `dag_equilibrio.py`, `sueca_ha.py` | `[x]` Concluído |
 | **M2** | Transições contra `HA-B`/`HA-C` | Indução retroativa no DAG (`S = 27 → 0`) + anti-MAD. | [motor/dag_equilibrio.py](motor/dag_equilibrio.py) | `[x]` Concluído |
 | **M3** | Regressão logística escalar $p(N, B)$ | $\mathcal{N}(\mu, \sigma^2)$ (24 coef.) + $P(v)$ hipergeométrico + convolução exata. | [motor/modelo_tv.py](motor/modelo_tv.py) | `[x]` Concluído |
-| **M4** | Jogo de vazas e trocas cego ao marcador (`HA`) | **PIMC lean em stdlib:** amostragem de $K \in [20, 40]$ mundos compatíveis com falhas de naipe e leilão + *endgame* exato (últimas 3–4 vazas) otimizando diretamente $\mathbf{V}^*(s')$ do DAG. | Hooks de jogo e `Vista` estendida em [motor/sueca_ha.py](motor/sueca_ha.py) + novo `motor/pimc.py` | `[ ]` **Próximo (Fase 2)** |
+| **M4** | Jogo de vazas e trocas cego ao marcador (`HA`) | **PIMC lean em stdlib:** amostragem de $K=24/32$ mundos consistentes + *endgame* exato das últimas 3 vazas otimizando diretamente $\mathbf{V}^*(s')$ do DAG. | [motor/pimc.py](motor/pimc.py) + hooks em [motor/sueca_ha.py](motor/sueca_ha.py) (`Exp. 3.1`: `+11,5 pp` em `maior`, `+15,5 pp` em `B=65`, coligação `4–8–9`). | `[x]` Concluído |
 
 ---
 
@@ -101,33 +101,31 @@ A conclusão da Fase 1 (`Exp. 2.1–2.3`) e a chegada rápida da Web App à **v2
 | **1** | **Amplitude do leilão** | `70–80%` (`45–64`), `15–25%` (`65–84`), `2–5%` (`85+`) | **`76,4%` / `20,9%` / `2,7%`** | Cumprido (preservar) |
 | **2** | **Equilíbrio posicional** | `32,5%–34,2%` por lugar em `(0,0,0)` | **`~33,3%`** (auditar `V5a`!) | Cumprido (vigiar na app) |
 | **3** | **Jogo ativo** | "Todos Passam" `< 10%–12%` | **`0,71%`** | Cumprido |
-| **4** | **Prémio à competência (*Skill Gap*)** | Maximizar `Forte > Médio > Fraco` | Forte vence claramente (`Exp. 2.2/2.3`) | Medir com PIMC |
+| **4** | **Prémio à competência (*Skill Gap*)** | Maximizar `Forte > Médio > Fraco` | **Excelente** (`+11,5–12,2 pp` só no jogo da carta, `Exp. 3.1`) | Cumprido (preservar) |
 | **5** | **Potencial de reviravolta (*Comeback Tension*)** | Equidade em `(3, 8, 8)` ≥ **`8%–12%`** | **`2,99%`** (`3,35%` reviravoltas de ≥4 pts) | **PRIORIDADE #1** |
 
 ---
 
 ## 7. Plano de Execução — Próximas Fases (Via A + Ponte para a Via B)
 
-### Fase 2 — Elevação do Teto Técnico no Jogo da Carta (`Exp. 3.1`) — **A ARRANCAR**
+### Fase 2 — Elevação do Teto Técnico no Jogo da Carta (`Exp. 3.1`) — **CONCLUÍDA**
 *Objetivo: Separar limites das regras de limites táticos do `HA` nas trocas e vazas, com um PIMC simples, rápido e 100% em biblioteca padrão (`DEC-03`, `DEC-10`).*
 
 - [x] **Prep 2.0 (Fundações do motor e ponte web):**
-  - [x] Estender `Vista` em [motor/sueca_ha.py](motor/sueca_ha.py) com informação estritamente pública (`pontos`, `desempate`, `leilao`) + testes automáticos de privacidade (`DEC-01`).
-  - [x] Adicionar hooks limpos de decisão de trunfo, descartes e vazas (`politicas_jogo`) preservando determinismo total dos 30+ testes existentes.
+  - [x] Estender `Vista` em [motor/sueca_ha.py](motor/sueca_ha.py) com informação estritamente pública (`pontos`, `desempate`, `leilao`, `trocas`) + testes automáticos de privacidade (`DEC-01`).
+  - [x] Adicionar hooks limpos de decisão de trunfo, descartes e vazas (`politicas_jogo`) preservando determinismo total.
   - [x] Criar [motor/exportar_web.py](motor/exportar_web.py) para gerar `sueca-nuggers-web/app/js/models-data.js` de forma reproduzível a partir de `modelos/*.json`.
-- [ ] **Exp. 3.1a — Protótipo e Calibração do PIMC (`motor/pimc.py`, `seeds 2050–2052`):**
-  - [ ] Amostrador de mundos consistentes com cartas vistas, descartes próprios e falhas de naipe observadas (com opção de ponderação leve pelo histórico público do leilão).
-  - [ ] Avaliação híbrida elegante: **solver exato (alpha-beta)** nas últimas 3–4 vazas + rollout `HA` nas vazas iniciais, otimizando diretamente a equidade de partida $\mathbf{V}^*(s')$ do DAG (em vez de meros pontos de vaza $T$).
-  - [ ] Estender o PIMC à decisão de descartes (troca de 0–3 cartas) e escolha de trunfo.
-- [ ] **Exp. 3.1b — Benchmark Estratificado & Impacto Tático (`seeds 2053–2056`):**
-  - [ ] Medir força de `PIMC` vs. `HA` em partidas completas emparelhadas (`1 PIMC vs 2 HA` e `2 PIMC vs 1 HA`, mantendo licitação fixa `HA-P2-DAG`).
-  - [ ] Simular contratos estratificados (`45`, `55`, `65`, `75`, `85+`) com `3× PIMC` para medir:
-    1. Subida real da taxa de cumprimento em `65–85+`.
-    2. Frequência de *Bullseye* deliberado no ataque e de sabotagem anti-*Bullseye* na defesa (testando também com `+1` *Bullseye* da app!).
-    3. Comportamento espontâneo no **dilema defensivo `4–8–9`** sob `--desempate maior`.
-  - [ ] Recalibrar o preditor $P(T, v)$ (`modelo_tv.py`) com os dados gerados pelo PIMC.
+- [x] **Exp. 3.1a — Protótipo e Calibração do PIMC ([motor/pimc.py](motor/pimc.py), `seed 2050`):**
+  - [x] Amostrador exato de mundos consistentes com cartas vistas, descartes próprios e falhas de naipe + expectativa analítica exata sobre o monte restante.
+  - [x] Avaliação híbrida calibrada: rollout consciente de coligações nas vazas 1–7 + **solver alpha-beta exato** nas últimas 3 vazas (`d=3` superou `d=4` evitando *strategy fusion*, 35% mais rápido), otimizando diretamente $\mathbf{V}^*(s')$ do DAG.
+  - [x] Ablação de descartes (`PIMC-Vaza` vs. `PIMC`): comprovou que quase 100% do ganho vem do jogo de vazas + *endgame* exato (`DEC-12`).
+- [x] **Exp. 3.1b — Benchmark Estratificado & Impacto Tático ([EXPERIENCIA_PIMC.md](docs/experiencias/EXPERIENCIA_PIMC.md), `seeds 2051–2055`):**
+  - [x] Partidas emparelhadas (`1 260` partidas, `HA-P2-DAG` fixo): **`+11,50 pp`** (`PIMC-Vaza` `maior`, `44,83%`), **`+12,17 pp`** (`todos`, `45,50%`), e `2 PIMC vs 1 HA` esmaga `HA` para `25,33%`.
+  - [x] Contratos estratificados (`45–85`): `3× PIMC` sobe significativamente todos os escalões `55–85` (`+8,0`, **`+15,5`**, `+8,0`, `+4,0 pp`) e o bónus *Bullseye `+1`* da App sobe *Bullseyes* de `1,70% → 3,07%` (`4,67%` em `B=65`).
+  - [x] Dilema defensivo `4–8–9` sob `maior`: `B` inverte espontaneamente de lado (`7,8 → 18,5 pts` entregues a `A`), elevando sobrevivência de `A` de `31,7% → 67,3%` (`3× PIMC`) e duplicando a própria equidade de `B` (`4,47% → 9,50%`).
+  - [x] Recalibrado [modelos/modelo_tv_pimc.json](modelos/modelo_tv_pimc.json) (`Brier -8,60%`, `BCE -8,80%` em `3× PIMC`).
 
-### Fase 3 — Auditoria das Regras da App & Seleção Científica da v2.0 (`Exp. 3.2`)
+### Fase 3 — Auditoria das Regras da App & Seleção Científica da v2.0 (`Exp. 3.2`) — **PRÓXIMA**
 *Objetivo: Auditar as regras já vivas na App v28 (`V1a`, `V2b`, `V5a`, `V6a/b`) lado a lado com as variantes `R1–R5`, resolver o défice de Comeback Tension (KPI #5) e congelar o **Regulamento v2.0**.*
 
 - [ ] **Exp. 3.2a — Auditoria Rápida no DAG (Pacote App v28 + Varridela `R1–R6`, `seeds 2060–2063`):**
@@ -181,7 +179,8 @@ A conclusão da Fase 1 (`Exp. 2.1–2.3`) e a chegada rápida da Web App à **v2
 | `2042`–`2044` | Exp. 2.2 (Fase 1) — Treino (`2042`), validação (`2043`) e avaliação `HA-P2` / `HA-P2-DAG` (`2044`) | Usadas |
 | `2045` | Exp. 2.3 (Fase 1 / Artigo v2) — Anatomia de partidas em equilíbrio e 7 estilos (`resultados_anatomia.json`) | Usada |
 | `2046`–`2049` | *Reservadas* — Margem livre da Fase 1 | Livre |
-| `2050`–`2059` | *Reservadas* — Fase 2 (`Exp. 3.1` PIMC consciente do marcador) | Livre |
+| `2050`–`2055` | Exp. 3.1 (Fase 2) — Calibração PIMC (`2050`), duelos (`2051`), estratificados (`2052`), dilema `4–8–9` (`2053`) e recalibração `modelo_tv_pimc` (`2054`–`2055`) | Usadas |
+| `2056`–`2059` | *Reservadas* — Margem livre da Fase 2 | Livre |
 | `2060`–`2069` | *Reservadas* — Fase 3 (`Exp. 3.2` Auditoria App v28 + Otimização v2.0) | Livre |
 | `2070`–`2079` | *Reservadas* — Fase 4 (`Exp. 4.1` MCCFR e Destilação Humana) | Livre |
 | `2080`–`2089` | *Reservadas* — Fase 5 (`Exp. 5.1` Telemetria e Benchmarks Humanos) | Livre |

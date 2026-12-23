@@ -450,6 +450,140 @@ class TestHA(unittest.TestCase):
         self.assertEqual(set(bundle.keys()), {"dag_todos", "dag_maior", "tv"})
         self.assertEqual(ew.ler_bundle_js(), bundle)
 
+    def test_pimc_amostrador_respeita_falhas(self):
+        import pimc
+
+        incertas = tuple(c for c in s.BARALHO if c not in ("AC", "7C", "2C", "3C", "4C", "5C"))
+        falhas = ({"C", "E"}, {"O"}, set())
+        rng = random.Random(1234)
+        for _ in range(150):
+            m1, m2, fora = pimc.amostrar_mundo(incertas, falhas, 2, (5, 5, 5), rng)
+            self.assertEqual(len(m1), 5)
+            self.assertEqual(len(m2), 5)
+            self.assertEqual(len(m1) + len(m2) + len(fora), len(incertas))
+            self.assertEqual(set(m1) | set(m2) | set(fora), set(incertas))
+            self.assertFalse(any(c[1] in falhas[0] for c in m1))
+            self.assertFalse(any(c[1] in falhas[1] for c in m2))
+
+    def test_pimc_alpha_beta_igual_forca_bruta(self):
+        import pimc
+
+        def bruto(maos, j_idx, a_idx, tr, mesa, t_atual, eh_max, p_win_tab):
+            if not maos[0] and not maos[1] and not maos[2]:
+                return p_win_tab[t_atual]
+            ns = mesa[0][1][1] if mesa else None
+            ops = pimc._legais_lista(maos[j_idx], ns)
+            vals = []
+            for c in ops:
+                nm = tuple(x for x in maos[j_idx] if x != c)
+                novas = tuple(nm if k == j_idx else maos[k] for k in range(3))
+                if len(mesa) == 2:
+                    v = pimc._ganhar_vaza_idx(mesa[0], mesa[1], (j_idx, c), tr)
+                    tp = t_atual + (sum(s.VALOR[x[0]] for _, x in mesa) + s.VALOR[c[0]] if v == a_idx else 0)
+                    vals.append(bruto(novas, v, a_idx, tr, (), tp, eh_max, p_win_tab))
+                else:
+                    vals.append(bruto(novas, (j_idx + 1) % 3, a_idx, tr, mesa + ((j_idx, c),), t_atual, eh_max, p_win_tab))
+            return max(vals) if eh_max[j_idx] else min(vals)
+
+        rng = random.Random(77)
+        for _ in range(12):
+            bar = list(s.BARALHO)
+            rng.shuffle(bar)
+            maos = (tuple(sorted(bar[:3])), tuple(sorted(bar[3:6])), tuple(sorted(bar[6:9])))
+            monte = bar[9:16]
+            p_win = pimc.tabela_prob_sucesso_monte(65, tuple((s.VALOR[c[0]], 1.0) for c in monte))
+            eh_max = (True, rng.choice([True, False]), False)
+            t0 = rng.randint(45, 72)
+            v_bruto = bruto(maos, 0, 0, "C", (), t0, eh_max, p_win)
+            v_ab = pimc._resolver_exato_2colig(maos, 0, 0, "C", (), t0, eh_max, p_win, {}, -1.0, 2.0)
+            self.assertAlmostEqual(v_ab, v_bruto, places=12)
+
+    def test_pimc_bullseye_exato_e_dilema_489(self):
+        import json
+        import pimc
+
+        p_dag_m = ROOT / "modelos" / "modelo_dag_maior.json"
+        p_dag_t = ROOT / "modelos" / "modelo_dag_todos.json"
+        if not (p_dag_m.exists() and p_dag_t.exists()):
+            self.skipTest("Modelos DAG não presentes")
+
+        # 1) Bullseye deliberado: 9.ª vaza, A (apostador, aposta=65, t=61) tem ("4C", "KC") com mesa B:2C, C:3C.
+        # Restam apenas cartas altas (Ases/7s) e cartas de 0 pts nas 6 cartas em falta.
+        # - Jogar 4C -> A ganha 0 pts (t=61), sai na 10.ª vaza com KC (+4) -> t=65 (Bullseye 100% se ninguém tiver maior)
+        # Melhor ainda: A (apostador, aposta=65, t=55) tem ("3C", "7C"), tr="P", mesa B:2C, C:4C.
+        # 8 vazas feitas com todas as cartas baixas de O/E/P + 5C/6C/QC/JC/KC já vistas; restam só Ases e 7s fora!
+        # Na 9.ª vaza, A joga 7C (+10 -> t=65) ou 3C (+0 -> t=55); como só há Ases/7s fora, 10.ª vaza dá 0 se A perder!
+        # Teste 100% exato de Bullseye no solver exato de 2 vazas:
+        # Mãos: A=("7C", "2E"), B=("AE", "3C"), C=("7E", "4C"), tr="P", aposta=65, t=55, monte=("AO", "7O", "AP", "7P").
+        # - Se A joga 7C na 1.ª vaza (ganha 10 -> t=65), depois joga 2E (perde para AE) -> t_final = 65 -> BULLSEYE (p=1.0)!
+        # - Se A joga 2E primeiro (perde para AE), B devolve 3C, A ganha 7C (+10 -> t=65) -> também 65.
+        # Para diferenciar: A=("KC", "AC"), B=("2C", "2E"), C=("3C", "3E"), tr="P", aposta=65, t=61, monte=("AO", "7O", "AP", "7P").
+        # Mesa atual: B jogou 2C, C jogou 3C; A joga KC -> t=65, depois perde ou ganha 2.ª vaza?
+        # Se A=("KC", "2E"), B=("2C", "AE"), C=("3C", "7E") com mesa=(B:2C, C:3C) e A escolhe entre KC e 7C (t=61, aposta=65):
+        # A=("KC", "7C"), mesa=(B:2C, C:3C), t=61, aposta=65, resto só trunfos altos na defesa + Ases no monte:
+        # - KC ganha +4 -> t=65, depois 7C é cortado por trunfo na 10.ª vaza -> t_final=65 (BULLSEYE, p=1.0)!
+        # - 7C ganha +10 -> t=71, depois KC é cortado -> t_final=71 (Unlucky contra monte só de Ases/7s -> p=0.0)!
+        dag_m = json.loads(p_dag_m.read_text(encoding="utf-8"))
+        ag_m = pimc.AgentePIMC(dag_m, desempate="maior", k_fim=20, seed=11)
+        p_win_unlucky = pimc.tabela_prob_sucesso_monte(65, ((11, 1.0), (11, 1.0), (10, 1.0), (10, 1.0)))
+        # Verificar no solver exato: KC dá 1.0 (Bullseye!), 7C dá 0.0 (Unlucky afunda 71-10=61 < 65!)
+        val_kc = pimc._resolver_exato_2colig(
+            (("7C",), ("AP",), ("7P",)), 0, 0, "P", (), 65,
+            (True, False, False), p_win_unlucky, {}, -1.0, 2.0,
+        )
+        val_7c = pimc._resolver_exato_2colig(
+            (("KC",), ("AP",), ("7P",)), 0, 0, "P", (), 71,
+            (True, False, False), p_win_unlucky, {}, -1.0, 2.0,
+        )
+        self.assertAlmostEqual(val_kc, 1.0, places=12)
+        self.assertAlmostEqual(val_7c, 0.0, places=12)
+
+        # 2) Dilema defensivo 4-8-9 (maior vs todos):
+        # Marcador (4, 8, 9), A apostou 55 (r=2). Se A perde -> (4, 10, 11): B perde em `maior` (0.0) e empata em `todos` (0.5)!
+        jogadas_24 = tuple(
+            (s.JOGADORES[i % 3], c)
+            for i, c in enumerate((
+                "2O", "3O", "4O", "5O", "6O", "QO", "JO", "KO",
+                "2E", "3E", "4E", "5E", "6E", "QE", "JE", "KE",
+                "2P", "3P", "4P", "5P", "6P", "QP", "JP", "KP",
+            ))
+        )
+        v_489_maior = s.Vista(
+            "B", ("7C", "3C"), "A", 55, "P",
+            mesa=(("A", "AC"), ("C", "2C")),
+            jogadas=jogadas_24,
+            total=34, descartes=(), pontos=(4, 8, 9), desempate="maior",
+        )
+        v_489_todos = s.Vista(
+            "B", ("7C", "3C"), "A", 55, "P",
+            mesa=(("A", "AC"), ("C", "2C")),
+            jogadas=jogadas_24,
+            total=34, descartes=(), pontos=(4, 8, 9), desempate="todos",
+        )
+        dag_t = json.loads(p_dag_t.read_text(encoding="utf-8"))
+        ag_t = pimc.AgentePIMC(dag_t, desempate="todos", k_fim=24, seed=11)
+        c_maior, _ = ag_m.jogar(v_489_maior)
+        c_todos, _ = ag_t.jogar(v_489_todos)
+        # Em `maior`, B alimenta A com 7C para impedir C de chegar a 11; em `todos`, B poupa 7C (joga 3C) para afundar A!
+        self.assertEqual(c_maior, "7C")
+        self.assertEqual(c_todos, "3C")
+
+    def test_pimc_partida_completa_e_determinismo(self):
+        import json
+        import pimc
+
+        p_dag = ROOT / "modelos" / "modelo_dag_maior.json"
+        if not p_dag.exists():
+            self.skipTest("Modelo DAG não presente")
+        dag = json.loads(p_dag.read_text(encoding="utf-8"))
+        ag1 = pimc.AgentePIMC(dag, desempate="maior", k_vaza=6, k_fim=8, k_troca=6,
+                              profundidade_exata=3, profundidade_rollout=1, seed=2050)
+        ag2 = pimc.AgentePIMC(dag, desempate="maior", k_vaza=6, k_fim=8, k_troca=6,
+                              profundidade_exata=3, profundidade_rollout=1, seed=2050)
+        r1 = s.simular(2, 501, ["HA-B", "HA-B", "HA-B"], desempate="maior", politicas_jogo={"HA-B": ag1})
+        r2 = s.simular(2, 501, ["HA-B", "HA-B", "HA-B"], desempate="maior", politicas_jogo={"HA-B": ag2})
+        self.assertEqual(r1, r2)
+
 
 if __name__ == "__main__":
     unittest.main()

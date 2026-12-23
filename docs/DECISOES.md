@@ -79,6 +79,16 @@ Documento de registo de decisões técnicas, metodológicas e de *game design* (
   3. **Rastreio explícito de paridade:** qualquer divergência temporária de regras entre `motor/sueca_ha.py` e `app/js/engine.js` fica documentada na Matriz de Paridade do [ROADMAP.md](../ROADMAP.md) até ser validada ou harmonizada na Fase 3.
 * **Consequência:** A Web App não bloqueia a investigação nem a investigação bloqueia a app; decisões de regras v2.0 e pesos dos bots passam a ter uma ponte explícita e auditável entre as duas vias.
 
+## DEC-12 · Arquitetura PIMC híbrida (`d=3` + `PIMC-Vaza` determinístico nas trocas)
+* **Data / Origem:** Fase 2 · Exp. 3.1 ([motor/pimc.py](../motor/pimc.py), [EXPERIENCIA_PIMC.md](experiencias/EXPERIENCIA_PIMC.md))
+* **Estado:** Concluída
+* **Contexto:** Era necessário elevar o teto tático do jogo da carta mantendo `DEC-01` (privacidade estrita), `DEC-03` (biblioteca padrão) e `DEC-10` (simplicidade/velocidade para experiências com milhares de partidas).
+* **Decisão:**
+  1. Usar avaliação híbrida: rollout rápido consciente de coligações nas vazas 1–7 (`K=24`) + **solver alpha-beta exato de 2 coligações** (com tabela de transposição e poda de cartas equivalentes) nas últimas **3 vazas** (`d=3`, `K=32`), otimizando diretamente $\mathbf{V}^*(s')$ do DAG sobre a expectativa analítica exata do monte restante.
+  2. Para benchmarks em larga escala (Fase 3), preferir **`PIMC-Vaza`** (descartes determinísticos do `HA` + vazas PIMC): na ablação `seed=2051`, `PIMC-Vaza` superou descartes por rollout com `K=32` (`44,83%` vs. `42,22%`) sendo `22%` mais rápido, confirmando que quase todo o ganho tático reside nas vazas e no *endgame* exato.
+  3. Recalibrar o preditor paramétrico em [modelos/modelo_tv_pimc.json](../modelos/modelo_tv_pimc.json) (`Brier -8,60%`, `BCE -8,80%` sob `3× PIMC`).
+* **Evidência:** `+11,50 pp` (`maior`) e `+12,17 pp` (`todos`) em partidas completas com licitação fixa, `+15,5 pp` em contratos `B=65` sob `3× PIMC`, e inversão espontânea de coligação no dilema `4–8–9` (`31,7% → 67,3%` sobrevivência de `A`; equidade de `B` duplicada `4,47% → 9,50%`).
+
 ---
 
 ## Decisões em Aberto (a resolver nas Fases 2–5)
