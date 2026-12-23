@@ -939,3 +939,86 @@ body.quake #app { animation: quake 0.4s steps(8); }
   .review-strip-top { flex-direction: column; align-items: stretch; gap: 6px; }
   .review-strip-score { flex-direction: row; justify-content: space-between; padding: 6px 10px; }
 }
+
+/* --- Modo Arcade, Espectador, Gráfico da Partida e Puzzles --- */
+.arcade-banner, .spectator-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 5px 10px;
+  font-size: 0.8rem;
+  background: var(--panel);
+  box-shadow: var(--frame);
+  flex-shrink: 0;
+}
+
+.arcade-banner { --fc: #e67e22; }
+.arcade-tag strong { color: var(--gold-bright); }
+.arcade-desc { color: var(--text-muted); font-size: 0.76rem; }
+
+.spectator-banner { --fc: #46c97e; color: #b7ffd2; }
+
+.flip-stage.dual { width: 168px; }
+.dual-monte-cards { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.dual-monte-cards .pcard { width: 76px; height: 110px; }
+
+.win-graph-box {
+  background: var(--panel-deep);
+  padding: 10px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.win-graph-title { font-size: 0.78rem; color: var(--gold-bright); text-transform: uppercase; text-align: left; }
+.win-graph-svg { width: 100%; height: auto; display: block; background: rgba(0, 0, 0, 0.25); }
+.win-graph-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 12px; font-size: 0.78rem; }
+.wg-leg { display: inline-flex; align-items: center; gap: 5px; }
+.wg-leg i { width: 10px; height: 10px; display: inline-block; }
+
+.puzzles-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.pz-daily-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--panel-deep);
+  padding: 8px 10px;
+  font-size: 0.84rem;
+}
+.pz-streak strong { color: var(--gold-bright); }
+.pz-context { background: var(--panel-deep); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.pz-ctx-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.8rem; }
+.pz-scores b { color: var(--gold-bright); }
+.pz-auction-desc { margin: 0; font-size: 0.86rem; color: var(--text); }
+
+.pz-hand-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 0;
+}
+.pz-hand-grid .pcard { width: 58px; height: 82px; margin: 0 !important; }
+
+.pz-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pz-opt-btn { width: 100%; font-size: 0.86rem; padding: 10px 8px; }
+.pz-opt-best { --b1: #238b52; --b2: #145a33; }
+.pz-opt-wrong { --b1: #9b2c35; --b2: #62171e; }
+
+.pz-feedback {
+  background: var(--panel-deep);
+  padding: 12px;
+  border-left: 4px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pz-fb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

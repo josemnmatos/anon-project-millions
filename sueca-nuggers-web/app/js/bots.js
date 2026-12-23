@@ -143,8 +143,9 @@
     return bestSuit;
   }
 
-  function licitarFixo(nota, atual, meus, rival, perfil) {
-    const minimo = atual === null ? 45 : atual + 1;
+  function licitarFixo(nota, atual, meus, rival, perfil, minAbertura) {
+    const baseMin = minAbertura || 45;
+    const minimo = atual === null ? baseMin : atual + 1;
     const margem = rival >= 8 && meus < 8 ? 4 : 0;
     const desconto = perfil.desconto + (atual !== null ? perfil.descontoDisputa : 0);
     const teto = Math.min(115, Math.trunc(nota - desconto + margem));
@@ -562,8 +563,9 @@
     return teto;
   }
 
-  function decidirDag(j, nota, pArr, atual, lider, passos, trans, qTab, abTab, antiMad, usarAntiMad) {
-    const minimo = atual === null ? 45 : atual + 1;
+  function decidirDag(j, nota, pArr, atual, lider, passos, trans, qTab, abTab, antiMad, usarAntiMad, minAbertura) {
+    const baseMin = minAbertura || 45;
+    const minimo = atual === null ? baseMin : atual + 1;
     if (minimo > 115) return null;
     const nc = Math.max(0, Math.min(25, classeNota(nota)));
 
@@ -647,7 +649,8 @@
     }
 
     decidirComProbs(vista, nota, pArr) {
-      const minimo = vista.atual === null ? 45 : vista.atual + 1;
+      const baseMin = vista.minAbertura || 45;
+      const minimo = vista.atual === null ? baseMin : vista.atual + 1;
       if (minimo > 115) return null;
       const euOrig = E.JOGADORES.indexOf(vista.eu);
       const c = canonicoComOrdem(vista.pontos);
@@ -667,7 +670,8 @@
         this.qTab,
         this.abTab,
         this._antiMad(c.canon, c.key),
-        this.usarAntiMad
+        this.usarAntiMad,
+        baseMin
       );
     }
 
@@ -858,7 +862,7 @@
 
   function decideBid(botType, vista, desempate) {
     const notas = planos(vista.mao);
-    const nota = Math.max(notas.C, notas.E, notas.O, notas.P);
+    const nota = vista.trunfoFixo ? notas[vista.trunfoFixo] : Math.max(notas.C, notas.E, notas.O, notas.P);
 
     if (botType === "HA-P2-DAG") {
       const { tv, dag } = getModels(desempate || "maior");
@@ -881,7 +885,7 @@
       vista.pontos[(euIdx + 1) % 3],
       vista.pontos[(euIdx + 2) % 3]
     );
-    return licitarFixo(nota, vista.atual, meus, rival, perfil);
+    return licitarFixo(nota, vista.atual, meus, rival, perfil, vista.minAbertura);
   }
 
   // --- Subir a própria aposta depois de ganhar o leilão (regra do site, não faz parte do estudo) ---
@@ -1250,6 +1254,32 @@
     };
   }
 
+  /** Probabilidade exata de vitória (0..1) de A, B e C num dado marcador (para o gráfico da partida). */
+  function probabilidadesMarcador(pontosObj, desempate, meta) {
+    const rule = desempate || "maior";
+    const alvo = meta || E.META;
+    const extra = E.META - alvo;
+    const pts = [
+      (pontosObj.A || 0) + extra,
+      (pontosObj.B || 0) + extra,
+      (pontosObj.C || 0) + extra,
+    ];
+    const term = pagamentoTerminal(pts, rule, true);
+    if (term !== null) return { A: term[0], B: term[1], C: term[2] };
+    const { dag } = getModels(rule);
+    const c = canonicoComOrdem(pts);
+    const vc = dag.valores[c.key] || [1 / 3, 1 / 3, 1 / 3];
+    const out = [0, 0, 0];
+    for (let k = 0; k < 3; k++) out[c.ordem[k]] = vc[k];
+    const tot = out[0] + out[1] + out[2];
+    if (tot > 0) {
+      out[0] /= tot;
+      out[1] /= tot;
+      out[2] /= tot;
+    }
+    return { A: out[0], B: out[1], C: out[2] };
+  }
+
   function decidePlay(botType, vista) {
     return jogarCarta(vista);
   }
@@ -1279,5 +1309,6 @@
     pontuarDescartes,
     analisarLeilao,
     analisarSubida,
+    probabilidadesMarcador,
   };
 })(window);

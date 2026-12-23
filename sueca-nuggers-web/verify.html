@@ -20,6 +20,7 @@
   <script src="app/js/engine.js"></script>
   <script src="app/js/bots.js"></script>
   <script src="app/js/review.js"></script>
+  <script src="app/js/puzzles.js"></script>
   <script src="app/js/conquistas.js"></script>
   <script src="app/js/net.js"></script>
   <script>
@@ -673,6 +674,125 @@
         );
         assertEq(badAuction.bestAction, null, "passar é ótimo com mão fraca");
         assert(badAuction.equityLoss * 100 > 10, "apostar 85 com mão fraca perde > 10 pp de equidade");
+      });
+
+      test("test_probabilidades_marcador_dag_para_grafico", () => {
+        for (const meta of [10, 5]) {
+          const p0 = B.probabilidadesMarcador({ A: 0, B: 0, C: 0 }, "maior", meta);
+          assertClose(p0.A + p0.B + p0.C, 1.0, 1e-6, "soma 1 no inicio meta=" + meta);
+          assertClose(p0.A, 1 / 3, 1e-3, "simetria no inicio");
+          const pLead = B.probabilidadesMarcador({ A: meta - 1, B: 1, C: 1 }, "maior", meta);
+          assert(pLead.A > 0.65 && pLead.A < 1.0, "líder perto da meta tem >65%");
+          assertClose(pLead.A + pLead.B + pLead.C, 1.0, 1e-6, "soma 1 líder");
+          const pWin = B.probabilidadesMarcador({ A: meta, B: meta - 1, C: 2 }, "maior", meta);
+          assertEq(pWin, { A: 1, B: 0, C: 0 }, "terminal vencedor único");
+        }
+      });
+
+      test("test_modo_arcade_todos_os_6_modificadores", () => {
+        assertEq(E.ARCADE_MODS.length, 6, "6 modificadores arcade");
+        const findMod = (id) => E.ARCADE_MODS.find((m) => m.id === id);
+
+        // 1. BLIND_TRUMP: salta fase TRUMP após leilão
+        let mc = new E.MatchController({ arcade: true });
+        mc.startMatch();
+        mc.arcadeMod = findMod("BLIND_TRUMP");
+        mc.trump = "O";
+        for (let i = 0; i < 3; i++) mc.applyBid(mc.currentTurn, null);
+        assertEq(mc.phase, "EXCHANGE", "BLIND_TRUMP salta TRUMP direto para EXCHANGE");
+        assertEq(mc.trump, "O", "trunfo fixo mantido");
+
+        // 2. NO_EXCHANGE: salta fase EXCHANGE após TRUMP
+        mc = new E.MatchController({ arcade: true });
+        mc.startMatch();
+        mc.arcadeMod = findMod("NO_EXCHANGE");
+        mc.trump = null;
+        for (let i = 0; i < 3; i++) mc.applyBid(mc.currentTurn, null);
+        assertEq(mc.phase, "TRUMP");
+        mc.applyTrump(mc.apostador, "E");
+        assertEq(mc.phase, "PLAY", "NO_EXCHANGE salta EXCHANGE direto para PLAY");
+
+        // 3. HIGH_STAKES: mínimo de abertura é 55 e dealer forçado fica a 55
+        mc = new E.MatchController({ arcade: true });
+        mc.startMatch();
+        mc.arcadeMod = findMod("HIGH_STAKES");
+        mc.trump = null;
+        assertEq(mc.getOpeningMinBid(), 55, "mínimo 55 em HIGH_STAKES");
+        let rec50 = false;
+        try { mc.applyBid(mc.currentTurn, 50); } catch (_) { rec50 = true; }
+        assert(rec50, "recusa aposta 50 em HIGH_STAKES");
+        for (let i = 0; i < 3; i++) mc.applyBid(mc.currentTurn, null);
+        assertEq(mc.aposta, 55, "dealer forçado joga a 55");
+
+        // 4. DOUBLE_PRIZE: prémio base a dobrar
+        mc = new E.MatchController({ arcade: true });
+        mc.startMatch();
+        mc.arcadeMod = findMod("DOUBLE_PRIZE");
+        Object.assign(mc, { phase: "TRICK_END", trickNumber: 10, apostador: "A", aposta: 55, trump: "C", apostadorPoints: 65, monte: ["2C"], exchangeCount: 0 });
+        mc.advanceAfterTrick();
+        assertEq(mc.scores.A, 4, "DOUBLE_PRIZE: 55 (2 pts) * 2 = 4 pts");
+
+        // 5. BULLSEYE_HUNT: bullseye dá +3 extra
+        mc = new E.MatchController({ arcade: true });
+        mc.startMatch();
+        mc.arcadeMod = findMod("BULLSEYE_HUNT");
+        Object.assign(mc, { phase: "TRICK_END", trickNumber: 10, apostador: "A", aposta: 55, trump: "C", apostadorPoints: 55, monte: ["2C"], exchangeCount: 0 });
+        mc.advanceAfterTrick();
+        assertEq(mc.scores.A, 5, "BULLSEYE_HUNT: 55 (2 pts) + 3 = 5 pts");
+
+        // 6. DOUBLE_MONTE: vira 2 cartas do monte e soma valores
+        mc = new E.MatchController({ arcade: true });
+        mc.startMatch();
+        mc.arcadeMod = findMod("DOUBLE_MONTE");
+        Object.assign(mc, { phase: "TRICK_END", trickNumber: 10, apostador: "A", aposta: 65, trump: "C", apostadorPoints: 45, monte: ["AC", "7E", "2P"], exchangeCount: 0 });
+        mc.advanceAfterTrick();
+        assertEq(mc.resolution.topo, "AC", "1ª carta do monte");
+        assertEq(mc.resolution.topo2, "7E", "2ª carta do monte");
+        assertEq(mc.resolution.v, 21, "11 + 10 = 21 pts");
+        assertEq(mc.resolution.final, 66, "45 + 21 = 66 >= 65 cumpre!");
+        assertEq(mc.resolution.ganhou, true);
+      });
+
+      test("test_espectador_e_fila_rei_da_mesa", () => {
+        const { sm, ultimo } = sala();
+        // Sala já tem A (Host), B (Bia), C (Caio). Um 4º amigo entra como Espectador!
+        sm._assignGuestSeat("Diogo", "cd", "devd");
+        assertEq(sm.spectators.length, 1, "Diogo entrou na fila de espectadores");
+        const wDiogo = ultimo("cd", "WELCOME")[1];
+        assertEq(wDiogo.seat, "SPEC", "WELCOME marca lugar como SPEC");
+
+        sm.startOnlineMatch();
+        const specView = sm._buildHostOrLocalView("SPEC", 1);
+        assertEq([specView.isSpectator, specView.spectatorPos], [true, 1], "vista de espectador com posição 1");
+        assertEq(specView.myHand, [], "espectador nunca recebe cartas privadas");
+        assertEq(specView.myDiscards, [], "espectador nunca recebe descartes");
+        assertEq(specView.legalCards, [], "espectador não tem jogadas legais");
+
+        // Simular fim de partida onde Caio (C) tem menos pontos que Bia (B) -> Diogo entra no lugar de C!
+        sm.match.scores = { A: 10, B: 7, C: 2 };
+        sm.match.phase = "MATCH_END";
+        sm.rematch();
+        assertEq(sm.lobbySeats.C.name, "Diogo", "Rei da Mesa promoveu Diogo para o lugar do último (C)");
+        assertEq(sm.lobbySeats.B.name, "Bia", "Bia manteve o lugar");
+        assertEq(sm.spectators.length, 1, "Caio foi para o fim da fila");
+        assertEq(sm.spectators[0].name, "Caio");
+        sm.destroy(true);
+      });
+
+      test("test_puzzles_diarios_e_gerador", () => {
+        const P = window.SuecaPuzzles;
+        assert(!!P, "SuecaPuzzles carregado");
+        const p1 = P.generatePuzzle(20261223);
+        const p2 = P.generatePuzzle(20261223);
+        assertEq(p1.hand, p2.hand, "puzzle diário determinístico pela mesma seed");
+        assertEq(p1.hand.length, 10, "mão do puzzle tem 10 cartas");
+        assert(p1.options.some((o) => o.bid === p1.bestBid), "melhor jogada está entre as opções");
+        assert(p1.options.length >= 2 && p1.options.length <= 5, "2 a 5 opções válidas");
+        // Testar 25 seeds para garantir que bestBid nunca é cortado das opções
+        for (let s = 1; s <= 25; s++) {
+          const px = P.generatePuzzle(s * 9973);
+          assert(px.options.some((o) => o.bid === px.bestBid), "bestBid presente na seed " + s);
+        }
       });
 
       const sumEl = document.getElementById("summary");

@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=18" />
-  <link rel="stylesheet" href="css/pixel.css?v=18" />
+  <link rel="stylesheet" href="css/styles.css?v=19" />
+  <link rel="stylesheet" href="css/pixel.css?v=19" />
 </head>
 <body>
   <div id="app">
@@ -36,6 +36,7 @@
           <p class="subtitle">3 jogadores · Leilão · Bullseye, Lucky &amp; Unlucky Card</p>
           <div class="home-header-actions">
             <button id="btn-home-customize" class="btn-ghost" type="button">Personalizar</button>
+            <button id="btn-home-puzzles" class="btn-ghost" type="button">Puzzles</button>
             <button id="btn-home-falas" class="btn-ghost" type="button">Falas</button>
             <button id="btn-home-rules" class="btn-ghost" type="button">Regras</button>
             <button id="btn-home-conta" class="btn-ghost" type="button">Conta</button>
@@ -138,6 +139,16 @@
                 <option value="on">Ligado</option>
               </select>
             </label>
+            <label class="toggle-row">
+              <span>
+                <strong>Modo Arcade:</strong>
+                <small>Modificador aleatório em cada ronda (Dobro, Monte Duplo, Trunfo Revelado...)</small>
+              </span>
+              <select id="select-practice-arcade" class="compact-select">
+                <option value="off" selected>Desligado</option>
+                <option value="on">Ligado</option>
+              </select>
+            </label>
           </div>
 
           <button id="btn-start-practice" class="btn-primary btn-lg" type="button">Jogar Contra Bots</button>
@@ -198,6 +209,16 @@
                 <option value="20">20 s</option>
                 <option value="30" selected>30 s</option>
                 <option value="60">60 s</option>
+              </select>
+            </label>
+            <label class="toggle-row">
+              <span>
+                <strong>Modo Arcade:</strong>
+                <small>Modificador aleatório em cada ronda (Dobro, Monte Duplo, Trunfo Revelado...)</small>
+              </span>
+              <select id="select-online-arcade" class="compact-select">
+                <option value="off" selected>Desligado</option>
+                <option value="on">Ligado</option>
               </select>
             </label>
           </div>
@@ -303,6 +324,10 @@
           <div id="opp-right" class="opponent-card"></div>
         </div>
 
+        <!-- Faixa de Modificador Arcade / Espectador -->
+        <div id="arcade-banner" class="arcade-banner hidden"></div>
+        <div id="spectator-banner" class="spectator-banner hidden"></div>
+
         <!-- Barra de estado do contrato / trunfo -->
         <div id="contract-strip" class="contract-strip hidden"></div>
 
@@ -379,6 +404,7 @@
         <div id="sheet-body"></div>
         <div class="sheet-actions">
           <button id="btn-table-customize" class="btn-primary" type="button">Personalizar mesa, baralho e música</button>
+          <button id="btn-sheet-autoplay" class="btn-secondary" type="button"></button>
           <button id="btn-sheet-sound" class="btn-secondary" type="button"></button>
           <button id="btn-table-rules" class="btn-secondary" type="button">Regras do jogo</button>
         </div>
@@ -450,6 +476,25 @@
     </div>
 
     <!-- ======================================================
+         MODAL: PUZZLE DIÁRIO & TREINO RELÂMPAGO DE LEILÃO
+         ====================================================== -->
+    <div id="modal-puzzles" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Puzzles e Treino de Leilão">
+      <div class="modal-card customize-card review-modal-card">
+        <div class="customize-top">
+          <div class="modal-header">
+            <h3>Puzzles &amp; Leilão</h3>
+            <button id="btn-close-puzzles" class="icon-btn" type="button" title="Fechar" data-px="close"></button>
+          </div>
+          <div id="puzzles-tabs" class="puzzles-tabs">
+            <button type="button" class="chip-btn pz-tab active" data-pztab="daily">Puzzle Diário</button>
+            <button type="button" class="chip-btn pz-tab" data-pztab="trainer">Treino Relâmpago (10 mãos)</button>
+          </div>
+        </div>
+        <div id="puzzles-body" class="customize-body review-body"></div>
+      </div>
+    </div>
+
+    <!-- ======================================================
          MODAL: REVISÃO DE RONDA / AVALIADOR (MODO TREINO)
          ====================================================== -->
     <div id="modal-review" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Revisão da ronda">
@@ -513,24 +558,25 @@
   </div>
 
   <!-- Dados treinados dos bots oficiais (modelo_tv_hap2 + DAG maior/todos) -->
-  <script src="js/models-data.js?v=18"></script>
+  <script src="js/models-data.js?v=19"></script>
   <!-- Ao publicar alterações, aumenta o ?v= de todos os ficheiros para ninguém ficar com a versão antiga em cache -->
   <!-- Motor, Bots, Revisão, Rede (MQTT/WSS nativo, 0 dependências externas) e Interface -->
-  <script src="js/i18n.js?v=18"></script>
-  <script src="js/engine.js?v=18"></script>
-  <script src="js/bots.js?v=18"></script>
-  <script src="js/review.js?v=18"></script>
-  <script src="js/net.js?v=18"></script>
-  <script src="js/brawl-art.js?v=18"></script>
-  <script src="js/look.js?v=18"></script>
-  <script src="js/audio.js?v=18"></script>
-  <script src="js/ui.js?v=18"></script>
-  <script src="js/chat.js?v=18"></script>
-  <script src="js/customize.js?v=18"></script>
-  <script src="js/falas.js?v=18"></script>
-  <script src="js/conquistas.js?v=18"></script>
-  <script src="js/amigos.js?v=18"></script>
-  <script src="js/conta.js?v=18"></script>
-  <script src="js/perfil.js?v=18"></script>
+  <script src="js/i18n.js?v=19"></script>
+  <script src="js/engine.js?v=19"></script>
+  <script src="js/bots.js?v=19"></script>
+  <script src="js/review.js?v=19"></script>
+  <script src="js/net.js?v=19"></script>
+  <script src="js/brawl-art.js?v=19"></script>
+  <script src="js/look.js?v=19"></script>
+  <script src="js/audio.js?v=19"></script>
+  <script src="js/ui.js?v=19"></script>
+  <script src="js/puzzles.js?v=19"></script>
+  <script src="js/chat.js?v=19"></script>
+  <script src="js/customize.js?v=19"></script>
+  <script src="js/falas.js?v=19"></script>
+  <script src="js/conquistas.js?v=19"></script>
+  <script src="js/amigos.js?v=19"></script>
+  <script src="js/conta.js?v=19"></script>
+  <script src="js/perfil.js?v=19"></script>
 </body>
 </html>

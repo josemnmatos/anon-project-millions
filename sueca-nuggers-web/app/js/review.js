@@ -116,15 +116,17 @@
 
     if (chosenBid === bestBid) {
       if (chosenBid !== null && res.isDefensiveDilemma) {
-        return T("Grande jogada! Se deixasses o rival jogar e ele falhasse, o outro adversário ganhava logo a partida — tinhas mesmo de roubar o leilão.");
+        return T("Grande jogada! Se deixasses o rival jogar e ele falhasse, o outro adversário ganhava logo a partida — licitar ") + chosenBid +
+          T(" dá-te ") + fmtPct(res.chosenEq) + T(" de hipótese de ganhar a partida (passar deixava-te em ") + fmtPct(res.passEq) + ").";
       }
       if (chosenBid === null && res.chosenInfo === null && Object.keys(res.antiMadMap || {}).length > 0) {
-        return T("Bem visto: passar evitou empurrar o rival para uma guerra de apostas até aos 115.");
+        return T("Bem visto: passar (") + fmtPct(res.passEq) + T(" de hipótese de ganhar) evitou empurrar o rival para uma guerra de apostas até aos 115.");
       }
       if (chosenBid === null) {
-        return T("Boa disciplina: passar era a melhor opção (") + fmtPct(res.passEq) + T(" de hipótese de ganhar a partida).");
+        return T("Boa disciplina: passar era a melhor opção aqui (mantém ") + fmtPct(res.passEq) + T(" de hipótese de ganhar a partida).");
       }
-      return T("Aposta ideal! Com ") + pStr + T(" de hipótese de cumprir ") + chosenBid + T(", ficas com ") + fmtPct(res.chosenEq) + T(" de hipótese de ganhar a partida.");
+      return T("Aposta ideal! Com ") + pStr + T(" de hipótese de cumprir ") + chosenBid +
+        T(", ficas com ") + fmtPct(res.chosenEq) + T(" de hipótese de ganhar a partida (passar deixava-te em ") + fmtPct(res.passEq) + ").";
     }
 
     // Errou — explicar em linguagem simples e direta

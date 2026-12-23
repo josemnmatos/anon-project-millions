@@ -606,6 +606,7 @@
       isPublic: !!opts.isPublic,
       turnSeconds: fast ? FAST.card : opts.turnSeconds || 0,
       review: !!opts.review,
+      arcade: !!opts.arcade,
     };
   }
 
@@ -679,6 +680,7 @@
       this.mySeat = null;
       this.mqtt = null;
       this.guestPeers = {}; // seat -> { clientId, name, lastSeen }
+      this.spectators = []; // [{ clientId, name, device, lastSeen }] — fila Rei da Mesa
       this.match = null;
       this._timers = [];
       this._intervals = [];
@@ -789,13 +791,15 @@
       return out;
     }
 
-    _buildHostOrLocalView(viewerSeat) {
-      // CORREÇÃO CRÍTICA: convidados (B e C) recebem SEMPRE mode = "ONLINE_GUEST"
+    _buildHostOrLocalView(viewerSeat, spectatorPos) {
+      // CORREÇÃO CRÍTICA: convidados (B, C e espectadores) recebem SEMPRE mode = "ONLINE_GUEST"
+      const isSpec = viewerSeat === "SPEC";
       const viewMode =
         this.mode === "ONLINE_HOST" && viewerSeat !== "A"
           ? "ONLINE_GUEST"
           : this.mode;
       const seatsPub = this._publicSeats();
+      const specNames = (this.spectators || []).map((sp) => sp.name);
 
       if (!this.match) {
         return {
@@ -803,9 +807,13 @@
           mode: viewMode,
           roomCode: this.roomCode,
           viewerSeat,
+          isSpectator: isSpec,
+          spectatorPos: isSpec ? (spectatorPos || 1) : 0,
+          spectators: specNames,
           phase: "LOBBY",
           desempate: this.lobbyConfig.desempate,
           showPoints: this.lobbyConfig.showPoints,
+          arcade: !!this.lobbyConfig.arcade,
           turnSeconds: this.lobbyConfig.turnSeconds || 0,
           fast: !!this.lobbyConfig.fast,
           isPublic: !!this.lobbyConfig.isPublic,
@@ -813,7 +821,11 @@
           canStart: this._canStartLobby(),
         };
       }
-      const view = this.match.getSanitizedView(viewerSeat);
+      const view = this.match.getSanitizedView(isSpec ? null : viewerSeat);
+      view.viewerSeat = viewerSeat;
+      view.isSpectator = isSpec;
+      view.spectatorPos = isSpec ? (spectatorPos || 1) : 0;
+      view.spectators = specNames;
       view.seq = this._stateSeq;
       view.mode = viewMode;
       view.roomCode = this.roomCode;
@@ -1129,6 +1141,15 @@
             });
           }
         }
+        for (let i = 0; i < this.spectators.length; i++) {
+          const sp = this.spectators[i];
+          if (sp && sp.clientId) {
+            this.mqtt.publish(this._topic("to/" + sp.clientId), {
+              type: "STATE",
+              state: this._buildHostOrLocalView("SPEC", i + 1),
+            });
+          }
+        }
       }
     }
 
@@ -1180,6 +1201,7 @@
         this.mqtt = null;
       }
       this.guestPeers = {};
+      this.spectators = [];
       this.match = null;
       this.mode = "IDLE";
       this.roomCode = null;
@@ -1217,6 +1239,7 @@
       this.match = new E.MatchController({
         desempate: this.lobbyConfig.desempate,
         showPoints: this.lobbyConfig.showPoints,
+        arcade: !!this.lobbyConfig.arcade,
         meta: this.lobbyConfig.fast ? FAST.meta : E.META,
         seats: this._publicSeats(),
       });
@@ -1362,6 +1385,9 @@
             this._emitStatus(s.name + T(" ficou sem ligação."), true);
           }
         }
+        const beforeSpecs = this.spectators.length;
+        this.spectators = this.spectators.filter((sp) => now - sp.lastSeen <= 25000);
+        if (this.spectators.length !== beforeSpecs) changed = true;
         if (changed) this._emitState();
       });
 
@@ -1401,7 +1427,26 @@
       }
       const seat = this._seatForClientId(msg.clientId);
       if (!seat) {
-        // Convidado pode ter perdido contexto -> se enviou PING/ACTION desconhecido, ignorar
+        // Verificar se é um espectador na fila (Rei da Mesa)
+        const specIdx = this.spectators.findIndex((sp) => sp.clientId === msg.clientId);
+        if (specIdx >= 0) {
+          const sp = this.spectators[specIdx];
+          sp.lastSeen = Date.now();
+          if (msg.type === "PING") {
+            this.mqtt.publish(this._topic("to/" + msg.clientId), { type: "PONG", ts: msg.ts || Date.now() });
+          } else if (msg.type === "SYNC") {
+            this.mqtt.publish(this._topic("to/" + msg.clientId), {
+              type: "STATE",
+              state: this._buildHostOrLocalView("SPEC", specIdx + 1),
+            });
+          } else if (msg.type === "EMOTE") {
+            this._broadcastEmote("SPEC", sp.name + ": " + String(msg.text || "").slice(0, 30));
+          } else if (msg.type === "LEAVE") {
+            this.spectators.splice(specIdx, 1);
+            this._emitStatus(sp.name + T(" saiu da fila de espectadores."), false);
+            this._emitState();
+          }
+        }
         return;
       }
       if (this.guestPeers[seat]) {
@@ -1461,7 +1506,71 @@
         }
       }
       this._emitStatus(oldName + T(" saiu da mesa."), false);
+      // Se estamos no lobby e há alguém na fila de espectadores, promove logo para a cadeira livre
+      if (!this.match && this.spectators.length > 0 && !this.lobbySeats[seat].isBot) {
+        const next = this.spectators.shift();
+        this._seatFromSpectator(seat, next);
+      }
       this._emitState();
+    }
+
+    _seatFromSpectator(seat, sp) {
+      this.guestPeers[seat] = {
+        clientId: sp.clientId,
+        name: sp.name,
+        lastSeen: Date.now(),
+      };
+      this.lobbySeats[seat] = {
+        name: sp.name,
+        isBot: false,
+        botType: null,
+        botBaseName: null,
+        connected: true,
+        clientId: sp.clientId,
+        device: sp.device || "",
+      };
+      this._idle[seat] = { tricks: 0, bids: 0, back: false };
+      delete this.profiles[seat];
+      if (this.mqtt && this.mqtt.connected) {
+        this.mqtt.publish(this._topic("to/" + sp.clientId), {
+          type: "WELCOME",
+          seat,
+          roomCode: this.roomCode,
+        });
+      }
+    }
+
+    /** Rotação Rei da Mesa: substitui o convidado (B/C) com menos pontos pelo 1.º da fila. */
+    _rotateKingOfTable() {
+      if (this.mode !== "ONLINE_HOST" || !this.match || this.spectators.length === 0) return;
+      const sc = this.match.scores || { A: 0, B: 0, C: 0 };
+      let outSeat = null;
+      if (this.lobbySeats.B.isBot) outSeat = "B";
+      else if (this.lobbySeats.C.isBot) outSeat = "C";
+      else outSeat = sc.B < sc.C ? "B" : "C";
+
+      const outgoing = this.guestPeers[outSeat];
+      const outgoingSeat = this.lobbySeats[outSeat];
+      const incoming = this.spectators.shift();
+
+      if (outgoing && outgoingSeat && !outgoingSeat.isBot && outgoingSeat.connected) {
+        this.spectators.push({
+          clientId: outgoing.clientId,
+          name: outgoing.name,
+          device: outgoingSeat.device || "",
+          lastSeen: Date.now(),
+        });
+        if (this.mqtt && this.mqtt.connected) {
+          this.mqtt.publish(this._topic("to/" + outgoing.clientId), {
+            type: "WELCOME",
+            seat: "SPEC",
+            roomCode: this.roomCode,
+          });
+        }
+      }
+      this._seatFromSpectator(outSeat, incoming);
+      this.match.config.seats = this._publicSeats();
+      this._emitStatus(T("Rei da Mesa: ") + incoming.name + T(" entrou na mesa!"), false);
     }
 
     _assignGuestSeat(rawName, guestClientId, rawDevice) {
@@ -1505,8 +1614,39 @@
         }
       }
 
+      // 0b. Se já está na fila de espectadores, atualizar e reenviar WELCOME
+      const existingSpec = this.spectators.find((sp) => sp.clientId === guestClientId);
+      if (existingSpec) {
+        existingSpec.name = name;
+        existingSpec.lastSeen = Date.now();
+        this.mqtt.publish(this._topic("to/" + guestClientId), {
+          type: "WELCOME",
+          seat: "SPEC",
+          roomCode: this.roomCode,
+        });
+        this._emitState();
+        return;
+      }
+
       if (!assigned) {
-        refuse("A mesa já está cheia (3 jogadores).");
+        // Mesa cheia (3 jogadores) -> entrar como Espectador na fila Rei da Mesa!
+        if (this.spectators.length >= 8) {
+          refuse("A mesa e a fila de espectadores já estão cheias.");
+          return;
+        }
+        this.spectators.push({
+          clientId: guestClientId,
+          name,
+          device,
+          lastSeen: Date.now(),
+        });
+        this.mqtt.publish(this._topic("to/" + guestClientId), {
+          type: "WELCOME",
+          seat: "SPEC",
+          roomCode: this.roomCode,
+        });
+        this._emitStatus(name + T(" entrou a assistir (fila Rei da Mesa)!"), false);
+        this._emitState();
         return;
       }
       if (!isReconnect) {
@@ -1606,6 +1746,7 @@
       this.match = new E.MatchController({
         desempate: this.lobbyConfig.desempate,
         showPoints: this.lobbyConfig.showPoints,
+        arcade: !!this.lobbyConfig.arcade,
         meta: this.lobbyConfig.fast ? FAST.meta : E.META,
         seats: this._publicSeats(),
       });
@@ -1740,6 +1881,7 @@
       if (msg.type === "WELCOME") {
         const firstJoin = !this._joined;
         this._joined = true;
+        const prevSeat = this.mySeat;
         this.mySeat = msg.seat;
         if (this._joinRetryTimer) {
           clearInterval(this._joinRetryTimer);
@@ -1750,7 +1892,11 @@
           this._joinTimeoutTimer = null;
         }
         this._emitConnecting(false, "");
-        if (firstJoin) {
+        if (msg.seat === "SPEC") {
+          this._emitStatus(T("A assistir à mesa (fila Rei da Mesa)!"), false);
+        } else if (prevSeat === "SPEC") {
+          this._emitStatus(T("Rei da Mesa! Entraste na cadeira ") + msg.seat + "!", false);
+        } else if (firstJoin) {
           this._emitStatus(T("Ligado à mesa! Estás na cadeira ") + msg.seat + ".", false);
         } else {
           this._emitStatus(T("Religado à mesa (cadeira ") + msg.seat + ")!", false);
@@ -1883,6 +2029,9 @@
           }
         } else if (action.kind === "REMATCH") {
           if (this.match.phase === "MATCH_END" && seat === "A") {
+            if (this.mode === "ONLINE_HOST" && this.spectators.length > 0) {
+              this._rotateKingOfTable();
+            }
             this._resetIdle();
             this.match.startMatch();
           }

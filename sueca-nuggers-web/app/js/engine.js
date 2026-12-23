@@ -34,6 +34,15 @@
   const DESEMPATES = ["maior", "todos"];
   const META = 10; // pontos para ganhar a partida (o modo rápido usa 5)
 
+  const ARCADE_MODS = [
+    { id: "BLIND_TRUMP",   icon: "🎴", name: "Trunfo Revelado",      desc: "O trunfo é sorteado antes do leilão — todos já sabem qual é!" },
+    { id: "NO_EXCHANGE",   icon: "🔒", name: "Mão Fechada",          desc: "0 trocas no monte nesta ronda — jogas com as 10 cartas iniciais!" },
+    { id: "DOUBLE_PRIZE",  icon: "💥", name: "Dobro ou Nada (2×)",   desc: "Os pontos de partida desta ronda valem o dobro no marcador!" },
+    { id: "DOUBLE_MONTE",  icon: "🍀", name: "Monte Duplo (2 Cartas)", desc: "Sem Bullseye, viram-se 2 cartas do monte em vez de 1!" },
+    { id: "BULLSEYE_HUNT", icon: "🎯", name: "Caça ao Bullseye (+3)", desc: "Acertar em cheio (T = B) dá +3 pontos extra no marcador!" },
+    { id: "HIGH_STAKES",   icon: "🔥", name: "Aposta Mínima 55",     desc: "Ninguém pode abrir abaixo de 55 (mínimo 2 pontos em jogo)!" },
+  ];
+
   function seguinte(j) {
     return j === "A" ? "B" : j === "B" ? "C" : "A";
   }
@@ -182,6 +191,7 @@
           desempate: "maior",
           meta: META,
           showPoints: false, // false = como na original (pontos das vazas ocultos até ao fim)
+          arcade: false,
           seats: {
             A: { name: "Jogador A", isBot: false, botType: null },
             B: { name: "Bot Equilíbrio", isBot: true, botType: "HA-P2-DAG" },
@@ -234,6 +244,7 @@
       this.lastTrick = null;
       this.resolution = null;
       this.scoresBeforeRound = null;
+      this.arcadeMod = null;
       this.bannerEvent = null;
     }
 
@@ -265,6 +276,16 @@
       }
       this.monte = this.deck.slice(30); // 10 cartas, índice 0 = topo
 
+      // Modo Arcade: sorteia uma Carta Modificadora para esta ronda
+      if (this.config.arcade) {
+        this.arcadeMod = ARCADE_MODS[secureRandomInt(ARCADE_MODS.length)];
+        if (this.arcadeMod.id === "BLIND_TRUMP") {
+          this.trump = NAIPES[secureRandomInt(NAIPES.length)];
+        }
+      } else {
+        this.arcadeMod = null;
+      }
+
       // O distribuidor abre o leilão; como roda a cada ronda, quem começa também muda
       this.opener = this.dealer;
       this.currentTurn = this.opener;
@@ -274,11 +295,16 @@
         round: this.roundNumber,
         dealer: this.dealer,
         opener: this.opener,
+        arcadeMod: this.arcadeMod,
       };
     }
 
+    getOpeningMinBid() {
+      return this.arcadeMod && this.arcadeMod.id === "HIGH_STAKES" ? 55 : 45;
+    }
+
     getAuctionMinBid() {
-      return this.currentBid === null ? 45 : this.currentBid + 1;
+      return this.currentBid === null ? this.getOpeningMinBid() : this.currentBid + 1;
     }
 
     getPositionInAuction(seat) {
@@ -302,14 +328,14 @@
         this.bannerEvent = { type: "PASS", seat };
 
         if (this.currentBid === null && this.consecutivePasses === 3) {
-          // Todos passaram -> o distribuidor, que abriu o leilão, joga a 45
+          // Todos passaram -> o distribuidor, que abriu o leilão, joga no mínimo da ronda
           const drawn = this.dealer;
           this.apostador = drawn;
-          this.aposta = 45;
+          this.aposta = this.getOpeningMinBid();
           this.forcedAuction = true;
           this.currentTurn = drawn;
-          this.phase = "TRUMP";
-          this.bannerEvent = { type: "FORCED_45", seat: drawn };
+          this.phase = this.trump ? "EXCHANGE" : "TRUMP";
+          this.bannerEvent = { type: "FORCED_45", seat: drawn, bid: this.aposta };
           return;
         }
         if (this.currentBid !== null && this.consecutivePasses === 2) {
@@ -317,7 +343,7 @@
           this.aposta = this.currentBid;
           this.forcedAuction = false;
           this.currentTurn = this.apostador;
-          this.phase = "TRUMP";
+          this.phase = this.trump ? "EXCHANGE" : "TRUMP";
           this.bannerEvent = {
             type: "AUCTION_WON",
             seat: this.apostador,
@@ -346,7 +372,7 @@
         this.aposta = bid;
         this.forcedAuction = false;
         this.currentTurn = seat;
-        this.phase = "TRUMP";
+        this.phase = this.trump ? "EXCHANGE" : "TRUMP";
         this.bannerEvent = {
           type: "AUCTION_WON",
           seat: this.apostador,
@@ -399,6 +425,18 @@
         this.aposta = raiseTo;
       }
       this.trump = suit;
+      if (this.arcadeMod && this.arcadeMod.id === "NO_EXCHANGE") {
+        // Modo Arcade "Mão Fechada": salta as trocas e arranca logo as 10 vazas
+        this.discards = [];
+        this.drawnCards = [];
+        this.exchangeCount = 0;
+        this.phase = "PLAY";
+        this.trickNumber = 1;
+        this.currentTrick = [];
+        this.currentTurn = this.apostador;
+        this.bannerEvent = { type: "TRUMP", seat, suit };
+        return;
+      }
       this.phase = "EXCHANGE";
       this.currentTurn = this.apostador;
       this.bannerEvent = { type: "TRUMP", seat, suit };
@@ -508,14 +546,30 @@
         return;
       }
 
-      // Fim das 10 vazas -> resolver Bullseye / Lucky / Unlucky
+      // Fim das 10 vazas -> resolver Bullseye / Lucky / Unlucky (com suporte a modificadores Arcade!)
       const t = this.apostadorPoints;
       const b = this.aposta;
+      const modId = this.arcadeMod ? this.arcadeMod.id : null;
       const topo = t === b ? null : this.monte[this.exchangeCount];
-      const res = resolver(b, t, topo);
-      const bonus = res.tipo === "Bullseye" ? BONUS_BULLSEYE : 0;
-      const ptsAfter = marcar(this.scores, this.apostador, b, res.ganhou, bonus);
-      const rPremio = premio(b) + bonus; // pontos que a ronda valeu mesmo
+      const topo2 = (t !== b && modId === "DOUBLE_MONTE") ? this.monte[this.exchangeCount + 1] : null;
+      let res;
+      if (t === b) {
+        res = { tipo: "Bullseye", final: t, ganhou: true, v: 0 };
+      } else {
+        const v1 = VALOR[topo[0]];
+        const v2 = topo2 ? VALOR[topo2[0]] : 0;
+        const vTot = v1 + v2;
+        const f = t < b ? t + vTot : t - vTot;
+        res = { tipo: t < b ? "Lucky" : "Unlucky", final: f, ganhou: f >= b, v: vTot, v1, v2 };
+      }
+      const bullseyeBonus = modId === "BULLSEYE_HUNT" ? 3 : BONUS_BULLSEYE;
+      const bonus = res.tipo === "Bullseye" ? bullseyeBonus : 0;
+      const basePremio = premio(b) * (modId === "DOUBLE_PRIZE" ? 2 : 1);
+      const rPremio = basePremio + bonus;
+      const ptsAfter = {};
+      for (const j of JOGADORES) {
+        ptsAfter[j] = this.scores[j] + ((j === this.apostador) === res.ganhou ? rPremio : 0);
+      }
 
       this.resolution = {
         apostador: this.apostador,
@@ -524,10 +578,14 @@
         bonus,
         total: t,
         topo,
+        topo2,
         tipo: res.tipo,
         v: res.v,
+        v1: res.v1 || 0,
+        v2: res.v2 || 0,
         final: res.final,
         ganhou: res.ganhou,
+        arcadeMod: this.arcadeMod,
         scoresBefore: Object.assign({}, this.scores),
         scoresAfter: Object.assign({}, ptsAfter),
         discards: this.discards.slice(),
@@ -608,6 +666,8 @@
         passagens: this.consecutivePasses,
         posicao: this.getPositionInAuction(seat),
         historico: this.auctionHistory.map((h) => [h.seat, h.bid]),
+        minAbertura: this.getOpeningMinBid(),
+        trunfoFixo: this.arcadeMod && this.arcadeMod.id === "BLIND_TRUMP" ? this.trump : null,
       };
     }
 
@@ -653,6 +713,8 @@
         roundNumber: this.roundNumber,
         desempate: this.config.desempate,
         showPoints: !!this.config.showPoints,
+        arcade: !!this.config.arcade,
+        arcadeMod: this.arcadeMod,
         meta: this.config.meta || META,
         seats: this.config.seats,
         scores: Object.assign({}, this.scores),
@@ -744,6 +806,7 @@
     BONUS_BULLSEYE,
     DESEMPATES,
     META,
+    ARCADE_MODS,
     seguinte,
     anterior,
     premio,
