@@ -409,7 +409,16 @@
       unlock(C.fromRound(state, Object.values(roundTricks(state).tricks)));
       if (state.phase === "MATCH_END") {
         recordMatch(state);
-        unlock(C.fromMatch(state).concat(careerIds()));
+        let practiceReview = null;
+        if (state.mode === "LOCAL" && state.reviewEnabled && global.SuecaReview && U.roundLogs) {
+          try {
+            const mr = global.SuecaReview.analyzeMatch(U.roundLogs(), "A");
+            if (mr && mr.totalCounts && mr.avgPerformance !== null) {
+              practiceReview = { avgPerformance: mr.avgPerformance, blunders: mr.totalCounts.blunder };
+            }
+          } catch (_) {}
+        }
+        unlock(C.fromMatch(state, { practiceReview }).concat(careerIds()));
       }
     }
   }

@@ -382,7 +382,7 @@
         const h = (apostador, ganhou, A, B, Cc) => ({ apostador, ganhou, depois: { A, B, C: Cc } });
         const partida = (scores, roundHistory) => C.fromMatch({ viewerSeat: "A", winners: ["A"], scores, roundHistory });
         assertEq(partida({ A: 10, B: 8, C: 1 }, [h("B", true, 3, 8, 1), h("A", true, 10, 8, 1)]), ["volta"]);
-        assertEq(partida({ A: 10, B: 3, C: 0 }, [h("A", true, 3, 0, 0), h("A", true, 6, 0, 0), h("A", true, 10, 3, 0)]), ["goleada", "espinhas"]);
+        assertEq(partida({ A: 10, B: 3, C: 0 }, [h("A", true, 3, 0, 0), h("A", true, 6, 0, 0), h("A", true, 10, 3, 0)]), ["goleada", "espinhas", "cook"]);
 
         const jogo = (won, online, nomes) => ({ won, online, bullseyes: 0, rivals: nomes.map((name) => ({ name, score: 1 })) });
         const mestres = ["Zé (Mestre)", "Rui (Mestre)"];
@@ -869,6 +869,67 @@
         assertEq(sm.series.wins.A, 2, "A venceu 2 partidas");
         assertEq(sm.series.champion, ["A"], "A é Campeão da Noite");
         sm.destroy(true);
+      });
+
+      test("test_14_novas_conquistas_memes_e_arcade", () => {
+        const C = window.SuecaConquistas;
+        assertEq(new Set(C.LIST.map((a) => a.id)).size, C.LIST.length, "sem ids repetidos");
+        assertEq(C.LIST.filter((a) => a.secret).every((a) => a.tier === 4), true, "todas as secretas são platina");
+
+        // É o Zaidu! (ganhar vaza com carta 0 pts fora do trunfo)
+        const zaiduTrick = C.fromTrick({
+          viewerSeat: "A", trump: "C",
+          lastTrick: { trickNumber: 5, winner: "A", value: 0, cards: [{ seat: "A", card: "4P" }, { seat: "B", card: "2P" }, { seat: "C", card: "3E" }] },
+        });
+        assert(zaiduTrick.includes("zaidu"), "Zaidu desbloqueado");
+
+        // Monte Duplo 99% desistem + Sem Trunfo + Cooked + Pato
+        const mkRound = (res, extra) => C.fromRound(Object.assign({
+          viewerSeat: "A", trump: "C", raisedFrom: null, tricksWon: { A: 5, B: 3, C: 2 },
+          resolution: Object.assign({ apostador: "A", aposta: 60, total: 65, final: 65, tipo: "Unlucky", ganhou: true, exchangeCount: 0 }, res),
+        }, extra), []);
+        assert(mkRound({ aposta: 65, total: 48, final: 66, tipo: "Lucky", ganhou: true, topo2: "7E" }).includes("desistem"), "99% desistem antes");
+        assert(mkRound({}, { trump: null, arcadeMod: { id: "NO_TRUMP" } }).includes("semtrunfo"), "Sem Trunfo, Sem Problema");
+        assert(mkRound({ aposta: 55, total: 15, final: 15, tipo: "Lucky", ganhou: false }).includes("cooked"), "Cooked");
+        assert(mkRound({ aposta: 45, total: 30, final: 30, tipo: "Lucky", ganhou: false }, { forcedAuction: true }).includes("pato"), "Pato");
+
+        // Aura +10000, Absolute Cinema, Golo do Trubin, Aura -10000, NPC, Ka-Chow, Locked In, Grandmaster
+        assert(C.fromMatch({
+          viewerSeat: "A", winners: ["A"], scores: { A: 11, B: 9, C: 9 }, meta: 10,
+          resolution: { scoresBefore: { A: 9, B: 9, C: 9 } },
+          roundHistory: [{ apostador: "A", ganhou: true, tipo: "Bullseye", depois: { A: 11, B: 9, C: 9 } }],
+        }).includes("auraplus"), "Aura +10000");
+        assert(C.fromMatch({
+          viewerSeat: "A", winners: ["A"], scores: { A: 10, B: 9, C: 9 }, meta: 10,
+          resolution: { scoresBefore: { A: 8, B: 9, C: 9 } },
+          roundHistory: [{ apostador: "B", ganhou: false, tipo: "Lucky", depois: { A: 10, B: 9, C: 9 } }],
+        }).includes("cinema"), "Absolute Cinema");
+        assert(C.fromMatch({
+          viewerSeat: "A", winners: ["A"], scores: { A: 10, B: 6, C: 6 }, meta: 10,
+          roundHistory: [{ apostador: "B", ganhou: false, tipo: "Lucky", depois: { A: 10, B: 6, C: 6 } }],
+        }).includes("trubin"), "Golo do Trubin");
+        assert(C.fromMatch({
+          viewerSeat: "A", winners: ["B"], scores: { A: 9, B: 10, C: 8 }, meta: 10,
+          resolution: { scoresBefore: { A: 9, B: 9, C: 7 } },
+          roundHistory: [{ apostador: "A", ganhou: false, tipo: "Unlucky", depois: { A: 9, B: 10, C: 8 } }],
+        }).includes("auraminus"), "Aura -10000");
+        assert(C.fromMatch({
+          viewerSeat: "A", winners: ["B"], scores: { A: 0, B: 10, C: 4 }, meta: 10,
+          roundHistory: [{ apostador: "B", ganhou: true, tipo: "Lucky", depois: { A: 0, B: 10, C: 4 } }],
+        }).includes("npc"), "NPC");
+        assert(C.fromMatch({
+          viewerSeat: "A", winners: ["A"], scores: { A: 5, B: 0, C: 0 }, meta: 5, fast: true,
+          roundHistory: [{ apostador: "A", ganhou: true, tipo: "Lucky", depois: { A: 5, B: 0, C: 0 } }],
+        }).includes("kachow"), "Ka-Chow!");
+        assert(C.fromMatch({
+          viewerSeat: "A", winners: ["A"], scores: { A: 10, B: 4, C: 2 }, meta: 10,
+          series: { total: 3, finishedMatches: 3, wins: { A: 3, B: 0, C: 0 } },
+          roundHistory: [{ apostador: "A", ganhou: true, tipo: "Lucky", depois: { A: 10, B: 4, C: 2 } }],
+        }).includes("lockedin"), "Locked In");
+        assert(C.fromMatch({
+          viewerSeat: "A", winners: ["A"], scores: { A: 10, B: 6, C: 6 }, meta: 10,
+          roundHistory: [{ apostador: "A", ganhou: true, tipo: "Lucky", depois: { A: 10, B: 6, C: 6 } }],
+        }, { practiceReview: { avgPerformance: 95, blunders: 0 } }).includes("grandmaster"), "Grandmaster");
       });
 
       const sumEl = document.getElementById("summary");

@@ -2388,6 +2388,7 @@
     sendChat: (text) => UI.session.sendChat(text),
     chatReady: () => UI.session.chatReady(),
     state: () => UI.state,
+    roundLogs: () => (UI.session ? UI.session.getRoundLogs() : []),
     profileOf: (seat) => UI.session.profiles[seat] || null,
     shareProfile: () => { if (UI.session) UI.session.shareProfile(); },
     sendFriend: (seat, body) => UI.session.sendFriend(seat, body),

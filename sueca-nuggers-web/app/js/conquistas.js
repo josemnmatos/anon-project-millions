@@ -52,6 +52,13 @@
     { id: "capote", tier: 4, name: "Capote", desc: "Ganha uma partida online com os dois rivais a zero", secret: true, partida: (p) => p.won && p.online && p.humans > 0 && p.rivals.every((x) => x === 0) },
     { id: "vergonha", tier: 4, name: "Que vergonha", desc: "Perde uma partida contra dois bots Conservador", secret: true, partida: (p) => !p.won && !p.online && p.bots.length === 2 && p.bots.every((b) => b.botType === "HA-C") },
     { id: "carecho", tier: 4, name: "Máquina zero", desc: "Ganha uma partida contra o David Carecho", secret: true, fast: true, partida: (p) => p.won && p.bots.some((b) => b.name.startsWith("David Carecho (")) },
+    { id: "auraminus", tier: 4, name: "Aura -10000", desc: "A 1 ponto de ganhar, aposta e perde por culpa da Unlucky Card", secret: true, partida: (p) => !p.won && p.lastRound && p.lastRound.apostador === p.me && p.lastRound.tipo === "Unlucky" && !p.lastRound.ganhou && p.myScoreBeforeLast === p.meta - 1 },
+    { id: "trubin", tier: 4, name: "Golo do Trubin", desc: "Ganha uma partida sem nunca ganhares um único leilão", secret: true, partida: (p) => p.won && p.rounds > 0 && p.bids === 0 },
+    { id: "zaidu", tier: 4, name: "É o Zaidu!", desc: "Ganha uma vaza com uma carta de 0 pontos num naipe que não é trunfo", secret: true, vaza: (v) => v.won && v.cardValue === 0 && v.cardSuit !== v.trump },
+    { id: "kachow", tier: 4, name: "Ka-Chow!", desc: "Ganha uma partida no Modo Rápido em apenas 1 ronda", secret: true, fast: true, partida: (p) => p.won && p.fast && p.rounds === 1 },
+    { id: "cooked", tier: 4, name: "Cooked", desc: "Sendo tu o apostador, acaba a ronda com menos de 20 pontos ou 0 vazas", secret: true, ronda: (r) => r.mine && !r.made && (r.total < 20 || r.myTricks === 0) },
+    { id: "npc", tier: 4, name: "NPC", desc: "Acaba uma partida com 0 pontos no marcador final", secret: true, partida: (p) => !p.won && p.rounds > 0 && p.myScore === 0 },
+    { id: "pato", tier: 4, name: "Pato", desc: "Sendo forçado a jogar no mínimo porque ninguém apostou, ainda assim falhas", secret: true, ronda: (r) => r.mine && !r.made && r.forced },
 
     // --- Apostas ---
     { id: "cem", tier: 2, name: "Centena", desc: "Ganha uma ronda tua com 100 ou mais pontos nas vazas", ronda: (r) => r.won && r.total >= 100 },
@@ -83,15 +90,24 @@
     { id: "volta", tier: 2, name: "Reviravolta", desc: "Ganha depois de estares a perder por 5 ou mais pontos", partida: (p) => p.won && p.comeback },
     { id: "goleada", tier: 2, name: "Goleada", desc: "Ganha com os dois rivais a 5 pontos ou menos", partida: (p) => p.won && p.rivals.every((x) => x <= 5) },
     { id: "espinhas", tier: 2, name: "Sem espinhas", desc: "Ganha uma partida a cumprir todas as tuas apostas (pelo menos 3)", partida: (p) => p.won && p.bids >= 3 && p.made === p.bids },
+    { id: "auraplus", tier: 3, name: "Aura +10000", desc: "Ganha a partida com um Bullseye na ronda decisiva", fast: true, partida: (p) => p.won && p.lastRound && p.lastRound.apostador === p.me && p.lastRound.tipo === "Bullseye" },
+    { id: "cinema", tier: 3, name: "Absolute Cinema", desc: "Ganha uma partida em que ambos os rivais já estavam a 1 ponto da meta", partida: (p) => p.won && p.rivalsBeforeLast.length === 2 && p.rivalsBeforeLast.every((x) => x >= p.meta - 1) },
+    { id: "cook", tier: 2, name: "Let Him Cook", desc: "Cumpre 3 apostas tuas seguidas na mesma partida", partida: (p) => p.maxBidStreak >= 3 },
+    { id: "desistem", tier: 3, name: "99% desistem antes", desc: "No Monte Duplo, a Lucky Card salva-te quando te faltavam 12 ou mais pontos", ronda: (r) => r.won && r.type === "Lucky" && r.doubleMonte && r.bid - r.total >= 12 },
+    { id: "semtrunfo", tier: 2, name: "Sem Trunfo, Sem Problema", desc: "Cumpre uma aposta no modificador Sem Trunfo do Modo Arcade", ronda: (r) => r.won && r.noTrump },
+    { id: "lockedin", tier: 3, name: "Locked In", desc: "Vence uma Noite de Sueca a ganhar todas as partidas da série", fast: true, partida: (p) => p.won && p.seriesCleanSweep },
+    { id: "grandmaster", tier: 3, name: "Grandmaster", desc: "Termina uma partida no Modo Treino com Performance ≥ 92/100 e 0 Blunders", partida: (p) => !!p.practiceReview && p.practiceReview.avgPerformance >= 92 && p.practiceReview.blunders === 0 },
   ];
 
   function readTrick(trick, me, trump) {
     const mine = trick.cards.find((p) => p.seat === me).card;
     const won = trick.winner === me;
     return {
-      won, trump, order: trick.cards.map((p) => p.card), card: mine, value: trick.value, number: trick.trickNumber,
-      cut: won && mine[1] === trump && trick.cards[0].card[1] !== trump,
-      victims: trick.cards.filter((p) => p.seat !== me && p.card[1] !== trump).map((p) => p.card),
+      won, trump, order: trick.cards.map((p) => p.card), card: mine,
+      cardValue: E.VALOR[mine[0]], cardSuit: mine[1],
+      value: trick.value, number: trick.trickNumber,
+      cut: won && !!trump && mine[1] === trump && trick.cards[0].card[1] !== trump,
+      victims: trick.cards.filter((p) => p.seat !== me && mine[1] === trump && p.card[1] !== trump).map((p) => p.card),
     };
   }
 
@@ -104,26 +120,58 @@
       mine, made: res.ganhou, won: mine && res.ganhou,
       bid: res.aposta, total: res.total, final: res.final, type: res.tipo,
       raised: !!state.raisedFrom, exchanged: res.exchangeCount,
+      forced: !!state.forcedAuction,
+      doubleMonte: !!res.topo2,
+      noTrump: !!(state.arcadeMod && state.arcadeMod.id === "NO_TRUMP"),
       myTricks: state.tricksWon[me],
-      dryBisca: dryBisca(tricks, me, state.trump, res.apostador),
+      dryBisca: state.trump ? dryBisca(tricks, me, state.trump, res.apostador) : false,
       strongCuts: read.reduce((n, v) => n + (v.cut ? v.victims.filter(strong).length : 0), 0),
     };
   }
 
-  function readMatch(state) {
+  function readMatch(state, extra) {
     const me = state.viewerSeat;
     const others = E.JOGADORES.filter((s) => s !== me);
     const history = state.roundHistory || [];
     const mine = history.filter((r) => r.apostador === me);
     const seats = others.map((s) => (state.seats || {})[s]).filter(Boolean);
+    const meta = state.meta || (state.fast ? 5 : E.META);
+    const lastRound = history.length ? history[history.length - 1] : null;
+    const scoresBeforeLast =
+      (state.resolution && state.resolution.scoresBefore) ||
+      (history.length >= 2 ? history[history.length - 2].depois : null) ||
+      { A: 0, B: 0, C: 0 };
+    let maxBidStreak = 0;
+    let curBidStreak = 0;
+    for (const r of history) {
+      if (r.apostador === me && r.ganhou) {
+        curBidStreak += 1;
+        if (curBidStreak > maxBidStreak) maxBidStreak = curBidStreak;
+      } else if (r.apostador === me) {
+        curBidStreak = 0;
+      }
+    }
+    const ser = state.series;
+    const seriesCleanSweep = !!(ser && ser.total > 1 && ser.finishedMatches >= ser.total && ser.wins && ser.wins[me] === ser.total);
     return {
+      me,
+      meta,
+      fast: !!state.fast,
       won: state.winners.includes(me),
+      myScore: state.scores ? (state.scores[me] || 0) : 0,
+      rounds: history.length || state.roundNumber || 0,
+      lastRound,
+      myScoreBeforeLast: scoresBeforeLast[me] || 0,
+      rivalsBeforeLast: lastRound ? others.map((s) => scoresBeforeLast[s] || 0) : [],
       online: !!state.mode && state.mode !== "LOCAL",
       bots: seats.filter((s) => s.isBot),
       humans: seats.filter((s) => !s.isBot).length,
       rivals: others.map((s) => state.scores[s]),
       bids: mine.length,
       made: mine.filter((r) => r.ganhou).length,
+      maxBidStreak,
+      seriesCleanSweep,
+      practiceReview: (extra && extra.practiceReview) || state.practiceReview || null,
       comeback: history.some((r) => others.some((s) => r.depois[s] - r.depois[me] >= 5)),
     };
   }
@@ -150,8 +198,8 @@
     LIST,
     fromTrick: (state) => pick("vaza", readTrick(state.lastTrick, state.viewerSeat, state.trump)),
     fromRound: (state, tricks) => pick("ronda", readRound(state, tricks)),
-    fromMatch: (state) => {
-      const ids = pick("partida", readMatch(state));
+    fromMatch: (state, extra) => {
+      const ids = pick("partida", readMatch(state, extra));
       return state.fast ? ids.filter((id) => LIST.find((a) => a.id === id).fast) : ids;
     },
     fromCareer: (matches) => {

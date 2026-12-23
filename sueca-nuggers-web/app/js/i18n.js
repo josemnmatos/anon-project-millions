@@ -782,7 +782,27 @@
     "Ligar à Nuvem": "Link to Cloud",
     "Entrar numa conta local antiga": "Log in to an old local account",
     "← Voltar para Conta na Nuvem": "← Back to Cloud Account",
-    "☁️ A tua conta na nuvem funciona no PC, telemóvel e qualquer browser: vitórias, conquistas, amigos e Frente a Frente ficam sempre sincronizados.": "☁️ Your cloud account works on PC, mobile, and any browser: wins, achievements, friends, and Head-to-Head stay automatically synced."
+    "☁️ A tua conta na nuvem funciona no PC, telemóvel e qualquer browser: vitórias, conquistas, amigos e Frente a Frente ficam sempre sincronizados.": "☁️ Your cloud account works on PC, mobile, and any browser: wins, achievements, friends, and Head-to-Head stay automatically synced.",
+
+    "Ganha a partida com um Bullseye na ronda decisiva": "Win the match with a Bullseye on the deciding round",
+    "A 1 ponto de ganhar, aposta e perde por culpa da Unlucky Card": "1 point away from winning, bid and lose to the Unlucky Card",
+    "Ganha uma partida em que ambos os rivais já estavam a 1 ponto da meta": "Win a match when both rivals were 1 point away from the goal",
+    "Cumpre 3 apostas tuas seguidas na mesma partida": "Make 3 of your own bids in a row in the same match",
+    "99% desistem antes": "99% quit right before",
+    "No Monte Duplo, a Lucky Card salva-te quando te faltavam 12 ou mais pontos": "In Double Stock, get saved by the Lucky Card when 12+ points short",
+    "Sem Trunfo, Sem Problema": "No Trump, No Problem",
+    "Cumpre uma aposta no modificador Sem Trunfo do Modo Arcade": "Make a bid during the No Trump Arcade modifier",
+    "Vence uma Noite de Sueca a ganhar todas as partidas da série": "Win a Sueca Night series without dropping a single match",
+    "Termina uma partida no Modo Treino com Performance ≥ 92/100 e 0 Blunders": "Finish a Practice match with Performance ≥ 92/100 and 0 Blunders",
+    "Golo do Trubin": "Trubin's Goal",
+    "Ganha uma partida sem nunca ganhares um único leilão": "Win a match without winning a single auction",
+    "É o Zaidu!": "It's Zaidu!",
+    "Ganha uma vaza com uma carta de 0 pontos num naipe que não é trunfo": "Win a trick with a 0-point card in a non-trump suit",
+    "Ganha uma partida no Modo Rápido em apenas 1 ronda": "Win a Fast Mode match in just 1 round",
+    "Sendo tu o apostador, acaba a ronda com menos de 20 pontos ou 0 vazas": "As the bidder, finish the round with under 20 points or 0 tricks",
+    "Acaba uma partida com 0 pontos no marcador final": "Finish a match with 0 points on the scoreboard",
+    "Pato": "Sitting Duck",
+    "Sendo forçado a jogar no mínimo porque ninguém apostou, ainda assim falhas": "Forced to play at the minimum because everyone passed, and still fail"
   };
 
   // Erros do motor que levam nomes ou números pelo meio
