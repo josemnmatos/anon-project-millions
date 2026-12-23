@@ -25,7 +25,8 @@
 
   let creating = false; // formulário: criar conta ou entrar
   let filter = "tudo"; // tudo | online | treino
-  let tab = "stats"; // stats | conquistas | amigos
+  let h2hFilter = "humans"; // humans | all
+  let tab = "stats"; // stats | h2h | conquistas | amigos
   let invited = {}; // código do amigo -> hora do último convite
   let bannerTimer = null;
   let pending = []; // avisos à espera de a última carta virar: [{ text } ou { conquista }]
@@ -560,6 +561,76 @@
     bannerTimer = setTimeout(closeInvite, 60000);
   }
 
+  /** Estatísticas Frente a Frente (Head-to-Head) contra cada adversário do histórico. */
+  const BOT_TAG_RE = /\s*\((Mestre|Difícil|Equilibrado|Conservador|Agressivo|Master|Hard|Balanced|Conservative|Aggressive)\)\s*$/i;
+  function computeHeadToHead(matches) {
+    const map = new Map();
+    for (const m of matches || []) {
+      const seenInMatch = new Set();
+      for (const r of m.rivals || []) {
+        const rawName = String(r.name || "").trim();
+        if (!rawName) continue;
+        const isBot = BOT_TAG_RE.test(rawName);
+        const key = (isBot ? "bot:" : "hum:") + sameName(rawName);
+        if (seenInMatch.has(key)) continue;
+        seenInMatch.add(key);
+        let rec = map.get(key);
+        if (!rec) {
+          rec = { name: rawName, isBot, played: 0, wins: 0, losses: 0, last5: [] };
+          map.set(key, rec);
+        }
+        rec.name = rawName;
+        rec.played += 1;
+        if (m.won) rec.wins += 1;
+        else rec.losses += 1;
+        rec.last5.push(!!m.won);
+        if (rec.last5.length > 5) rec.last5.shift();
+      }
+    }
+    const list = [...map.values()].map((rec) =>
+      Object.assign(rec, { rate: rec.played ? Math.round((100 * rec.wins) / rec.played) : 0 })
+    );
+    list.sort((a, b) => Number(a.isBot) - Number(b.isBot) || b.played - a.played || b.rate - a.rate || a.name.localeCompare(b.name));
+    return list;
+  }
+
+  function h2hHtml(acc) {
+    const all = computeHeadToHead(acc.matches);
+    const hasHumans = all.some((x) => !x.isBot);
+    const activeFilter = !hasHumans && all.length > 0 ? "all" : h2hFilter;
+    const shown = activeFilter === "humans" ? all.filter((x) => !x.isBot) : all;
+
+    const rows = shown.map((r) => {
+      const form = r.last5.map((w) =>
+        '<i class="h2h-pill ' + (w ? "win" : "lose") + '">' + (w ? (I.en ? "W" : "V") : (I.en ? "L" : "D")) + "</i>"
+      ).join("");
+      return (
+        '<li class="h2h-item">' +
+          '<div class="h2h-top">' +
+            '<strong class="h2h-name">' + U.escapeHtml(I.bot(r.name)) + (r.isBot ? ' <small class="h2h-bot-tag">Bot</small>' : "") + "</strong>" +
+            '<span class="h2h-rec"><b>' + r.wins + (I.en ? "W" : "V") + "</b> – " + r.losses + (I.en ? "L" : "D") + " (" + r.rate + "%)</span>" +
+          "</div>" +
+          '<div class="win-bar"><i style="width:' + r.rate + '%"></i></div>' +
+          '<div class="h2h-foot">' +
+            "<span>" + r.played + " " + (r.played === 1 ? T("partida") : T("partidas")) + "</span>" +
+            '<span class="h2h-form">' + T("Últimos:") + " " + form + "</span>" +
+          "</div>" +
+        "</li>"
+      );
+    }).join("");
+
+    return (
+      '<div class="opt-row conta-filter">' +
+        [["humans", T("Amigos / Humanos")], ["all", T("Todos (incl. Bots)")]].map(([id, label]) =>
+          '<button type="button" class="opt-btn' + (activeFilter === id ? " active" : "") + '" aria-pressed="' + (activeFilter === id) + '" data-h2h="' + id + '"><span>' + label + "</span></button>"
+        ).join("") +
+      "</div>" +
+      (rows
+        ? '<ul class="h2h-list">' + rows + "</ul>"
+        : T('<p class="conta-note">Ainda não tens partidas registadas contra adversários aqui. Joga uma partida até ao fim para veres o teu frente a frente!</p>'))
+    );
+  }
+
   function renderProfile(acc) {
     if (tab === "amigos" && !acc.friendCode) {
       update((a) => { a.friendCode = F.newCode(); });
@@ -567,10 +638,10 @@
       acc = current();
     }
     $("conta-title").textContent = acc.name;
-    const pages = { stats: statsHtml, conquistas: conquistasHtml, amigos: amigosHtml };
+    const pages = { stats: statsHtml, h2h: h2hHtml, conquistas: conquistasHtml, amigos: amigosHtml };
     $("conta-body").innerHTML =
       '<div class="opt-row conta-filter conta-tabs">' +
-        [["stats", T("Vitórias")], ["conquistas", T("Conquistas")], ["amigos", T("Amigos")]].map(([id, label]) =>
+        [["stats", T("Vitórias")], ["h2h", T("Frente a Frente")], ["conquistas", T("Conquistas")], ["amigos", T("Amigos")]].map(([id, label]) =>
           '<button type="button" class="opt-btn' + (tab === id ? " active" : "") + '" aria-pressed="' + (tab === id) + '" data-tab="' + id + '"><span>' + label + "</span></button>"
         ).join("") +
       "</div>" +
@@ -682,12 +753,16 @@
     });
     body.addEventListener("click", (e) => {
       const chip = e.target.closest("[data-filter]");
+      const h2hBtn = e.target.closest("[data-h2h]");
       const page = e.target.closest("[data-tab]");
       const friend = e.target.closest("[data-amigo]");
       if (page) {
         tab = page.dataset.tab;
         render();
         body.scrollTop = 0;
+      } else if (h2hBtn) {
+        h2hFilter = h2hBtn.dataset.h2h;
+        render();
       } else if (friend) {
         const { amigo, code } = friend.dataset;
         if (amigo === "remove" && !confirm(T("Tirar esta pessoa da tua lista de amigos?"))) return;
@@ -720,5 +795,5 @@
     });
   });
 
-  global.SuecaConta = { mergeAccounts, cleanCopy, track, announce, foundSecret, renderLobbyFriends, current, conquistasList, ensureCode, getProfile, refreshAmigos };
+  global.SuecaConta = { mergeAccounts, cleanCopy, computeHeadToHead, track, announce, foundSecret, renderLobbyFriends, current, conquistasList, ensureCode, getProfile, refreshAmigos };
 })(window);

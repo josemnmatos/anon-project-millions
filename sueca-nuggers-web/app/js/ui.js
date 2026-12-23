@@ -397,6 +397,7 @@
         fast: $("select-practice-pace").value === "fast",
         review: revSel ? revSel.value === "on" : false,
         arcade: $("select-practice-arcade") ? $("select-practice-arcade").value === "on" : false,
+        seriesTotal: $("select-practice-series") ? Number($("select-practice-series").value) : 1,
       });
     });
 
@@ -413,6 +414,7 @@
         fast: $("select-online-pace").value === "fast",
         isPublic: $("select-online-public").value === "public",
         arcade: $("select-online-arcade") ? $("select-online-arcade").value === "on" : false,
+        seriesTotal: $("select-online-series") ? Number($("select-online-series").value) : 1,
       });
     });
 
@@ -525,11 +527,52 @@
       for (const id of ["modal-rules", "modal-last-trick", "modal-sheet"]) $(id).classList.add("hidden");
     });
 
-    $("btn-home-rules").addEventListener("click", () => $("modal-rules").classList.remove("hidden"));
+    const openRulesModal = (tabName) => {
+      const active = tabName === "arcade" ? "arcade" : "base";
+      const basePane = $("rules-pane-base");
+      const arcPane = $("rules-pane-arcade");
+      if (arcPane && !arcPane.dataset.built) {
+        arcPane.dataset.built = "1";
+        arcPane.innerHTML =
+          '<p>' + T("No <strong>Modo Arcade</strong>, cada ronda sorteia automaticamente uma carta modificadora diferente que altera as regras dessa ronda. Podes ativá-lo tanto no <strong>Modo Treino</strong> como ao <strong>Criar Mesa Online</strong>!") + "</p>" +
+          '<div class="arcade-rules-list">' +
+            E.ARCADE_MODS.map((m) =>
+              '<article class="arcade-rule-card">' +
+                '<div class="arc-rule-head"><span class="arc-rule-icon">' + m.icon + '</span><strong>' + T(m.name) + "</strong></div>" +
+                "<p>" + T(m.desc) + "</p>" +
+              "</article>"
+            ).join("") +
+          "</div>";
+      }
+      if (basePane) basePane.classList.toggle("hidden", active !== "base");
+      if (arcPane) arcPane.classList.toggle("hidden", active !== "arcade");
+      document.querySelectorAll(".rules-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.rulestab === active);
+      });
+      $("modal-rules").classList.remove("hidden");
+    };
+
+    $("btn-home-rules").addEventListener("click", () => openRulesModal("base"));
     $("btn-table-rules").addEventListener("click", () => {
       $("modal-sheet").classList.add("hidden");
-      $("modal-rules").classList.remove("hidden");
+      openRulesModal("base");
     });
+    document.querySelectorAll(".rules-tab").forEach((btn) => {
+      btn.addEventListener("click", () => openRulesModal(btn.dataset.rulestab));
+    });
+    document.addEventListener("click", (e) => {
+      const arcLink = e.target.closest("[data-open-arcade-rules]");
+      if (arcLink) {
+        e.preventDefault();
+        e.stopPropagation();
+        openRulesModal("arcade");
+      }
+    });
+    if ($("arcade-banner")) {
+      $("arcade-banner").title = T("Clica para ver os 7 modificadores do Modo Arcade");
+      $("arcade-banner").style.cursor = "pointer";
+      $("arcade-banner").addEventListener("click", () => openRulesModal("arcade"));
+    }
     $("btn-close-rules").addEventListener("click", () => $("modal-rules").classList.add("hidden"));
     $("modal-rules").addEventListener("click", (e) => {
       if (e.target === $("modal-rules")) $("modal-rules").classList.add("hidden");
@@ -719,6 +762,7 @@
       (state.showPoints ? T(" · Pts visíveis") : T(" · Pts escondidos")) +
       (state.fast ? T(" · Rápido, até aos 5") : state.turnSeconds ? " · " + state.turnSeconds + " s" : "") +
       (state.arcade ? T(" · Arcade") : "") +
+      (state.seriesTotal > 1 ? T(" · Série de ") + state.seriesTotal : "") +
       (state.isPublic ? T(" · Pública") : "");
 
     const isHost = state.mode === "ONLINE_HOST";
@@ -813,7 +857,8 @@
     const rel = relativeSeats(state.viewerSeat);
 
     // 1. Topbar
-    $("hud-round").textContent = T("Ronda ") + state.roundNumber;
+    const seriesPrefix = state.series ? "🏆 " + state.series.current + "/" + state.series.total + " · " : "";
+    $("hud-round").textContent = seriesPrefix + T("Ronda ") + state.roundNumber;
     const roomTag = $("hud-room-tag");
     if (state.roomCode) {
       roomTag.textContent = T("Sala ") + state.roomCode;
@@ -865,9 +910,36 @@
     const specEl = $("spectator-banner");
     if (specEl) {
       if (state.isSpectator) {
+        let predHtml = "";
+        if (state.canSpecGuess) {
+          const g = state.mySpecGuess;
+          predHtml =
+            '<span class="spec-guess-wrap">' +
+              '<button type="button" class="chip-btn spec-guess-btn' + (g === "WIN" ? " active" : "") + '" data-spec-guess="WIN">👍 ' + T("Cumpre!") + "</button>" +
+              '<button type="button" class="chip-btn spec-guess-btn' + (g === "FAIL" ? " active" : "") + '" data-spec-guess="FAIL">👎 ' + T("Vai falhar!") + "</button>" +
+            "</span>";
+        } else if (state.myLastGuessResult === "HIT") {
+          predHtml = '<span class="spec-guess-res hit">✅ ' + T("Acertaste o palpite! (+1)") + "</span>";
+        } else if (state.myLastGuessResult === "MISS") {
+          predHtml = '<span class="spec-guess-res miss">❌ ' + T("Falhaste o palpite") + "</span>";
+        } else if (state.mySpecGuess) {
+          predHtml = '<span class="spec-guess-res">' + (state.mySpecGuess === "WIN" ? "👍 " + T("Palpite: Cumpre") : "👎 " + T("Palpite: Falha")) + "</span>";
+        }
         specEl.innerHTML =
-          "👀 <strong>" + T("Modo Espectador") + "</strong> · " +
-          T("Posição #") + (state.spectatorPos || 1) + T(" na fila (Rei da Mesa)");
+          '<span class="spec-info">👀 <strong>' + T("Modo Espectador") + "</strong> · #" + (state.spectatorPos || 1) +
+          T(" na fila") + ' · 🔮 ' + T("Profeta:") + " <b>" + (state.myProphetPts || 0) + "</b></span>" +
+          predHtml;
+        specEl.classList.remove("hidden");
+        specEl.querySelectorAll("[data-spec-guess]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            UI.session.sendSpectatorGuess(btn.dataset.specGuess);
+          });
+        });
+      } else if (state.spectatorStats && state.spectatorStats.length > 0) {
+        const listStr = state.spectatorStats.map((sp) =>
+          escapeHtml(sp.name) + (sp.prophetPts > 0 ? " (🔮 " + sp.prophetPts + ")" : "")
+        ).join(", ");
+        specEl.innerHTML = "👀 " + T("A assistir (fila):") + " " + listStr;
         specEl.classList.remove("hidden");
       } else if (state.spectators && state.spectators.length > 0) {
         specEl.innerHTML = "👀 " + T("A assistir (fila):") + " " + state.spectators.map(escapeHtml).join(", ");
@@ -987,7 +1059,9 @@
     parts.push('<span class="contract-item">' + escapeHtml(shortName(state, state.apostador)) + ": <strong style=\"color:var(--gold-bright)\">" + state.aposta + "</strong> (" + state.premio + " pt" + (state.premio > 1 ? "s" : "") + (state.raisedFrom ? T(", subiu de ") + state.raisedFrom : "") + ")</span>");
 
     const playing = state.phase === "PLAY" || state.phase === "TRICK_END";
-    if (state.trump && !playing) { // durante as vazas está na carta do trunfo
+    if (state.arcadeMod && state.arcadeMod.id === "NO_TRUMP" && !playing) {
+      parts.push('<span class="contract-item">🚫 <strong>' + T("Sem Trunfo (+1 pt)") + "</strong></span>");
+    } else if (state.trump && !playing) { // durante as vazas está na carta do trunfo
       const s = E.SUIT_INFO[state.trump];
       parts.push(T('<span class="contract-item">Trunfo: <span class="trump-pill suit-') + state.trump + '">' + L.suitSvg(state.trump) + T(s.name) + "</span></span>");
     }
@@ -1004,14 +1078,22 @@
 
   function renderTrumpWidget(state) {
     const widget = $("trump-widget");
-    const show = !!state.trump && (
+    const isNoTrump = state.arcadeMod && state.arcadeMod.id === "NO_TRUMP";
+    const show = (!!state.trump || isNoTrump) && (
       state.phase === "PLAY" ||
       state.phase === "TRICK_END" ||
-      (state.arcadeMod && state.arcadeMod.id === "BLIND_TRUMP")
+      (state.arcadeMod && (state.arcadeMod.id === "BLIND_TRUMP" || isNoTrump))
     );
     widget.classList.toggle("hidden", !show);
-    if (!show || widget.dataset.suit === state.trump) return;
-    widget.dataset.suit = state.trump;
+    const key = isNoTrump ? "NO_TRUMP" : state.trump;
+    if (!show || widget.dataset.suit === key) return;
+    widget.dataset.suit = key;
+    if (isNoTrump) {
+      widget.innerHTML =
+        '<div class="pcard is-trump no-trump-card" role="img" aria-label="' + T("Sem Trunfo") + '">🚫</div>' +
+        '<span class="monte-label">' + T("Sem Trunfo") + "</span>";
+      return;
+    }
     widget.innerHTML =
       '<div class="pcard is-trump suit-' + state.trump + T('" role="img" aria-label="Trunfo: ') + T(E.SUIT_INFO[state.trump].name) + '">' +
         L.suitSvg(state.trump) + T('</div><span class="monte-label">Trunfo</span>');
@@ -1507,12 +1589,12 @@
       E.JOGADORES.map((s) => "<th>" + escapeHtml(shortName(state, s).slice(0, 10)) + "</th>").join("") +
       "</tr>";
     const rows = rounds.map((r) => {
-      const trump = E.SUIT_INFO[r.trunfo];
+      const trump = r.trunfo ? E.SUIT_INFO[r.trunfo] : null;
       const outcome = r.ganhou ? T("cumpriu") : T("falhou");
       const calc = r.tipo === "Bullseye" ? r.total : r.total + " → " + r.final;
       return (
         "<tr><td>" + r.ronda + '</td><td class="sheet-bid"><strong>' + escapeHtml(shortName(state, r.apostador).slice(0, 10)) +
-          " " + r.aposta + (trump ? " " + trump.symbol : "") + "</strong>" +
+          " " + r.aposta + (trump ? " " + trump.symbol : " 🚫") + "</strong>" +
           '<small class="' + (r.ganhou ? "win" : "lose") + '">' + outcome + " (" + calc + ")</small></td>" +
           E.JOGADORES.map((s) => {
             const gained = (s === r.apostador) === r.ganhou;
@@ -1750,10 +1832,67 @@
       ? '<button type="button" class="btn-secondary" id="btn-open-review">' + (isMatchEnd ? T("Rever Partida e Jogadas") : T("Rever Ronda")) + "</button>"
       : "";
     const talkHtml = T('<button type="button" class="btn-ghost" id="btn-res-talk">Mandar uma fala</button>');
-    const rematchLabel =
+
+    // Prémios engraçados de fim de partida (estilo Mario Party)
+    let awardsHtml = "";
+    if (isMatchEnd && E.computeMatchAwards) {
+      const awards = E.computeMatchAwards(state.roundHistory);
+      if (awards.length > 0) {
+        awardsHtml =
+          '<div class="awards-box">' +
+            '<div class="awards-title">🎖️ ' + T("Prémios da Partida") + "</div>" +
+            '<div class="awards-grid">' +
+              awards.map((aw) =>
+                '<div class="award-card">' +
+                  '<span class="award-icon">' + aw.icon + "</span>" +
+                  '<div class="award-body">' +
+                    "<strong>" + T(aw.title) + " · " + escapeHtml(plainName(aw.seat)) + "</strong>" +
+                    "<small>" + T(aw.descKey).replace("{v}", aw.val) + "</small>" +
+                  "</div>" +
+                "</div>"
+              ).join("") +
+            "</div>" +
+          "</div>";
+      }
+    }
+
+    // Tabela de Campeonato "Noite de Sueca" (Série de 3 ou 5 partidas)
+    let seriesHtml = "";
+    const ser = state.series;
+    if (isMatchEnd && ser) {
+      const isSeriesDone = ser.finishedMatches >= ser.total;
+      const ordered = E.JOGADORES.slice().sort((a, b) =>
+        (ser.wins[b] - ser.wins[a]) || (ser.totalPts[b] - ser.totalPts[a])
+      );
+      const champNames = (ser.champion || []).map(plainName).join(" & ");
+      seriesHtml =
+        '<div class="series-box">' +
+          '<div class="series-head">' +
+            "<strong>🏆 " + T("Noite de Sueca") + " (" + ser.finishedMatches + "/" + ser.total + ")</strong>" +
+            (isSeriesDone && champNames ? '<span class="series-champ">👑 ' + T("Campeão:") + " " + escapeHtml(champNames) + "</span>" : "") +
+          "</div>" +
+          '<div class="series-standings">' +
+            ordered.map((s, idx) =>
+              '<div class="series-row' + (idx === 0 ? " lead" : "") + '">' +
+                "<span>" + (idx === 0 ? "👑 " : "#" + (idx + 1) + " ") + escapeHtml(plainName(s)) + "</span>" +
+                "<span><b>" + ser.wins[s] + "</b> " + (ser.wins[s] === 1 ? T("vitória") : T("vitórias")) + " · " + ser.totalPts[s] + " pts</span>" +
+              "</div>"
+            ).join("") +
+          "</div>" +
+        "</div>";
+    }
+
+    let rematchLabel =
       state.mode === "ONLINE_HOST" && state.spectators && state.spectators.length > 0
         ? T("Nova Partida (Rei da Mesa: entra ") + escapeHtml(state.spectators[0]) + ")"
         : T("Jogar Nova Partida");
+    if (ser) {
+      if (ser.finishedMatches < ser.total) {
+        rematchLabel = T("Próxima Partida da Série (") + (ser.finishedMatches + 1) + "/" + ser.total + ") →";
+      } else {
+        rematchLabel = T("Nova Noite de Sueca (") + ser.total + T(" partidas)");
+      }
+    }
     let actionsHtml = "";
     if (isMatchEnd) {
       actionsHtml =
@@ -1826,6 +1965,8 @@
         '<p class="res-sub">' + escapeHtml(subline) + "</p>" +
         mathHtml +
         scoresHtml +
+        seriesHtml +
+        awardsHtml +
         (isMatchEnd ? buildWinProbChartHtml(state) : "") +
         reviewStripHtml +
         actionsHtml +

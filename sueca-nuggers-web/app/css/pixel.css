@@ -1022,3 +1022,148 @@ body.quake #app { animation: quake 0.4s steps(8); }
   gap: 8px;
 }
 .pz-fb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* --- v20: Noite de Sueca (Série), Prémios, Head-to-Head, Palpites Espectador & Regras Arcade --- */
+.inline-link-btn {
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  color: var(--gold-bright) !important;
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+  min-height: 0 !important;
+}
+
+.arcade-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.arcade-rule-card {
+  background: var(--panel-deep);
+  border-left: 4px solid #e67e22;
+  padding: 9px 11px;
+}
+
+.arc-rule-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  color: var(--gold-bright);
+  margin-bottom: 3px;
+}
+
+.arc-rule-icon { font-size: 1.1rem; }
+.arcade-rule-card p { margin: 0; font-size: 0.82rem; color: var(--text-muted); line-height: 1.3; }
+
+.no-trump-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  background: #2b1d2e !important;
+  color: #ff8e8e !important;
+}
+
+.spec-info { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.spec-guess-wrap { display: inline-flex; gap: 6px; margin-left: 6px; }
+.spec-guess-btn { padding: 2px 8px !important; font-size: 0.76rem !important; min-height: 24px !important; }
+.spec-guess-res { font-size: 0.78rem; font-weight: 700; padding: 2px 7px; background: var(--panel-deep); }
+.spec-guess-res.hit { color: #6ef0a4; }
+.spec-guess-res.miss { color: #ff8e8e; }
+
+.awards-box, .series-box {
+  background: var(--panel-deep);
+  padding: 10px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.awards-title, .series-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: var(--gold-bright);
+  text-transform: uppercase;
+}
+
+.awards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.award-card {
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 3px solid var(--gold);
+  padding: 7px 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.award-icon { font-size: 1.25rem; flex-shrink: 0; }
+.award-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.award-body strong { font-size: 0.82rem; color: var(--text); }
+.award-body small { font-size: 0.74rem; color: var(--text-muted); }
+
+.series-champ {
+  background: #238b52;
+  color: #eafff2;
+  padding: 2px 8px;
+  font-size: 0.78rem;
+  text-transform: none;
+}
+
+.series-standings { display: flex; flex-direction: column; gap: 5px; }
+.series-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 5px 8px;
+  font-size: 0.84rem;
+}
+.series-row.lead { border-left: 3px solid var(--gold-bright); color: var(--gold-bright); }
+
+.h2h-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.h2h-item {
+  background: var(--panel-deep);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.h2h-top, .h2h-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.84rem; }
+.h2h-name { color: var(--text); }
+.h2h-bot-tag { font-size: 0.72rem; color: var(--text-muted); font-weight: 400; }
+.h2h-rec b { color: #6ef0a4; }
+.h2h-foot { font-size: 0.76rem; color: var(--text-muted); }
+.h2h-form { display: inline-flex; align-items: center; gap: 3px; }
+.h2h-pill {
+  display: inline-block;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.72rem;
+  padding: 1px 5px;
+  line-height: 1.1;
+}
+.h2h-pill.win { background: #1c6b42; color: #b9ffd6; }
+.h2h-pill.lose { background: #6b222c; color: #ffb8c0; }
+
+@media (max-width: 480px) {
+  .awards-grid { grid-template-columns: 1fr; }
+}

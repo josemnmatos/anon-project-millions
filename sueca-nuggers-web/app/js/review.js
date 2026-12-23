@@ -58,6 +58,7 @@
   }
 
   function fmtSuit(suitCode) {
+    if (!suitCode) return "🚫 " + T("Sem Trunfo");
     const s = E.SUIT_INFO[suitCode];
     return s ? s.symbol + " " + T(s.name) : suitCode;
   }
@@ -328,28 +329,30 @@
         }
       }
 
-      // 2b. Escolha de Trunfo
-      const notasT = B.planos(initialHand);
-      const bestTr = B.escolherTrunfo(initialHand);
+      // 2b. Escolha de Trunfo (ignorar quando a ronda foi Sem Trunfo)
       const chosenTr = roundLog.trunfo;
-      const gapTr = Math.max(0, notasT[bestTr] - notasT[chosenTr]);
-      const gradeTr = gradeFromScoreGap(gapTr, 14, false);
-      const accTr = accuracyFromScoreGap(gapTr, 14);
-      addDecision({
-        phase: "TRUMP",
-        phaseLabel: T("Trunfo"),
-        played: fmtSuit(chosenTr),
-        best: fmtSuit(bestTr),
-        grade: gradeTr,
-        accuracy: accTr,
-        weight: 2.5,
-        lossLabel: gapTr >= 1.0 ? T("Naipe mais fraco") : T("Melhor naipe"),
-        explanation:
-          chosenTr === bestTr || gapTr < 1.0
-            ? T("Escolheste o naipe mais forte da tua mão (força ") + Math.round(notasT[chosenTr]) + ")."
-            : fmtSuit(bestTr) + T(" era um trunfo mais forte (força ") + Math.round(notasT[bestTr]) + T(" vs. ") + Math.round(notasT[chosenTr]) + T(" em ") + fmtSuit(chosenTr) + ").",
-        isKey: gradeTr.id !== "best",
-      });
+      if (chosenTr) {
+        const notasT = B.planos(initialHand);
+        const bestTr = B.escolherTrunfo(initialHand);
+        const gapTr = Math.max(0, notasT[bestTr] - notasT[chosenTr]);
+        const gradeTr = gradeFromScoreGap(gapTr, 14, false);
+        const accTr = accuracyFromScoreGap(gapTr, 14);
+        addDecision({
+          phase: "TRUMP",
+          phaseLabel: T("Trunfo"),
+          played: fmtSuit(chosenTr),
+          best: fmtSuit(bestTr),
+          grade: gradeTr,
+          accuracy: accTr,
+          weight: 2.5,
+          lossLabel: gapTr >= 1.0 ? T("Naipe mais fraco") : T("Melhor naipe"),
+          explanation:
+            chosenTr === bestTr || gapTr < 1.0
+              ? T("Escolheste o naipe mais forte da tua mão (força ") + Math.round(notasT[chosenTr]) + ")."
+              : fmtSuit(bestTr) + T(" era um trunfo mais forte (força ") + Math.round(notasT[bestTr]) + T(" vs. ") + Math.round(notasT[chosenTr]) + T(" em ") + fmtSuit(chosenTr) + ").",
+          isKey: gradeTr.id !== "best",
+        });
+      }
 
       // 2c. Trocas com o Monte
       const chosenDs = roundLog.descarte || [];

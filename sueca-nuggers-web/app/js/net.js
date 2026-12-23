@@ -599,6 +599,7 @@
 
   function configFrom(opts) {
     const fast = !!opts.fast;
+    const rawSeries = Number(opts.seriesTotal);
     return {
       desempate: opts.desempate || "maior",
       showPoints: !!opts.showPoints,
@@ -607,6 +608,7 @@
       turnSeconds: fast ? FAST.card : opts.turnSeconds || 0,
       review: !!opts.review,
       arcade: !!opts.arcade,
+      seriesTotal: rawSeries === 3 || rawSeries === 5 ? rawSeries : 1,
     };
   }
 
@@ -680,8 +682,11 @@
       this.mySeat = null;
       this.mqtt = null;
       this.guestPeers = {}; // seat -> { clientId, name, lastSeen }
-      this.spectators = []; // [{ clientId, name, device, lastSeen }] — fila Rei da Mesa
+      this.spectators = []; // [{ clientId, name, device, lastSeen, prophetPts, guess, lastGuessResult }] — fila Rei da Mesa
       this.match = null;
+      this.series = null; // Campeonato "Noite de Sueca" (melhor de 3 ou 5)
+      this._specScoredKey = "";
+      this._specResetKey = "";
       this._timers = [];
       this._intervals = [];
       this._stateSeq = 0;
@@ -791,6 +796,83 @@
       return out;
     }
 
+    _initSeries(total) {
+      if (!total || total <= 1) return null;
+      return {
+        total,
+        current: 1,
+        finishedMatches: 0,
+        wins: { A: 0, B: 0, C: 0 },
+        totalPts: { A: 0, B: 0, C: 0 },
+        history: [],
+        champion: null,
+        recordedMatchId: null,
+      };
+    }
+
+    _recordSeriesIfMatchEnd() {
+      if (!this.series || !this.match || this.match.phase !== "MATCH_END") return;
+      if (this.series.recordedMatchId === this.match.matchId) return;
+      this.series.recordedMatchId = this.match.matchId;
+      for (const w of this.match.winners || []) {
+        this.series.wins[w] = (this.series.wins[w] || 0) + 1;
+      }
+      for (const s of E.JOGADORES) {
+        this.series.totalPts[s] = (this.series.totalPts[s] || 0) + (this.match.scores[s] || 0);
+      }
+      this.series.finishedMatches += 1;
+      this.series.history.push({
+        matchNum: this.series.current,
+        winners: (this.match.winners || []).slice(),
+        scores: Object.assign({}, this.match.scores),
+      });
+      if (this.series.finishedMatches >= this.series.total) {
+        const maxWins = Math.max(this.series.wins.A, this.series.wins.B, this.series.wins.C);
+        let top = E.JOGADORES.filter((s) => this.series.wins[s] === maxWins);
+        if (top.length > 1) {
+          const maxPts = Math.max(...top.map((s) => this.series.totalPts[s]));
+          top = top.filter((s) => this.series.totalPts[s] === maxPts);
+        }
+        this.series.champion = top;
+      }
+    }
+
+    _canSpectatorGuess() {
+      if (!this.match || !this.match.apostador) return false;
+      const p = this.match.phase;
+      return p === "TRUMP" || p === "EXCHANGE" || (p === "PLAY" && this.match.trickNumber <= 3);
+    }
+
+    _scoreSpectatorGuessesIfRoundEnd() {
+      if (!this.match) return;
+      const key = this.match.matchId + "-" + this.match.roundNumber;
+      if (this.match.phase === "AUCTION") {
+        if (this._specResetKey !== key) {
+          this._specResetKey = key;
+          for (const sp of this.spectators) {
+            sp.guess = null;
+            sp.lastGuessResult = null;
+          }
+        }
+        return;
+      }
+      if ((this.match.phase === "ROUND_END" || this.match.phase === "MATCH_END") && this.match.resolution) {
+        if (this._specScoredKey !== key) {
+          this._specScoredKey = key;
+          const won = !!this.match.resolution.ganhou;
+          for (const sp of this.spectators) {
+            if (sp.guess === "WIN" || sp.guess === "FAIL") {
+              const hit = (sp.guess === "WIN") === won;
+              if (hit) sp.prophetPts = (sp.prophetPts || 0) + 1;
+              sp.lastGuessResult = hit ? "HIT" : "MISS";
+            } else {
+              sp.lastGuessResult = null;
+            }
+          }
+        }
+      }
+    }
+
     _buildHostOrLocalView(viewerSeat, spectatorPos) {
       // CORREÇÃO CRÍTICA: convidados (B, C e espectadores) recebem SEMPRE mode = "ONLINE_GUEST"
       const isSpec = viewerSeat === "SPEC";
@@ -800,6 +882,23 @@
           : this.mode;
       const seatsPub = this._publicSeats();
       const specNames = (this.spectators || []).map((sp) => sp.name);
+      const specStats = (this.spectators || []).map((sp) => ({
+        name: sp.name,
+        prophetPts: sp.prophetPts || 0,
+        guess: sp.guess || null,
+      }));
+      const mySpecObj = isSpec && spectatorPos ? this.spectators[spectatorPos - 1] : null;
+      const seriesSnap = this.series
+        ? {
+            total: this.series.total,
+            current: this.series.current,
+            finishedMatches: this.series.finishedMatches,
+            wins: Object.assign({}, this.series.wins),
+            totalPts: Object.assign({}, this.series.totalPts),
+            history: this.series.history.slice(),
+            champion: this.series.champion ? this.series.champion.slice() : null,
+          }
+        : null;
 
       if (!this.match) {
         return {
@@ -810,6 +909,13 @@
           isSpectator: isSpec,
           spectatorPos: isSpec ? (spectatorPos || 1) : 0,
           spectators: specNames,
+          spectatorStats: specStats,
+          myProphetPts: mySpecObj ? (mySpecObj.prophetPts || 0) : 0,
+          mySpecGuess: null,
+          myLastGuessResult: null,
+          canSpecGuess: false,
+          series: seriesSnap,
+          seriesTotal: this.lobbyConfig.seriesTotal || 1,
           phase: "LOBBY",
           desempate: this.lobbyConfig.desempate,
           showPoints: this.lobbyConfig.showPoints,
@@ -826,6 +932,13 @@
       view.isSpectator = isSpec;
       view.spectatorPos = isSpec ? (spectatorPos || 1) : 0;
       view.spectators = specNames;
+      view.spectatorStats = specStats;
+      view.myProphetPts = mySpecObj ? (mySpecObj.prophetPts || 0) : 0;
+      view.mySpecGuess = mySpecObj ? (mySpecObj.guess || null) : null;
+      view.myLastGuessResult = mySpecObj ? (mySpecObj.lastGuessResult || null) : null;
+      view.canSpecGuess = isSpec && this._canSpectatorGuess();
+      view.series = seriesSnap;
+      view.seriesTotal = this.lobbyConfig.seriesTotal || 1;
       view.seq = this._stateSeq;
       view.mode = viewMode;
       view.roomCode = this.roomCode;
@@ -1125,6 +1238,8 @@
     _emitState() {
       if (this.mode !== "LOCAL" && this.mode !== "ONLINE_HOST") return;
       this._stateSeq += 1;
+      this._recordSeriesIfMatchEnd();
+      this._scoreSpectatorGuessesIfRoundEnd();
       this._updateTurnClock();
       if (this.mode === "LOCAL") this._savePractice();
       else this._announcePublic();
@@ -1203,6 +1318,9 @@
       this.guestPeers = {};
       this.spectators = [];
       this.match = null;
+      this.series = null;
+      this._specScoredKey = "";
+      this._specResetKey = "";
       this.mode = "IDLE";
       this.roomCode = null;
       this.mySeat = null;
@@ -1236,6 +1354,7 @@
         C: { name: pickC.fullName, isBot: true, botType: botC, botBaseName: pickC.baseName, connected: true },
       };
 
+      this.series = this._initSeries(this.lobbyConfig.seriesTotal);
       this.match = new E.MatchController({
         desempate: this.lobbyConfig.desempate,
         showPoints: this.lobbyConfig.showPoints,
@@ -1250,7 +1369,7 @@
 
     _savePractice() {
       if (!this.match) return;
-      if (this.match.phase === "MATCH_END") {
+      if (this.match.phase === "MATCH_END" && (!this.series || this.series.finishedMatches >= this.series.total)) {
         clearPracticeSave();
         return;
       }
@@ -1258,6 +1377,7 @@
         localStorage.setItem(PRACTICE_SAVE_KEY, JSON.stringify({
           lobbySeats: this.lobbySeats,
           lobbyConfig: this.lobbyConfig,
+          series: this.series,
           match: this.match,
         }));
       } catch (_) {}
@@ -1279,6 +1399,7 @@
       this.mySeat = "A";
       this.lobbyConfig = saved.lobbyConfig;
       this.lobbySeats = saved.lobbySeats;
+      this.series = saved.series || null;
       this.match = match;
       this._emitState();
       if (match.phase === "TRICK_END") this._scheduleTrickAdvance();
@@ -1441,6 +1562,11 @@
             });
           } else if (msg.type === "EMOTE") {
             this._broadcastEmote("SPEC", sp.name + ": " + String(msg.text || "").slice(0, 30));
+          } else if (msg.type === "SPEC_GUESS") {
+            if ((msg.guess === "WIN" || msg.guess === "FAIL") && this._canSpectatorGuess()) {
+              sp.guess = msg.guess;
+              this._emitState();
+            }
           } else if (msg.type === "LEAVE") {
             this.spectators.splice(specIdx, 1);
             this._emitStatus(sp.name + T(" saiu da fila de espectadores."), false);
@@ -1559,6 +1685,9 @@
           name: outgoing.name,
           device: outgoingSeat.device || "",
           lastSeen: Date.now(),
+          prophetPts: 0,
+          guess: null,
+          lastGuessResult: null,
         });
         if (this.mqtt && this.mqtt.connected) {
           this.mqtt.publish(this._topic("to/" + outgoing.clientId), {
@@ -1639,6 +1768,9 @@
           name,
           device,
           lastSeen: Date.now(),
+          prophetPts: 0,
+          guess: null,
+          lastGuessResult: null,
         });
         this.mqtt.publish(this._topic("to/" + guestClientId), {
           type: "WELCOME",
@@ -1743,6 +1875,7 @@
         this._emitStatus(T("Faltam jogadores! Convida amigos ou coloca um Bot nas cadeiras livres."), true);
         return;
       }
+      this.series = this._initSeries(this.lobbyConfig.seriesTotal);
       this.match = new E.MatchController({
         desempate: this.lobbyConfig.desempate,
         showPoints: this.lobbyConfig.showPoints,
@@ -1966,6 +2099,24 @@
       }
     }
 
+    sendSpectatorGuess(guess) {
+      if (this.mode === "ONLINE_GUEST" && this.mySeat === "SPEC") {
+        if (this.mqtt && this.mqtt.connected && this._joined) {
+          this.mqtt.publish(this._topic("host"), {
+            type: "SPEC_GUESS",
+            clientId: this.clientId,
+            guess,
+          });
+        }
+      }
+    }
+
+    rematch() {
+      if (this.mode === "LOCAL" || this.mode === "ONLINE_HOST") {
+        this._handleAction("A", { kind: "REMATCH" });
+      }
+    }
+
     sendEmote(text) {
       if (this.mode === "ONLINE_GUEST") {
         if (this.mqtt && this.mqtt.connected && this._joined) {
@@ -2029,6 +2180,14 @@
           }
         } else if (action.kind === "REMATCH") {
           if (this.match.phase === "MATCH_END" && seat === "A") {
+            this._recordSeriesIfMatchEnd();
+            if (this.series) {
+              if (this.series.finishedMatches >= this.series.total) {
+                this.series = this._initSeries(this.series.total);
+              } else {
+                this.series.current += 1;
+              }
+            }
             if (this.mode === "ONLINE_HOST" && this.spectators.length > 0) {
               this._rotateKingOfTable();
             }

@@ -41,6 +41,7 @@
     { id: "DOUBLE_MONTE",  icon: "🍀", name: "Monte Duplo (2 Cartas)", desc: "Sem Bullseye, viram-se 2 cartas do monte em vez de 1!" },
     { id: "BULLSEYE_HUNT", icon: "🎯", name: "Caça ao Bullseye (+3)", desc: "Acertar em cheio (T = B) dá +3 pontos extra no marcador!" },
     { id: "HIGH_STAKES",   icon: "🔥", name: "Aposta Mínima 55",     desc: "Ninguém pode abrir abaixo de 55 (mínimo 2 pontos em jogo)!" },
+    { id: "NO_TRUMP",      icon: "🚫", name: "Sem Trunfo (+1 pt)",   desc: "Não há trunfo — só manda o naipe de saída! Cumprir dá +1 pt extra." },
   ];
 
   function seguinte(j) {
@@ -334,7 +335,8 @@
           this.aposta = this.getOpeningMinBid();
           this.forcedAuction = true;
           this.currentTurn = drawn;
-          this.phase = this.trump ? "EXCHANGE" : "TRUMP";
+          const skipTrump = !!this.trump || (this.arcadeMod && this.arcadeMod.id === "NO_TRUMP");
+          this.phase = skipTrump ? "EXCHANGE" : "TRUMP";
           this.bannerEvent = { type: "FORCED_45", seat: drawn, bid: this.aposta };
           return;
         }
@@ -343,7 +345,8 @@
           this.aposta = this.currentBid;
           this.forcedAuction = false;
           this.currentTurn = this.apostador;
-          this.phase = this.trump ? "EXCHANGE" : "TRUMP";
+          const skipTrump = !!this.trump || (this.arcadeMod && this.arcadeMod.id === "NO_TRUMP");
+          this.phase = skipTrump ? "EXCHANGE" : "TRUMP";
           this.bannerEvent = {
             type: "AUCTION_WON",
             seat: this.apostador,
@@ -372,7 +375,8 @@
         this.aposta = bid;
         this.forcedAuction = false;
         this.currentTurn = seat;
-        this.phase = this.trump ? "EXCHANGE" : "TRUMP";
+        const skipTrump = !!this.trump || (this.arcadeMod && this.arcadeMod.id === "NO_TRUMP");
+        this.phase = skipTrump ? "EXCHANGE" : "TRUMP";
         this.bannerEvent = {
           type: "AUCTION_WON",
           seat: this.apostador,
@@ -564,8 +568,9 @@
       }
       const bullseyeBonus = modId === "BULLSEYE_HUNT" ? 3 : BONUS_BULLSEYE;
       const bonus = res.tipo === "Bullseye" ? bullseyeBonus : 0;
+      const noTrumpBonus = modId === "NO_TRUMP" && res.ganhou ? 1 : 0;
       const basePremio = premio(b) * (modId === "DOUBLE_PRIZE" ? 2 : 1);
-      const rPremio = basePremio + bonus;
+      const rPremio = basePremio + bonus + noTrumpBonus;
       const ptsAfter = {};
       for (const j of JOGADORES) {
         ptsAfter[j] = this.scores[j] + ((j === this.apostador) === res.ganhou ? rPremio : 0);
@@ -792,6 +797,105 @@
     }
   }
 
+  /** Prémios divertidos de fim de partida (estilo Mario Party) calculados a partir do histórico real. */
+  function computeMatchAwards(roundHistory) {
+    const rounds = Array.isArray(roundHistory) ? roundHistory : [];
+    if (!rounds.length) return [];
+
+    const stats = {};
+    for (const s of JOGADORES) {
+      stats[s] = { bull: 0, luckyWin: 0, unluckyFail: 0, maxBid: 0, defStops: 0 };
+    }
+    for (const r of rounds) {
+      const a = r.apostador;
+      if (!stats[a]) continue;
+      if (r.aposta > stats[a].maxBid) stats[a].maxBid = r.aposta;
+      if (r.tipo === "Bullseye") stats[a].bull += 1;
+      if (r.tipo === "Lucky" && r.ganhou) stats[a].luckyWin += 1;
+      if (r.tipo === "Unlucky" && !r.ganhou) stats[a].unluckyFail += 1;
+      if (!r.ganhou) {
+        for (const s of JOGADORES) {
+          if (s !== a) stats[s].defStops += 1;
+        }
+      }
+    }
+
+    const pickTop = (field, minVal) => {
+      let bestSeat = null;
+      let bestVal = minVal - 1;
+      let tie = false;
+      for (const s of JOGADORES) {
+        const v = stats[s][field];
+        if (v > bestVal) {
+          bestVal = v;
+          bestSeat = s;
+          tie = false;
+        } else if (v === bestVal && v >= minVal) {
+          tie = true;
+        }
+      }
+      return bestSeat && !tie ? { seat: bestSeat, val: bestVal } : null;
+    };
+
+    const awards = [];
+    const bull = pickTop("bull", 1);
+    if (bull) {
+      awards.push({
+        id: "sniper",
+        icon: "🎯",
+        title: "Sniper",
+        seat: bull.seat,
+        val: bull.val,
+        descKey: bull.val === 1 ? "1 Bullseye em cheio!" : "{v} Bullseyes em cheio!",
+      });
+    }
+    const lucky = pickTop("luckyWin", 1);
+    if (lucky) {
+      awards.push({
+        id: "lucky",
+        icon: "🍀",
+        title: "Borrado da Mesa",
+        seat: lucky.seat,
+        val: lucky.val,
+        descKey: lucky.val === 1 ? "Salvo 1 vez pela Lucky Card!" : "Salvo {v} vezes pela Lucky Card!",
+      });
+    }
+    const cursed = pickTop("unluckyFail", 1);
+    if (cursed) {
+      awards.push({
+        id: "cursed",
+        icon: "💀",
+        title: "Amaldiçoado",
+        seat: cursed.seat,
+        val: cursed.val,
+        descKey: cursed.val === 1 ? "Tramado 1 vez pela Unlucky Card!" : "Tramado {v} vezes pela Unlucky Card!",
+      });
+    }
+    const kami = pickTop("maxBid", 65);
+    if (kami) {
+      awards.push({
+        id: "kamikaze",
+        icon: "🔥",
+        title: "Kamikaze",
+        seat: kami.seat,
+        val: kami.val,
+        descKey: "Arriscou a maior aposta ({v} pts)!",
+      });
+    }
+    const wall = pickTop("defStops", 2);
+    if (wall && awards.length < 4) {
+      awards.push({
+        id: "wall",
+        icon: "🧱",
+        title: "Muralha",
+        seat: wall.seat,
+        val: wall.val,
+        descKey: "Travou {v} apostas na defesa!",
+      });
+    }
+    return awards.slice(0, 4);
+  }
+
   global.SuecaEngine = {
     NAIPES,
     SUIT_INFO,
@@ -818,6 +922,7 @@
     shuffleDeck,
     sortHand,
     formatCardText,
+    computeMatchAwards,
     MatchController,
   };
 })(window);

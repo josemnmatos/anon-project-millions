@@ -287,7 +287,7 @@
       0.19 * E.VALOR[c[0]];
 
     const riscoCorte = (n, j) => {
-      if (n === tr || falhas[j].has(tr) || porNaipe[tr].length === 0) return 0;
+      if (!tr || n === tr || falhas[j].has(tr) || porNaipe[tr].length === 0) return 0;
       if (falhas[j].has(n) || porNaipe[n].length === 0) return 0.85;
       return 0.55 * Math.pow(0.68, porNaipe[n].length);
     };
@@ -317,6 +317,7 @@
           if (rc > risco) risco = rc;
         }
         const puxa =
+          !!tr &&
           n === tr &&
           ataca &&
           adversarios.some((adv) => !falhas[adv].has(tr)) &&
@@ -969,7 +970,7 @@
       0.19 * E.VALOR[c[0]];
 
     const riscoCorte = (n, j) => {
-      if (n === tr || falhas[j].has(tr) || porNaipe[tr].length === 0) return 0;
+      if (!tr || n === tr || falhas[j].has(tr) || porNaipe[tr].length === 0) return 0;
       if (falhas[j].has(n) || porNaipe[n].length === 0) return 0.85;
       return 0.55 * Math.pow(0.68, porNaipe[n].length);
     };
@@ -999,6 +1000,7 @@
           if (rc > risco) risco = rc;
         }
         const puxa =
+          !!tr &&
           n === tr &&
           ataca &&
           adversarios.some((adv) => !falhas[adv].has(tr)) &&
@@ -1015,7 +1017,7 @@
           if (!ataca && n !== tr) nota += 6 * riscoCorte(n, parceiro);
         }
         const motivo =
-          c[1] === tr && porNaipe[tr].length > 0 && adversarios.some((adv) => !falhas[adv].has(tr))
+          !!tr && c[1] === tr && porNaipe[tr].length > 0 && adversarios.some((adv) => !falhas[adv].has(tr))
             ? "puxar trunfo"
             : mestre(c)
             ? "sair com carta dominante"

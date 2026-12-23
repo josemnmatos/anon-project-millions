@@ -689,8 +689,8 @@
         }
       });
 
-      test("test_modo_arcade_todos_os_6_modificadores", () => {
-        assertEq(E.ARCADE_MODS.length, 6, "6 modificadores arcade");
+      test("test_modo_arcade_todos_os_7_modificadores", () => {
+        assertEq(E.ARCADE_MODS.length, 7, "7 modificadores arcade");
         const findMod = (id) => E.ARCADE_MODS.find((m) => m.id === id);
 
         // 1. BLIND_TRUMP: salta fase TRUMP após leilão
@@ -751,6 +751,32 @@
         assertEq(mc.resolution.v, 21, "11 + 10 = 21 pts");
         assertEq(mc.resolution.final, 66, "45 + 21 = 66 >= 65 cumpre!");
         assertEq(mc.resolution.ganhou, true);
+
+        // 7. NO_TRUMP: salta TRUMP com trump=null, bots jogam 10 vazas sem erro, cumprir dá +1 pt extra
+        mc = new E.MatchController({ arcade: true });
+        mc.startMatch();
+        mc.arcadeMod = findMod("NO_TRUMP");
+        mc.trump = null;
+        for (let i = 0; i < 3; i++) mc.applyBid(mc.currentTurn, null);
+        assertEq([mc.phase, mc.trump], ["EXCHANGE", null], "NO_TRUMP salta TRUMP e fica trump=null");
+        mc.applyExchange(mc.apostador, B.decideExchange("HA-B", mc.hands[mc.apostador], null));
+        assertEq(mc.phase, "PLAY");
+        let g = 0;
+        while ((mc.phase === "PLAY" || mc.phase === "TRICK_END") && g++ < 100) {
+          if (mc.phase === "TRICK_END") mc.advanceAfterTrick();
+          else mc.applyPlay(mc.currentTurn, B.decidePlay("HA-B", mc.getBotPlayVista(mc.currentTurn)));
+        }
+        assert(mc.phase === "ROUND_END" || mc.phase === "MATCH_END", "ronda NO_TRUMP terminou limpa");
+        const revNoTr = window.SuecaReview.analyzeRound(mc.roundLogs[0], "A");
+        assert(revNoTr && revNoTr.performanceScore >= 0, "revisão aceita trunfo=null sem erro");
+
+        // Verificar bónus +1 pt só quando o apostador cumpre em NO_TRUMP
+        mc = new E.MatchController({ arcade: true });
+        mc.startMatch();
+        mc.arcadeMod = findMod("NO_TRUMP");
+        Object.assign(mc, { phase: "TRICK_END", trickNumber: 10, apostador: "A", aposta: 55, trump: null, apostadorPoints: 70, monte: ["2C"], exchangeCount: 0 });
+        mc.advanceAfterTrick();
+        assertEq(mc.scores.A, 3, "NO_TRUMP: 55 (2 pts) + 1 extra = 3 pts");
       });
 
       test("test_espectador_e_fila_rei_da_mesa", () => {
@@ -793,6 +819,56 @@
           const px = P.generatePuzzle(s * 9973);
           assert(px.options.some((o) => o.bid === px.bestBid), "bestBid presente na seed " + s);
         }
+      });
+
+      test("test_premios_de_fim_de_partida_e_noite_de_sueca_e_palpites", () => {
+        // 1. Prémios engraçados de fim de partida
+        const hist = [
+          { apostador: "A", aposta: 75, total: 75, final: 75, tipo: "Bullseye", ganhou: true, premio: 4 },
+          { apostador: "B", aposta: 55, total: 48, final: 59, tipo: "Lucky", ganhou: true, premio: 2 },
+          { apostador: "C", aposta: 65, total: 70, final: 59, tipo: "Unlucky", ganhou: false, premio: 3 },
+          { apostador: "C", aposta: 55, total: 40, final: 40, tipo: "Lucky", ganhou: false, premio: 2 },
+        ];
+        const aw = E.computeMatchAwards(hist);
+        const byId = Object.fromEntries(aw.map((x) => [x.id, x]));
+        assertEq(byId.sniper.seat, "A", "A é o Sniper");
+        assertEq(byId.lucky.seat, "B", "B é o Borrado da Mesa");
+        assertEq(byId.cursed.seat, "C", "C é o Amaldiçoado");
+        assertEq(byId.kamikaze.seat, "A", "A é o Kamikaze (75)");
+
+        // 2. Campeonato Noite de Sueca (série de 3) + Palpites de Espectador
+        const { sm } = sala({ seriesTotal: 3 });
+        sm._assignGuestSeat("Diogo", "cd", "devd");
+        sm.startOnlineMatch();
+        assertEq([sm.series.total, sm.series.current], [3, 1], "série de 3 iniciada");
+
+        // Espectador Diogo dá palpite "WIN" durante TRUMP/PLAY
+        sm.match.apostador = "A";
+        sm.match.aposta = 55;
+        sm.match.trump = "C";
+        sm.match.phase = "PLAY";
+        sm.match.trickNumber = 1;
+        sm._onHostMessage("room/host", JSON.stringify({ type: "SPEC_GUESS", clientId: "cd", guess: "WIN" }));
+        assertEq(sm.spectators[0].guess, "WIN", "palpite registado");
+
+        // Ronda acaba com vitória do apostador -> Diogo ganha +1 pt de Profeta
+        sm.match.phase = "ROUND_END";
+        sm.match.resolution = { ganhou: true };
+        sm._emitState();
+        assertEq([sm.spectators[0].prophetPts, sm.spectators[0].lastGuessResult], [1, "HIT"], "Profeta +1 ao acertar");
+
+        // Simular 3 fins de partida para testar Campeão da Noite
+        for (let k = 1; k <= 3; k++) {
+          sm.match.phase = "MATCH_END";
+          sm.match.winners = k <= 2 ? ["A"] : ["B"];
+          sm.match.scores = k <= 2 ? { A: 10, B: 6, C: 4 } : { A: 7, B: 10, C: 5 };
+          sm._emitState();
+          if (k < 3) sm.rematch();
+        }
+        assertEq(sm.series.finishedMatches, 3, "3 partidas concluídas");
+        assertEq(sm.series.wins.A, 2, "A venceu 2 partidas");
+        assertEq(sm.series.champion, ["A"], "A é Campeão da Noite");
+        sm.destroy(true);
       });
 
       const sumEl = document.getElementById("summary");
