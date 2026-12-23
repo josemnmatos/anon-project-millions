@@ -2,6 +2,9 @@
 (function (global) {
   "use strict";
 
+  const I = global.SuecaI18n;
+  const T = I.T;
+
   const L = global.SuecaLook;
   const A = global.SuecaAudio;
   const $ = (id) => document.getElementById(id);
@@ -23,7 +26,7 @@
         '<button type="button" class="opt-btn' + (active ? " active" : "") + '" aria-pressed="' + active +
           '" data-pref="' + pref + '" data-value="' + id + '">' +
           (bg ? '<span class="opt-thumb ' + (shape || "") + "\" style='background-image:" + bg + "'></span>" : "") +
-          "<span>" + options[id].name + "</span>" +
+          "<span>" + T(options[id].name) + "</span>" +
         "</button>"
       );
     }).join("");
@@ -57,24 +60,24 @@
       ["KC", "QO", "JE", "7P"].map((c) => card(c, {})).join("");
 
     $("customize-body").innerHTML =
-      "<h4>Mesa</h4>" +
-      choiceRow("Cor", "tableColor", L.TABLE_COLORS, (id) => tableThumb(p.tablePattern, id)) +
-      choiceRow("Padrão", "tablePattern", L.TABLE_PATTERNS, (id) => tableThumb(id, p.tableColor)) +
-      toggleRow("crt", "Efeito de ecrã antigo", "Linhas de televisão por cima do jogo") +
-      "<h4>Baralho</h4>" +
-      choiceRow("Cor do verso", "backColor", L.BACK_COLORS, (id) => "url(" + L.drawBack(p.backPattern, id) + ")", "back") +
-      choiceRow("Desenho do verso", "backPattern", L.BACK_PATTERNS, (id) => "url(" + L.drawBack(id, p.backColor) + ")", "back") +
+      T("<h4>Mesa</h4>") +
+      choiceRow(T("Cor"), "tableColor", L.TABLE_COLORS, (id) => tableThumb(p.tablePattern, id)) +
+      choiceRow(T("Padrão"), "tablePattern", L.TABLE_PATTERNS, (id) => tableThumb(id, p.tableColor)) +
+      toggleRow("crt", T("Efeito de ecrã antigo"), T("Linhas de televisão por cima do jogo")) +
+      T("<h4>Baralho</h4>") +
+      choiceRow(T("Cor do verso"), "backColor", L.BACK_COLORS, (id) => "url(" + L.drawBack(p.backPattern, id) + ")", "back") +
+      choiceRow(T("Desenho do verso"), "backPattern", L.BACK_PATTERNS, (id) => "url(" + L.drawBack(id, p.backColor) + ")", "back") +
       (p.brawl
-        ? choiceRow("Figuras", "figures", L.FIGURE_SETS) +
-          '<p class="conta-note">Baralho Brawl: arte de fãs, sem ligação à Supercell nem aprovação dela.</p>'
+        ? choiceRow(T("Figuras"), "figures", L.FIGURE_SETS) +
+          T('<p class="conta-note">Baralho Brawl: arte de fãs, sem ligação à Supercell nem aprovação dela.</p>')
         : "") +
-      choiceRow("Papel das cartas", "paper", L.PAPERS, (id) => flat(L.PAPERS[id].bg)) +
-      toggleRow("fourColors", "Naipes com 4 cores", "Ouros a azul e Paus a verde, para não confundir") +
-      "<h4>Som</h4>" +
-      choiceRow("Música", "track", A.TRACKS) +
-      volumeRow("music", "Volume da música") +
-      volumeRow("sfx", "Volume dos efeitos") +
-      '<button type="button" class="btn-secondary" id="btn-test-lucky">Ouvir a Lucky Card</button>';
+      choiceRow(T("Papel das cartas"), "paper", L.PAPERS, (id) => flat(L.PAPERS[id].bg)) +
+      toggleRow("fourColors", T("Naipes com 4 cores"), T("Ouros a azul e Paus a verde, para não confundir")) +
+      T("<h4>Som</h4>") +
+      choiceRow(T("Música"), "track", A.TRACKS) +
+      volumeRow("music", T("Volume da música")) +
+      volumeRow("sfx", T("Volume dos efeitos")) +
+      T('<button type="button" class="btn-secondary" id="btn-test-lucky">Ouvir a Lucky Card</button>');
   }
 
   function open() {
@@ -112,7 +115,7 @@
         L.setPref("brawl", true);
         L.setPref("figures", "brawl");
         L.setPref("backPattern", "estrela");
-        global.SuecaUI.showToast("Baralho secreto desbloqueado: Brawl!");
+        global.SuecaUI.showToast(T("Baralho secreto desbloqueado: Brawl!"));
         A.sfx.slam();
         setTimeout(() => A.sfx.verdict(true, true), 350);
         global.SuecaConta.foundBrawl();

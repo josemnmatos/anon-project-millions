@@ -2,6 +2,9 @@
 (function (global) {
   "use strict";
 
+  const I = global.SuecaI18n;
+  const T = I.T;
+
   const E = global.SuecaEngine;
   const B = global.SuecaBots;
   const N = global.SuecaNet;
@@ -24,7 +27,7 @@
     shownTrickCards: new Set(), // cartas da vaza já animadas (para não repetir a animação)
   };
 
-  const RANK_NAME = { A: "Ás", K: "Rei", J: "Valete", Q: "Dama" };
+  const RANK_NAME = { A: T("Ás"), K: T("Rei"), J: T("Valete"), Q: T("Dama") };
   const LAST_ROOM_KEY = "sueca_nuggers_last_room"; // sessionStorage: só este separador
 
   try {
@@ -91,7 +94,7 @@
   function clockHtml(state) {
     if (typeof state.turnLeft !== "number") return "";
     const s = secondsLeft();
-    return '<b class="turn-clock' + (s <= 5 ? " low" : "") + '" title="Tempo para jogar">' + s + "</b>";
+    return '<b class="turn-clock' + (s <= 5 ? " low" : "") + T('" title="Tempo para jogar">') + s + "</b>";
   }
 
   function tickClock() {
@@ -113,7 +116,7 @@
     const container = $("toast-container");
     const el = document.createElement("div");
     el.className = "toast" + (isError ? " error" : "") + (extraClass ? " " + extraClass : "");
-    el.textContent = msg;
+    el.textContent = T(msg);
     container.appendChild(el);
     setTimeout(() => {
       el.style.opacity = "0";
@@ -138,7 +141,7 @@
 
   function seatName(state, seat) {
     if (!state || !state.seats || !state.seats[seat]) return seat;
-    return state.seats[seat].name;
+    return I.seat(state.seats[seat]);
   }
 
   // Nome sem o estilo do bot: "Zaidu (Mestre)" -> "Zaidu"
@@ -174,9 +177,9 @@
 
     let tagHtml = "";
     if (opts.selectedDiscard) {
-      tagHtml = '<span class="pcard-tag discard">Descartar</span>';
+      tagHtml = T('<span class="pcard-tag discard">Descartar</span>');
     } else if (opts.drawnNew) {
-      tagHtml = '<span class="pcard-tag drawn">Nova</span>';
+      tagHtml = T('<span class="pcard-tag drawn">Nova</span>');
     }
 
     const ptsBadge = pts > 0 ? '<span class="pcard-pts-dot">' + pts + "</span>" : "";
@@ -184,7 +187,7 @@
     return (
       '<div class="' + classes.join(" ") + '" data-card="' + card + '" ' +
         (opts.playable ? 'role="button" tabindex="0"' : 'role="img"') +
-        ' aria-label="' + (RANK_NAME[rank] || rank) + " de " + suit.name + '">' +
+        ' aria-label="' + (RANK_NAME[rank] || rank) + T(" de ") + T(suit.name) + '">' +
         tagHtml +
         ptsBadge +
         '<div class="pcard-corner tl"><span class="pcard-rank">' + rank + '</span><span class="pcard-suit-sm">' + L.suitSvg(suitCode) + "</span></div>" +
@@ -199,7 +202,7 @@
     for (const bot of B.BOT_CATALOG) {
       const opt = document.createElement("option");
       opt.value = bot.id;
-      opt.textContent = bot.label;
+      opt.textContent = T(bot.label);
       if (bot.id === defaultId) opt.selected = true;
       selectEl.appendChild(opt);
     }
@@ -241,13 +244,13 @@
       return;
     }
     if (room) {
-      $("resume-title").textContent = "Estavas na sala " + room;
-      $("resume-desc").textContent = "Volta a entrar para recuperar a tua cadeira.";
+      $("resume-title").textContent = T("Estavas na sala ") + room;
+      $("resume-desc").textContent = T("Volta a entrar para recuperar a tua cadeira.");
     } else {
       const sc = saved.match.scores;
-      $("resume-title").textContent = "Tens uma partida a meio";
+      $("resume-title").textContent = T("Tens uma partida a meio");
       $("resume-desc").textContent =
-        "Ronda " + saved.match.roundNumber + " · " +
+        T("Ronda ") + saved.match.roundNumber + " · " +
         E.JOGADORES.map((s) => shortName({ seats: saved.lobbySeats }, s) + " " + sc[s]).join(" · ");
     }
     panel.classList.remove("hidden");
@@ -260,9 +263,9 @@
       // Volta a ser guardada quando entrar; se a sala já não existir, o painel não fica preso
       setLastRoom("");
       renderResumePanel();
-      UI.session.joinOnlineRoom(room, $("input-player-name").value.trim() || "Amigo");
+      UI.session.joinOnlineRoom(room, $("input-player-name").value.trim() || T("Amigo"));
     } else if (!UI.session.resumePractice()) {
-      showToast("Não foi possível recuperar a partida.", true);
+      showToast(T("Não foi possível recuperar a partida."), true);
       renderResumePanel();
     }
   }
@@ -313,13 +316,13 @@
     $("select-practice-rule").addEventListener("change", (e) => {
       $("practice-rule-desc").textContent =
         e.target.value === "maior"
-          ? "Vence a maior pontuação"
-          : "Partilha de vitória com ≥ 10 pts";
+          ? T("Vence a maior pontuação")
+          : T("Partilha de vitória com ≥ 10 pts");
     });
 
     // Iniciar Practice Mode
     $("btn-start-practice").addEventListener("click", () => {
-      const name = $("input-player-name").value.trim() || "Tu";
+      const name = $("input-player-name").value.trim() || T("Tu");
       saveName(name);
       UI.lastResolutionKey = null;
       UI.session.startPractice({
@@ -334,7 +337,7 @@
 
     // Criar Mesa Online
     $("btn-create-room").addEventListener("click", () => {
-      const name = $("input-player-name").value.trim() || "Anfitrião";
+      const name = $("input-player-name").value.trim() || T("Anfitrião");
       saveName(name);
       UI.lastResolutionKey = null;
       UI.session.createOnlineRoom({
@@ -347,11 +350,11 @@
 
     // Entrar numa Mesa Online
     const triggerJoin = () => {
-      const name = $("input-player-name").value.trim() || "Amigo";
+      const name = $("input-player-name").value.trim() || T("Amigo");
       const code = N.parseRoomCode($("input-room-code").value);
       $("input-room-code").value = code;
       if (code.length < 4) {
-        showToast("Escreve o código da sala (5 letras/números) ou cola o link de convite.", true);
+        showToast(T("Escreve o código da sala (5 letras/números) ou cola o link de convite."), true);
         return;
       }
       saveName(name);
@@ -377,25 +380,25 @@
     $("btn-start-online").addEventListener("click", () => UI.session.startOnlineMatch());
     $("btn-copy-code").addEventListener("click", () => {
       if (!UI.state || !UI.state.roomCode) return;
-      copyText(UI.state.roomCode, "Código copiado: " + UI.state.roomCode);
+      copyText(UI.state.roomCode, T("Código copiado: ") + UI.state.roomCode);
     });
     $("btn-copy-link").addEventListener("click", () => {
       if (!UI.state || !UI.state.roomCode) return;
       if (window.location.protocol === "file:") {
         copyText(
           UI.state.roomCode,
-          "Código copiado (" + UI.state.roomCode + ")! Para link direto no WhatsApp, abre a versão publicada online (Vercel/Netlify)."
+          T("Código copiado (") + UI.state.roomCode + T(")! Para link direto no WhatsApp, abre a versão publicada online (Vercel/Netlify).")
         );
         return;
       }
-      copyText(inviteUrl(), "Link de convite copiado! Cola no WhatsApp.");
+      copyText(inviteUrl(), T("Link de convite copiado! Cola no WhatsApp."));
     });
     $("btn-share-whatsapp").addEventListener("click", () => {
       if (!UI.state || !UI.state.roomCode) return;
       const invite = window.location.protocol === "file:"
-        ? "Código da mesa: " + UI.state.roomCode
+        ? T("Código da mesa: ") + UI.state.roomCode
         : inviteUrl();
-      const text = "Bora jogar Sueca Nuggers! " + invite;
+      const text = T("Bora jogar Sueca Nuggers! ") + invite;
       window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
     });
 
@@ -404,10 +407,10 @@
       const isPractice = UI.state && UI.state.mode === "LOCAL";
       const isHost = UI.state && UI.state.mode === "ONLINE_HOST";
       const question = isPractice
-        ? "Voltar ao menu? A partida fica guardada e podes continuá-la depois."
+        ? T("Voltar ao menu? A partida fica guardada e podes continuá-la depois.")
         : isHost
-        ? "És o anfitrião: se saíres, a partida acaba para todos. Queres sair?"
-        : "Queres sair da partida atual e voltar ao menu?";
+        ? T("És o anfitrião: se saíres, a partida acaba para todos. Queres sair?")
+        : T("Queres sair da partida atual e voltar ao menu?");
       if (confirm(question)) leaveToHome();
     });
 
@@ -467,7 +470,7 @@
       $("input-room-code").value = salaParam.toUpperCase().slice(0, 6);
       const joinTab = document.querySelector('.mode-tab[data-tab="join"]');
       if (joinTab) joinTab.click();
-      showToast("Código de sala detetado! Escreve o teu nome e carrega em Entrar.");
+      showToast(T("Código de sala detetado! Escreve o teu nome e carrega em Entrar."));
     }
   }
 
@@ -496,7 +499,7 @@
       document.execCommand("copy");
       showToast(successMsg);
     } catch (_) {
-      showToast("Copia manualmente: " + text);
+      showToast(T("Copia manualmente: ") + text);
     }
     ta.remove();
   }
@@ -562,20 +565,20 @@
     }
 
     if (state.raisedFrom && prev && !prev.raisedFrom && state.apostador !== state.viewerSeat) {
-      showToast(seatName(state, state.apostador) + " subiu a aposta de " + state.raisedFrom + " para " + state.aposta + "!");
+      showToast(seatName(state, state.apostador) + T(" subiu a aposta de ") + state.raisedFrom + T(" para ") + state.aposta + "!");
     }
 
     // A troca só se anuncia uma vez, no início das vazas
     if (prev && prev.phase === "EXCHANGE" && state.phase === "PLAY" && state.apostador !== state.viewerSeat) {
       const n = state.exchangeCount;
-      showToast(shortName(state, state.apostador) + (n ? " trocou " + n + (n === 1 ? " carta" : " cartas") : " não trocou cartas"));
+      showToast(shortName(state, state.apostador) + (n ? T(" trocou ") + n + (n === 1 ? T(" carta") : T(" cartas")) : T(" não trocou cartas")));
     }
 
     if (state.timeout && UI.lastTimeoutKey !== state.timeout.key) {
       UI.lastTimeoutKey = state.timeout.key;
       showToast(state.timeout.seat === state.viewerSeat
-        ? "Acabou o teu tempo! O jogo decidiu por ti."
-        : "Acabou o tempo de " + shortName(state, state.timeout.seat) + ".");
+        ? T("Acabou o teu tempo! O jogo decidiu por ti.")
+        : T("Acabou o tempo de ") + shortName(state, state.timeout.seat) + ".");
     }
 
     // Toasts de eventos importantes (ex.: Todos Passam -> Sorteio 45)
@@ -583,7 +586,7 @@
       const bKey = state.roundNumber + "-FORCED_45";
       if (UI.lastBannerKey !== bKey) {
         UI.lastBannerKey = bKey;
-        showToast("Todos passaram! " + (state.bannerEvent.seat === state.viewerSeat ? "És o dealer: jogas" : shortName(state, state.bannerEvent.seat) + " é o dealer: joga") + " a 45.");
+        showToast(T("Todos passaram! ") + (state.bannerEvent.seat === state.viewerSeat ? T("És o dealer: jogas") : shortName(state, state.bannerEvent.seat) + T(" é o dealer: joga")) + T(" a 45."));
       }
     }
 
@@ -599,8 +602,8 @@
   function renderLobby(state) {
     $("lobby-room-code").textContent = state.roomCode || "-----";
     $("lobby-rule-pill").textContent =
-      "Regra: " + (state.desempate === "maior" ? "Maior" : "Todos") +
-      (state.showPoints ? " · Pts visíveis" : " · Pts escondidos") +
+      T("Regra: ") + (state.desempate === "maior" ? T("Maior") : T("Todos")) +
+      (state.showPoints ? T(" · Pts visíveis") : T(" · Pts escondidos")) +
       (state.turnSeconds ? " · " + state.turnSeconds + " s" : "");
 
     const isHost = state.mode === "ONLINE_HOST";
@@ -615,19 +618,19 @@
       row.className = "lobby-seat-row";
 
       const dotCls = cfg.isBot ? "bot" : cfg.connected ? "online" : "";
-      const roleDesc = seat === "A" ? "Anfitrião" : cfg.isBot ? "Bot" : cfg.connected ? "Ligado" : "Vaga livre";
+      const roleDesc = seat === "A" ? T("Anfitrião") : cfg.isBot ? "Bot" : cfg.connected ? T("Ligado") : T("Vaga livre");
 
       let controlsHtml = "";
       if (isHost && seat !== "A") {
         const botOptions = B.BOT_CATALOG.map(
-          (b) => '<option value="' + b.id + '"' + (cfg.botType === b.id ? " selected" : "") + ">" + b.short + "</option>"
+          (b) => '<option value="' + b.id + '"' + (cfg.botType === b.id ? " selected" : "") + ">" + T(b.short) + "</option>"
         ).join("");
         controlsHtml =
           '<div class="lobby-seat-controls">' +
             (cfg.isBot
               ? '<select class="compact-select seat-bot-select" data-seat="' + seat + '" style="min-width:110px">' + botOptions + "</select>" +
-                '<button class="btn-ghost btn-sm seat-toggle-human" data-seat="' + seat + '" type="button">Abrir p/ Amigo</button>'
-              : '<button class="btn-secondary btn-sm seat-toggle-bot" data-seat="' + seat + '" type="button">+ Por Bot</button>') +
+                '<button class="btn-ghost btn-sm seat-toggle-human" data-seat="' + seat + T('" type="button">Abrir p/ Amigo</button>')
+              : '<button class="btn-secondary btn-sm seat-toggle-bot" data-seat="' + seat + T('" type="button">+ Por Bot</button>')) +
           "</div>";
       } else {
         controlsHtml = '<span class="pill-badge">' + roleDesc + "</span>";
@@ -636,7 +639,7 @@
       row.innerHTML =
         '<div class="lobby-seat-info">' +
           '<span class="seat-dot ' + dotCls + '"></span>' +
-          '<div><strong>' + escapeHtml(cfg.name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted)">Cadeira ' + seat + " · " + roleDesc + "</div></div>" +
+          '<div><strong>' + escapeHtml(seatName(state, seat)) + T('</strong><div style="font-size:0.75rem;color:var(--text-muted)">Cadeira ') + seat + " · " + roleDesc + "</div></div>" +
         "</div>" +
         controlsHtml;
 
@@ -675,10 +678,10 @@
     const rel = relativeSeats(state.viewerSeat);
 
     // 1. Topbar
-    $("hud-round").textContent = "Ronda " + state.roundNumber;
+    $("hud-round").textContent = T("Ronda ") + state.roundNumber;
     const roomTag = $("hud-room-tag");
     if (state.roomCode) {
-      roomTag.textContent = "Sala " + state.roomCode;
+      roomTag.textContent = T("Sala ") + state.roomCode;
       roomTag.classList.remove("hidden");
     } else {
       roomTag.classList.add("hidden");
@@ -715,7 +718,7 @@
     // 4. Monte
     const showMonte = state.phase !== "LOBBY";
     $("monte-widget").classList.toggle("hidden", !showMonte);
-    $("monte-count").textContent = "Monte: " + state.monteRemaining;
+    $("monte-count").textContent = T("Monte: ") + state.monteRemaining;
 
     // 5. Painel Central (Auction / Trump / Exchange / Trick)
     $("panel-auction").classList.toggle("hidden", state.phase !== "AUCTION");
@@ -754,23 +757,23 @@
     const isTurn = state.currentTurn === seat;
     container.className = "opponent-card" + (isTurn ? " active-turn" : "");
 
-    const dealerHtml = state.dealer === seat ? '<span class="dealer-badge" title="Dealer: começa o leilão e joga a 45 se ninguém apostar">D</span>' : "";
+    const dealerHtml = state.dealer === seat ? T('<span class="dealer-badge" title="Dealer: começa o leilão e joga a 45 se ninguém apostar">D</span>') : "";
     let roleHtml = "";
     if (state.apostador) {
       roleHtml = state.apostador === seat
-        ? '<span class="role-tag apostador">Apostador</span>'
-        : '<span class="role-tag defensor">Defesa</span>';
+        ? T('<span class="role-tag apostador">Apostador</span>')
+        : T('<span class="role-tag defensor">Defesa</span>');
     }
 
     const lastAct = lastAuctionActionFor(state, seat);
     const oppSkipped = state.phase === "AUCTION" && state.auctionSkipped && state.auctionSkipped[seat];
     let bubbleHtml = "";
     if (oppSkipped) {
-      bubbleHtml = '<div class="bid-bubble pass">Fora do leilão</div>';
+      bubbleHtml = T('<div class="bid-bubble pass">Fora do leilão</div>');
     } else if (lastAct) {
       bubbleHtml = lastAct.bid === null
-        ? '<div class="bid-bubble pass">Passou</div>'
-        : '<div class="bid-bubble">Licitou ' + lastAct.bid + " (" + E.premio(lastAct.bid) + " pt" + (E.premio(lastAct.bid) > 1 ? "s" : "") + ")</div>";
+        ? T('<div class="bid-bubble pass">Passou</div>')
+        : T('<div class="bid-bubble">Licitou ') + lastAct.bid + " (" + E.premio(lastAct.bid) + " pt" + (E.premio(lastAct.bid) > 1 ? "s" : "") + ")</div>";
     }
 
     const emote = UI.activeEmotes[seat];
@@ -778,19 +781,19 @@
 
     let reconnectHtml = "";
     if (state.mode === "ONLINE_HOST" && !cfg.isBot && !cfg.connected) {
-      reconnectHtml = '<button class="btn-danger btn-sm btn-replace-bot" data-seat="' + seat + '" type="button" style="margin-top:4px;font-size:0.7rem;padding:3px 7px">Desligado · Por Bot</button>';
+      reconnectHtml = '<button class="btn-danger btn-sm btn-replace-bot" data-seat="' + seat + T('" type="button" style="margin-top:4px;font-size:0.7rem;padding:3px 7px">Desligado · Por Bot</button>');
     }
 
     container.innerHTML =
       emoteHtml +
       '<div class="opp-top">' +
-        '<div class="opp-name-wrap">' + dealerHtml + '<span class="opp-name">' + escapeHtml(cfg.name) + "</span></div>" +
+        '<div class="opp-name-wrap">' + dealerHtml + '<span class="opp-name">' + escapeHtml(seatName(state, seat)) + "</span></div>" +
         roleHtml +
       "</div>" +
       '<div class="opp-bottom">' +
         '<span><strong style="color:var(--gold-bright)">' + state.scores[seat] + "</strong>/10 pts</span>" +
         ((isTurn && clockHtml(state)) || '<span class="opp-fan" aria-hidden="true">' + "<i></i>".repeat(state.handCounts[seat]) + "</span>") +
-        "<span>" + state.tricksWon[seat] + (state.tricksWon[seat] === 1 ? " vaza" : " vazas") + "</span>" +
+        "<span>" + state.tricksWon[seat] + (state.tricksWon[seat] === 1 ? T(" vaza") : T(" vazas")) + "</span>" +
       "</div>" +
       reconnectHtml +
       bubbleHtml;
@@ -812,18 +815,18 @@
     strip.classList.remove("hidden");
 
     const parts = [];
-    parts.push('<span class="contract-item">' + escapeHtml(shortName(state, state.apostador)) + ": <strong style=\"color:var(--gold-bright)\">" + state.aposta + "</strong> (" + state.premio + " pt" + (state.premio > 1 ? "s" : "") + (state.raisedFrom ? ", subiu de " + state.raisedFrom : "") + ")</span>");
+    parts.push('<span class="contract-item">' + escapeHtml(shortName(state, state.apostador)) + ": <strong style=\"color:var(--gold-bright)\">" + state.aposta + "</strong> (" + state.premio + " pt" + (state.premio > 1 ? "s" : "") + (state.raisedFrom ? T(", subiu de ") + state.raisedFrom : "") + ")</span>");
 
     const playing = state.phase === "PLAY" || state.phase === "TRICK_END";
     if (state.trump && !playing) { // durante as vazas está na carta do trunfo
       const s = E.SUIT_INFO[state.trump];
-      parts.push('<span class="contract-item">Trunfo: <span class="trump-pill suit-' + state.trump + '">' + L.suitSvg(state.trump) + s.name + "</span></span>");
+      parts.push(T('<span class="contract-item">Trunfo: <span class="trump-pill suit-') + state.trump + '">' + L.suitSvg(state.trump) + T(s.name) + "</span></span>");
     }
 
     if (playing) {
-      parts.push('<span class="contract-item">Vaza ' + state.trickNumber + "/10</span>");
+      parts.push(T('<span class="contract-item">Vaza ') + state.trickNumber + "/10</span>");
       if (state.visibleTrickPoints !== null) {
-        parts.push('<span class="contract-item" style="color:#7ef2ad">Pts vazas: <strong>' + state.visibleTrickPoints + "</strong></span>");
+        parts.push(T('<span class="contract-item" style="color:#7ef2ad">Pts vazas: <strong>') + state.visibleTrickPoints + "</strong></span>");
       }
     }
 
@@ -837,8 +840,8 @@
     if (!show || widget.dataset.suit === state.trump) return;
     widget.dataset.suit = state.trump;
     widget.innerHTML =
-      '<div class="pcard is-trump suit-' + state.trump + '" role="img" aria-label="Trunfo: ' + E.SUIT_INFO[state.trump].name + '">' +
-        L.suitSvg(state.trump) + '</div><span class="monte-label">Trunfo</span>';
+      '<div class="pcard is-trump suit-' + state.trump + T('" role="img" aria-label="Trunfo: ') + T(E.SUIT_INFO[state.trump].name) + '">' +
+        L.suitSvg(state.trump) + T('</div><span class="monte-label">Trunfo</span>');
   }
 
   // --- Painel de Leilão ---
@@ -854,23 +857,23 @@
     const trail = state.auctionHistory.slice(-6).map((h) => {
       const name = shortName(state, h.seat).split(" ")[0];
       return h.bid === null
-        ? '<span class="trail-pill">' + escapeHtml(name) + ": Passou</span>"
+        ? '<span class="trail-pill">' + escapeHtml(name) + T(": Passou</span>")
         : '<span class="trail-pill bid">' + escapeHtml(name) + ": " + h.bid + "</span>";
     }).join("");
 
     const statusHtml =
       '<div class="auction-status-box">' +
-        '<span>' + (curBid ? "Aposta atual: <strong style=\"color:var(--gold-bright)\">" + curBid + "</strong> (" + escapeHtml(shortName(state, curLeader)) + ")" : "Se ninguém apostar, " + (state.dealer === state.viewerSeat ? "<strong>jogas tu</strong>" : "joga <strong>" + escapeHtml(shortName(state, state.dealer)) + "</strong>") + " a 45") + "</span>" +
+        '<span>' + (curBid ? T("Aposta atual: <strong style=\"color:var(--gold-bright)\">") + curBid + "</strong> (" + escapeHtml(shortName(state, curLeader)) + ")" : T("Se ninguém apostar, ") + (state.dealer === state.viewerSeat ? T("<strong>jogas tu</strong>") : T("joga <strong>") + escapeHtml(shortName(state, state.dealer)) + "</strong>") + T(" a 45")) + "</span>" +
         '<span class="pill-badge">' + (curBid ? E.premio(curBid) + " pt" + (E.premio(curBid) > 1 ? "s" : "") : "1 pt") + "</span>" +
       "</div>";
 
     if (!myTurn || iSkipped) {
       const skipControlHtml = iSkipped
-        ? '<div class="skip-active-bar"><span>A passar até ao fim do leilão</span><button type="button" class="btn-ghost btn-sm" id="btn-auction-cancel-skip">Voltar</button></div>'
-        : '<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>';
+        ? T('<div class="skip-active-bar"><span>A passar até ao fim do leilão</span><button type="button" class="btn-ghost btn-sm" id="btn-auction-cancel-skip">Voltar</button></div>')
+        : T('<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>');
 
       panel.innerHTML =
-        '<div class="panel-title-row"><h3 class="panel-title">Leilão em curso</h3><span class="pill-badge">Vez de ' + escapeHtml(shortName(state, state.currentTurn)) + "</span></div>" +
+        T('<div class="panel-title-row"><h3 class="panel-title">Leilão em curso</h3><span class="pill-badge">Vez de ') + escapeHtml(shortName(state, state.currentTurn)) + "</span></div>" +
         statusHtml +
         (trail ? '<div class="auction-trail">' + trail + "</div>" : "") +
         skipControlHtml;
@@ -897,7 +900,7 @@
     const nextTierBid = E.LIMIARES.find((x) => x > minBid);
 
     const quickBtns = [];
-    quickBtns.push({ label: "Mín " + minBid, val: minBid });
+    quickBtns.push({ label: T("Mín ") + minBid, val: minBid });
     if (minBid + 2 <= E.APOSTA_MAX) quickBtns.push({ label: "+2 (" + (minBid + 2) + ")", val: minBid + 2 });
     if (minBid + 5 <= E.APOSTA_MAX) quickBtns.push({ label: "+5 (" + (minBid + 5) + ")", val: minBid + 5 });
     if (nextTierBid && nextTierBid !== minBid) {
@@ -905,7 +908,7 @@
     }
 
     panel.innerHTML =
-      '<div class="panel-title-row"><h3 class="panel-title">A tua vez no leilão</h3><span class="turn-pill">Licita ou Passa</span></div>' +
+      T('<div class="panel-title-row"><h3 class="panel-title">A tua vez no leilão</h3><span class="turn-pill">Licita ou Passa</span></div>') +
       statusHtml +
       (trail ? '<div class="auction-trail">' + trail + "</div>" : "") +
       '<div class="bid-stepper-row">' +
@@ -913,7 +916,7 @@
         '<div class="bid-value-display">' +
           '<div class="bid-big-num" id="bid-num-label">' + draft + "</div>" +
           '<div class="bid-tier-sub' + (crossedTier ? " tier-jump" : "") + '" id="bid-tier-label">' +
-            "Prémio: " + draftPremio + " pt" + (draftPremio > 1 ? "s" : "") + (crossedTier ? " · Novo escalão!" : "") +
+            T("Prémio: ") + draftPremio + " pt" + (draftPremio > 1 ? "s" : "") + (crossedTier ? T(" · Novo escalão!") : "") +
           "</div>" +
         "</div>" +
         '<button type="button" class="step-btn" id="btn-bid-plus">+</button>' +
@@ -923,10 +926,10 @@
         quickBtns.map((q) => '<button type="button" class="chip-btn quick-bid-btn" data-val="' + q.val + '">' + q.label + "</button>").join("") +
       "</div>" +
       '<div class="auction-cta-row">' +
-        '<button type="button" class="btn-secondary" id="btn-auction-pass">Passar</button>' +
-        '<button type="button" class="btn-primary" id="btn-auction-bid">Licitar ' + draft + "</button>" +
+        T('<button type="button" class="btn-secondary" id="btn-auction-pass">Passar</button>') +
+        T('<button type="button" class="btn-primary" id="btn-auction-bid">Licitar ') + draft + "</button>" +
       "</div>" +
-      '<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>';
+      T('<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>');
 
     const syncDraft = (val) => {
       const clamped = Math.max(minBid, Math.min(E.APOSTA_MAX, val));
@@ -935,10 +938,10 @@
       const jump = curBid !== null && pr > E.premio(curBid);
       $("bid-num-label").textContent = clamped;
       const tLbl = $("bid-tier-label");
-      tLbl.textContent = "Prémio: " + pr + " pt" + (pr > 1 ? "s" : "") + (jump ? " · Novo escalão!" : "");
+      tLbl.textContent = T("Prémio: ") + pr + " pt" + (pr > 1 ? "s" : "") + (jump ? T(" · Novo escalão!") : "");
       tLbl.className = "bid-tier-sub" + (jump ? " tier-jump" : "");
       $("bid-slider").value = clamped;
-      $("btn-auction-bid").textContent = "Licitar " + clamped;
+      $("btn-auction-bid").textContent = T("Licitar ") + clamped;
     };
 
     $("btn-bid-minus").addEventListener("click", () => syncDraft(UI.draftBid - 1));
@@ -966,8 +969,8 @@
 
     if (!isMine) {
       panel.innerHTML =
-        '<div class="panel-title-row"><h3 class="panel-title">Escolha de Trunfo</h3></div>' +
-        '<p class="pane-intro" style="text-align:center"><strong>' + escapeHtml(seatName(state, state.apostador)) + "</strong> venceu o leilão a <strong>" + state.aposta + "</strong> e está a anunciar o trunfo...</p>";
+        T('<div class="panel-title-row"><h3 class="panel-title">Escolha de Trunfo</h3></div>') +
+        '<p class="pane-intro" style="text-align:center"><strong>' + escapeHtml(seatName(state, state.apostador)) + T("</strong> venceu o leilão a <strong>") + state.aposta + T("</strong> e está a anunciar o trunfo...</p>");
       return;
     }
 
@@ -977,28 +980,28 @@
     const options = state.raiseOptions || [];
     if (!options.includes(UI.raiseTo)) UI.raiseTo = null;
     const ptsText = (b) => E.premio(b) + " pt" + (E.premio(b) > 1 ? "s" : "");
-    const badgeText = () => "Aposta " + (UI.raiseTo || state.aposta) + " (" + ptsText(UI.raiseTo || state.aposta) + ")";
+    const badgeText = () => T("Aposta ") + (UI.raiseTo || state.aposta) + " (" + ptsText(UI.raiseTo || state.aposta) + ")";
     const raiseHtml = options.length === 0 ? "" :
       '<div class="raise-box">' +
-        '<p class="pane-intro"><strong>Ganhaste com ' + state.aposta + ".</strong> Queres subir?</p>" +
+        T('<p class="pane-intro"><strong>Ganhaste com ') + state.aposta + T(".</strong> Queres subir?</p>") +
         '<div class="raise-row">' +
-          '<button type="button" class="step-btn" id="btn-raise-down" aria-label="Baixar um escalão">−</button>' +
+          T('<button type="button" class="step-btn" id="btn-raise-down" aria-label="Baixar um escalão">−</button>') +
           '<div class="raise-value" id="raise-value" aria-live="polite"></div>' +
-          '<button type="button" class="step-btn" id="btn-raise-up" aria-label="Subir um escalão">+</button>' +
+          T('<button type="button" class="step-btn" id="btn-raise-up" aria-label="Subir um escalão">+</button>') +
         "</div>" +
       "</div>";
 
     panel.innerHTML =
-      '<div class="panel-title-row"><h3 class="panel-title">Escolhe o Trunfo</h3><span class="pill-badge" id="trump-bid-badge"></span></div>' +
+      T('<div class="panel-title-row"><h3 class="panel-title">Escolhe o Trunfo</h3><span class="pill-badge" id="trump-bid-badge"></span></div>') +
       raiseHtml +
-      '<p class="pane-intro" style="font-size:0.82rem">' + (raiseHtml ? "Escolher o trunfo fecha a aposta:" : "Anuncia o trunfo antes de trocar cartas com o monte:") + "</p>" +
+      '<p class="pane-intro" style="font-size:0.82rem">' + (raiseHtml ? T("Escolher o trunfo fecha a aposta:") : T("Anuncia o trunfo antes de trocar cartas com o monte:")) + "</p>" +
       '<div class="trump-grid">' +
         E.NAIPES.map((n) => {
           const s = E.SUIT_INFO[n];
           return (
             '<button type="button" class="trump-btn suit-' + n + '" data-suit="' + n + '">' +
-              "<span>" + L.suitSvg(n) + s.name + "</span>" +
-              '<span class="suit-count">' + counts[n] + " cartas</span>" +
+              "<span>" + L.suitSvg(n) + T(s.name) + "</span>" +
+              '<span class="suit-count">' + counts[n] + T(" cartas</span>") +
             "</button>"
           );
         }).join("") +
@@ -1008,7 +1011,7 @@
       $("trump-bid-badge").textContent = badgeText();
       if (!raiseHtml) return;
       const bid = UI.raiseTo || state.aposta;
-      $("raise-value").innerHTML = "<strong>" + bid + "</strong> " + (UI.raiseTo ? "vale " + ptsText(bid) : "sem subir, " + ptsText(bid));
+      $("raise-value").innerHTML = "<strong>" + bid + "</strong> " + (UI.raiseTo ? T("vale ") + ptsText(bid) : T("sem subir, ") + ptsText(bid));
       $("raise-value").classList.toggle("raised", !!UI.raiseTo);
       $("btn-raise-down").disabled = !UI.raiseTo;
       $("btn-raise-up").disabled = UI.raiseTo === options[options.length - 1];
@@ -1041,18 +1044,18 @@
 
     if (!isMine) {
       panel.innerHTML =
-        '<div class="panel-title-row"><h3 class="panel-title">Troca com o Monte</h3></div>' +
-        '<p class="pane-intro" style="text-align:center"><strong>' + escapeHtml(seatName(state, state.apostador)) + "</strong> está a decidir quantas cartas trocar (0 a 3)...</p>";
+        T('<div class="panel-title-row"><h3 class="panel-title">Troca com o Monte</h3></div>') +
+        '<p class="pane-intro" style="text-align:center"><strong>' + escapeHtml(seatName(state, state.apostador)) + T("</strong> está a decidir quantas cartas trocar (0 a 3)...</p>");
       return;
     }
 
     const k = UI.selectedDiscards.size;
     panel.innerHTML =
-      '<div class="panel-title-row"><h3 class="panel-title">Trocar com o Monte</h3><span class="pill-badge">' + k + "/3 selecionadas</span></div>" +
-      '<p class="pane-intro" style="font-size:0.82rem">Toca nas cartas da tua mão que queres descartar (ficam fora do jogo) e compra igual número do topo do monte.</p>' +
+      T('<div class="panel-title-row"><h3 class="panel-title">Trocar com o Monte</h3><span class="pill-badge">') + k + T("/3 selecionadas</span></div>") +
+      T('<p class="pane-intro" style="font-size:0.82rem">Toca nas cartas da tua mão que queres descartar (ficam fora do jogo) e compra igual número do topo do monte.</p>') +
       '<div class="auction-cta-row">' +
-        '<button type="button" class="btn-secondary" id="btn-go-hand">Ir de Mão (0)</button>' +
-        '<button type="button" class="btn-primary" id="btn-confirm-exchange"' + (k === 0 ? " disabled" : "") + ">Trocar " + k + " carta" + (k === 1 ? "" : "s") + "</button>" +
+        T('<button type="button" class="btn-secondary" id="btn-go-hand">Ir de Mão (0)</button>') +
+        '<button type="button" class="btn-primary" id="btn-confirm-exchange"' + (k === 0 ? " disabled" : "") + T(">Trocar ") + k + T(" carta") + (k === 1 ? "" : "s") + "</button>" +
       "</div>";
 
     $("btn-go-hand").addEventListener("click", () => {
@@ -1094,7 +1097,7 @@
 
     const banner = $("trick-banner");
     if (state.phase === "TRICK_END" && winnerSeat) {
-      banner.textContent = "Vaza para " + shortName(state, winnerSeat) + "!";
+      banner.textContent = T("Vaza para ") + shortName(state, winnerSeat) + "!";
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
@@ -1106,30 +1109,30 @@
   function renderMyMeta(state) {
     const me = state.viewerSeat;
     const isTurn = state.currentTurn === me;
-    const dealerHtml = state.dealer === me ? '<span class="dealer-badge" title="Dealer: começa o leilão e joga a 45 se ninguém apostar">D</span>' : "";
+    const dealerHtml = state.dealer === me ? T('<span class="dealer-badge" title="Dealer: começa o leilão e joga a 45 se ninguém apostar">D</span>') : "";
 
     let roleHtml = "";
     if (state.apostador) {
       roleHtml = state.apostador === me
-        ? '<span class="role-tag apostador">Apostador</span>'
-        : '<span class="role-tag defensor">Defesa</span>';
+        ? T('<span class="role-tag apostador">Apostador</span>')
+        : T('<span class="role-tag defensor">Defesa</span>');
     }
 
     let turnHtml = "";
     if (isTurn) {
       const label =
-        state.phase === "AUCTION" ? "Tua vez no leilão" :
-        state.phase === "TRUMP" ? "Escolhe o trunfo" :
-        state.phase === "EXCHANGE" ? "Troca cartas" :
-        "A tua vez de jogar!";
+        state.phase === "AUCTION" ? T("Tua vez no leilão") :
+        state.phase === "TRUMP" ? T("Escolhe o trunfo") :
+        state.phase === "EXCHANGE" ? T("Troca cartas") :
+        T("A tua vez de jogar!");
       const clock = clockHtml(state);
-      turnHtml = '<span class="turn-pill">' + (clock ? "A tua vez " + clock : label) + "</span>";
+      turnHtml = '<span class="turn-pill">' + (clock ? T("A tua vez ") + clock : label) + "</span>";
     }
 
     const discardsHtml =
       state.myDiscards && state.myDiscards.length > 0
-        ? '<span class="discards-pill" title="Só tu vês os teus descartes">Descartes: ' + state.myDiscards.map(E.formatCardText).join(" ") + "</span>"
-        : '<span style="color:var(--text-muted);font-size:0.78rem">' + state.tricksWon[me] + " vazas · <strong>" + state.scores[me] + "</strong>/10 pts</span>";
+        ? T('<span class="discards-pill" title="Só tu vês os teus descartes">Descartes: ') + state.myDiscards.map(E.formatCardText).join(" ") + "</span>"
+        : '<span style="color:var(--text-muted);font-size:0.78rem">' + state.tricksWon[me] + T(" vazas · <strong>") + state.scores[me] + "</strong>/10 pts</span>";
 
     const emote = UI.activeEmotes[me];
     const emoteHtml = emote ? '<span class="emote-float" style="position:static">' + escapeHtml(emote.text) + "</span>" : "";
@@ -1204,7 +1207,7 @@
             UI.selectedDiscards.delete(card);
           } else {
             if (UI.selectedDiscards.size >= 3) {
-              showToast("Só podes trocar no máximo 3 cartas.", true);
+              showToast(T("Só podes trocar no máximo 3 cartas."), true);
               return;
             }
             UI.selectedDiscards.add(card);
@@ -1222,7 +1225,7 @@
   // --- Folha de Jogo (rondas anteriores) ---
 
   function renderSoundButton() {
-    $("btn-sheet-sound").textContent = UI.sfxMuted ? "Sem som" : "Som ligado";
+    $("btn-sheet-sound").textContent = UI.sfxMuted ? T("Sem som") : T("Som ligado");
   }
 
   function openSheetModal() {
@@ -1235,12 +1238,12 @@
   function renderSheet(state) {
     const rounds = state.roundHistory || [];
     const head =
-      "<tr><th>#</th><th>Aposta</th>" +
+      T("<tr><th>#</th><th>Aposta</th>") +
       E.JOGADORES.map((s) => "<th>" + escapeHtml(shortName(state, s).slice(0, 10)) + "</th>").join("") +
       "</tr>";
     const rows = rounds.map((r) => {
       const trump = E.SUIT_INFO[r.trunfo];
-      const outcome = r.ganhou ? "cumpriu" : "falhou";
+      const outcome = r.ganhou ? T("cumpriu") : T("falhou");
       const calc = r.tipo === "Bullseye" ? r.total : r.total + " → " + r.final;
       return (
         "<tr><td>" + r.ronda + '</td><td class="sheet-bid"><strong>' + escapeHtml(shortName(state, r.apostador).slice(0, 10)) +
@@ -1255,7 +1258,7 @@
     }).join("");
     $("sheet-body").innerHTML = rounds.length
       ? '<table class="sheet-table"><thead>' + head + "</thead><tbody>" + rows + "</tbody></table>"
-      : '<p class="pane-intro">Ainda não terminou nenhuma ronda. Aqui vais ver quem apostou, quanto fez e como ficou o marcador.</p>';
+      : T('<p class="pane-intro">Ainda não terminou nenhuma ronda. Aqui vais ver quem apostou, quanto fez e como ficou o marcador.</p>');
   }
 
   // --- Modal Última Vaza ---
@@ -1280,38 +1283,38 @@
 
   function stakesCalloutText(res) {
     if (res.tipo === "Bullseye") {
-      return "Acerto exato nas vazas — sem virar carta do monte!";
+      return T("Acerto exato nas vazas — sem virar carta do monte!");
     }
     const diff = Math.abs(res.aposta - res.total);
     if (res.tipo === "Lucky") {
-      if (diff > 11) return "Faltam " + diff + " pts — impossível salvar (máx. Ás = 11)!";
-      if (diff === 11) return "Faltam 11 pts — SÓ UM ÁS (+11) SALVA!";
-      if (diff >= 5) return "Faltam " + diff + " pts — precisa de um 7 ou Ás!";
-      if (diff === 4) return "Faltam 4 pts — precisa de Rei, 7 ou Ás!";
-      if (diff === 3) return "Faltam 3 pts — Valete, Rei, 7 ou Ás salva!";
-      return "Falta só " + diff + " pt" + (diff > 1 ? "s" : "") + " — qualquer figura, 7 ou Ás salva!";
+      if (diff > 11) return T("Faltam ") + diff + T(" pts — impossível salvar (máx. Ás = 11)!");
+      if (diff === 11) return T("Faltam 11 pts — SÓ UM ÁS (+11) SALVA!");
+      if (diff >= 5) return T("Faltam ") + diff + T(" pts — precisa de um 7 ou Ás!");
+      if (diff === 4) return T("Faltam 4 pts — precisa de Rei, 7 ou Ás!");
+      if (diff === 3) return T("Faltam 3 pts — Valete, Rei, 7 ou Ás salva!");
+      return T("Falta só ") + diff + " pt" + (diff > 1 ? "s" : "") + T(" — qualquer figura, 7 ou Ás salva!");
     }
     // Unlucky (T > B)
-    if (diff >= 11) return "Margem de +" + diff + " pts — VITÓRIA BLINDADA! Nem um Ás derruba!";
-    if (diff === 10) return "Margem de +10 pts — Cuidado! Só um Ás (−11) trai!";
-    if (diff >= 4) return "Margem de +" + diff + " pts — Não pode sair 7 nem Ás!";
-    if (diff === 3) return "Margem de +3 pts — Perigo com Rei, 7 ou Ás!";
-    if (diff === 2) return "Margem de +2 pts — Valete, Rei, 7 ou Ás derruba!";
-    return "Margem mínima (+1 pt) — Só uma carta baixa (0) salva!";
+    if (diff >= 11) return T("Margem de +") + diff + T(" pts — VITÓRIA BLINDADA! Nem um Ás derruba!");
+    if (diff === 10) return T("Margem de +10 pts — Cuidado! Só um Ás (−11) trai!");
+    if (diff >= 4) return T("Margem de +") + diff + T(" pts — Não pode sair 7 nem Ás!");
+    if (diff === 3) return T("Margem de +3 pts — Perigo com Rei, 7 ou Ás!");
+    if (diff === 2) return T("Margem de +2 pts — Valete, Rei, 7 ou Ás derruba!");
+    return T("Margem mínima (+1 pt) — Só uma carta baixa (0) salva!");
   }
 
   function stakesDiffText(res) {
     const diff = Math.abs(res.aposta - res.total);
-    if (diff === 0) return "Em cheio!";
-    if (res.total < res.aposta) return (diff === 1 ? "Falta " : "Faltam ") + diff;
-    return diff + " a mais";
+    if (diff === 0) return T("Em cheio!");
+    if (res.total < res.aposta) return (diff === 1 ? T("Falta ") : T("Faltam ")) + diff;
+    return diff + T(" a mais");
   }
 
   function tierTeaseInfo(v) {
-    if (v === 11) return { label: "⚡ ÁS (11 pts)!!", high: true };
-    if (v === 10) return { label: "🔥 MANILHA / 7 (10 pts)!!", high: true };
-    if (v >= 2) return { label: "👑 FIGURA (2–4 pts)", high: false };
-    return { label: "CARTA BAIXA (0 pts)", high: false };
+    if (v === 11) return { label: T("⚡ ÁS (11 pts)!!"), high: true };
+    if (v === 10) return { label: T("🔥 MANILHA / 7 (10 pts)!!"), high: true };
+    if (v >= 2) return { label: T("👑 FIGURA (2–4 pts)"), high: false };
+    return { label: T("CARTA BAIXA (0 pts)"), high: false };
   }
 
   function spawnPackSparks(container, won, isBullseye) {
@@ -1376,7 +1379,7 @@
 
     const badgeCls = isBullseye ? "bullseye" : isLucky ? "lucky" : "unlucky";
     const badgeText = isBullseye
-      ? "Bullseye: acerto exato!"
+      ? T("Bullseye: acerto exato!")
       : isLucky
       ? "Lucky Card"
       : "Unlucky Card";
@@ -1387,31 +1390,31 @@
       return state.seats[seat].isBot ? name.replace(/ \([^)]*\)$/, "") : name;
     };
     const ptsWon = " +" + res.premio + " pt" + (res.premio > 1 ? "s" : "") +
-      (res.bonus ? " (" + (res.premio - res.bonus) + " + " + res.bonus + " do Bullseye)" : "");
+      (res.bonus ? " (" + (res.premio - res.bonus) + " + " + res.bonus + T(" do Bullseye)") : "");
     let headline = isBullseye
       ? "BULLSEYE!"
       : isLucky
-      ? (res.ganhou ? "SALVO PELA LUCKY CARD!" : "A LUCKY CARD NÃO CHEGOU!")
-      : (res.ganhou ? "SOBREVIVEU À UNLUCKY CARD!" : "TRAÍDO PELA UNLUCKY CARD!");
-    let subline = (res.ganhou ? plainName(res.apostador) : "Defesa") + ptsWon;
+      ? (res.ganhou ? T("SALVO PELA LUCKY CARD!") : T("A LUCKY CARD NÃO CHEGOU!"))
+      : (res.ganhou ? T("SOBREVIVEU À UNLUCKY CARD!") : T("TRAÍDO PELA UNLUCKY CARD!"));
+    let subline = (res.ganhou ? plainName(res.apostador) : T("Defesa")) + ptsWon;
     if (isMatchEnd) {
       const wNames = state.winners.map(plainName);
       subline = headline + " " + subline;
-      headline = wNames.length === 1 ? wNames[0] + " venceu a partida!" : "Empate na vitória: " + wNames.join(" & ") + "!";
+      headline = wNames.length === 1 ? wNames[0] + T(" venceu a partida!") : T("Empate na vitória: ") + wNames.join(" & ") + "!";
     }
 
     const mathHtml = isBullseye
       ? '<div class="res-math-row">' +
-          '<div class="math-box"><span>Vazas (T)</span><strong>' + res.total + "</strong></div>" +
+          T('<div class="math-box"><span>Vazas (T)</span><strong>') + res.total + "</strong></div>" +
           '<div class="math-op">=</div>' +
-          '<div class="math-box"><span>Aposta (B)</span><strong>' + res.aposta + "</strong></div>" +
+          T('<div class="math-box"><span>Aposta (B)</span><strong>') + res.aposta + "</strong></div>" +
         "</div>"
       : '<div class="res-math-row">' +
-          '<div class="math-box"><span>Vazas (T)</span><strong>' + res.total + "</strong></div>" +
+          T('<div class="math-box"><span>Vazas (T)</span><strong>') + res.total + "</strong></div>" +
           '<div class="math-op">' + (isLucky ? "+" : "−") + "</div>" +
-          '<div class="math-box"><span>Topo (' + E.formatCardText(res.topo) + ')</span><strong>' + res.v + "</strong></div>" +
+          T('<div class="math-box"><span>Topo (') + E.formatCardText(res.topo) + ')</span><strong>' + res.v + "</strong></div>" +
           '<div class="math-op">=</div>' +
-          '<div class="math-box"><span>Final (F)</span><strong id="res-final-num">' + res.total + "</strong></div>" +
+          T('<div class="math-box"><span>Final (F)</span><strong id="res-final-num">') + res.total + "</strong></div>" +
         "</div>";
 
     const scoresHtml =
@@ -1429,22 +1432,22 @@
       "</div>";
 
     const canAdvance = state.mode === "LOCAL" || state.mode === "ONLINE_HOST";
-    const talkHtml = '<button type="button" class="btn-ghost" id="btn-res-talk">Mandar uma fala</button>';
+    const talkHtml = T('<button type="button" class="btn-ghost" id="btn-res-talk">Mandar uma fala</button>');
     let actionsHtml = "";
     if (isMatchEnd) {
       actionsHtml =
         '<div class="res-actions">' +
-          (canAdvance ? '<button type="button" class="btn-primary btn-lg" id="btn-rematch">Jogar Nova Partida</button>' : '<p class="pane-intro">A aguardar nova partida do anfitrião...</p>') +
-          (canAdvance ? '<button type="button" class="btn-secondary" id="btn-download-jsonl">Guardar Registo (.jsonl)</button>' : "") +
-          '<button type="button" class="btn-ghost" id="btn-res-home">Voltar ao Menu</button>' +
+          (canAdvance ? T('<button type="button" class="btn-primary btn-lg" id="btn-rematch">Jogar Nova Partida</button>') : T('<p class="pane-intro">A aguardar nova partida do anfitrião...</p>')) +
+          (canAdvance ? T('<button type="button" class="btn-secondary" id="btn-download-jsonl">Guardar Registo (.jsonl)</button>') : "") +
+          T('<button type="button" class="btn-ghost" id="btn-res-home">Voltar ao Menu</button>') +
           talkHtml +
         "</div>";
     } else {
       actionsHtml =
         '<div class="res-actions">' +
           (canAdvance
-            ? '<button type="button" class="btn-primary btn-lg" id="btn-next-round">Próxima Ronda →</button>'
-            : '<p class="pane-intro">A aguardar que o anfitrião inicie a próxima ronda...</p>') +
+            ? T('<button type="button" class="btn-primary btn-lg" id="btn-next-round">Próxima Ronda →</button>')
+            : T('<p class="pane-intro">A aguardar que o anfitrião inicie a próxima ronda...</p>')) +
           talkHtml +
         "</div>";
     }
@@ -1461,15 +1464,15 @@
 
     box.innerHTML =
       '<div class="pack-topbar">' +
-        '<button type="button" class="pack-util-btn" id="btn-pack-mute">' + (UI.sfxMuted ? "Sem som" : "Som") + "</button>" +
+        '<button type="button" class="pack-util-btn" id="btn-pack-mute">' + (UI.sfxMuted ? T("Sem som") : T("Som")) + "</button>" +
         '<span class="res-badge pending ' + badgeCls + '" id="res-badge">' + badgeText + "</span>" +
-        '<button type="button" class="pack-util-btn" id="btn-pack-skip">Saltar</button>' +
+        T('<button type="button" class="pack-util-btn" id="btn-pack-skip">Saltar</button>') +
       "</div>" +
       '<div class="pack-stakes pending" id="pack-stakes">' +
         '<div class="pack-stakes-nums">' +
-          "<span>Apostador: <strong>" + escapeHtml(plainName(res.apostador)) + "</strong></span>" +
-          "<span>Vazas (T): <strong>" + res.total + "</strong></span>" +
-          "<span>Aposta (B): <strong>" + res.aposta + "</strong></span>" +
+          T("<span>Apostador: <strong>") + escapeHtml(plainName(res.apostador)) + "</strong></span>" +
+          T("<span>Vazas (T): <strong>") + res.total + "</strong></span>" +
+          T("<span>Aposta (B): <strong>") + res.aposta + "</strong></span>" +
         "</div>" +
         '<div class="pack-stakes-callout">' + escapeHtml(stakesCalloutText(res)) + "</div>" +
       "</div>" +
@@ -1482,8 +1485,8 @@
         // Antes da carta: quanto fez e quanto apostou, em grande
         '<div class="stakes-intro" id="stakes-intro">' +
           '<div class="stakes-duel">' +
-            '<div class="stakes-side" id="stakes-made"><span>' + (iAmBettor ? "Fizeste" : escapeHtml(plainName(res.apostador)) + " fez") + '</span><strong id="stakes-made-num">0</strong></div>' +
-            '<div class="stakes-side bid" id="stakes-bid"><span>' + (iAmBettor ? "Apostaste" : "Apostou") + '</span><strong>' + res.aposta + "</strong></div>" +
+            '<div class="stakes-side" id="stakes-made"><span>' + (iAmBettor ? T("Fizeste") : escapeHtml(plainName(res.apostador)) + T(" fez")) + '</span><strong id="stakes-made-num">0</strong></div>' +
+            '<div class="stakes-side bid" id="stakes-bid"><span>' + (iAmBettor ? T("Apostaste") : T("Apostou")) + '</span><strong>' + res.aposta + "</strong></div>" +
           "</div>" +
           '<div class="stakes-diff ' + (res.total < res.aposta ? "short" : "ahead") + '" id="stakes-diff">' + stakesDiffText(res) + "</div>" +
         "</div>" +
@@ -1569,7 +1572,7 @@
     if (muteBtn) {
       muteBtn.addEventListener("click", () => {
         setMuted(!UI.sfxMuted);
-        muteBtn.textContent = UI.sfxMuted ? "Sem som" : "Som";
+        muteBtn.textContent = UI.sfxMuted ? T("Sem som") : T("Som");
       });
     }
     if (skipBtn) {
@@ -1604,12 +1607,12 @@
       const suit = E.SUIT_INFO[res.topo[1]];
       const rank = res.topo[0];
       const rankName =
-        rank === "A" ? "ÁS · 11 PTS" :
-        rank === "7" ? "MANILHA · 10 PTS" :
-        rank === "K" ? "REI · 4 PTS" :
-        rank === "J" ? "VALETE · 3 PTS" :
-        rank === "Q" ? "DAMA · 2 PTS" :
-        "0 PONTOS";
+        rank === "A" ? T("ÁS · 11 PTS") :
+        rank === "7" ? T("MANILHA · 10 PTS") :
+        rank === "K" ? T("REI · 4 PTS") :
+        rank === "J" ? T("VALETE · 3 PTS") :
+        rank === "Q" ? T("DAMA · 2 PTS") :
+        T("0 PONTOS");
       const isHighRank = rank === "A" || rank === "7";
 
       // Passo 1 (0.55s): Carga + abanão + batida de suspense
@@ -1630,7 +1633,7 @@
           overlayEl.innerHTML =
             '<div class="fifa-beat">' +
               '<div class="fifa-beat-symbol ' + (suit.color === "red" ? "suit-red" : "suit-black") + '">' + L.suitSvg(res.topo[1]) + "</div>" +
-              '<div class="fifa-beat-sub">' + suit.name + "</div>" +
+              '<div class="fifa-beat-sub">' + T(suit.name) + "</div>" +
             "</div>";
         }
         SFX.tease(1, false);
@@ -1683,7 +1686,7 @@
         a.download = "sueca_nuggers_partida_" + Date.now() + ".jsonl";
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast("Registo .jsonl descarregado!");
+        showToast(T("Registo .jsonl descarregado!"));
       });
     }
   }
@@ -1692,6 +1695,7 @@
 
   function onEmote(seat, text) {
     SFX.emote(text);
+    text = T(text); // na rede viaja em português
     // Com o resultado aberto a mesa fica tapada: a fala aparece por cima
     if (UI.state && !$("modal-round-end").classList.contains("hidden")) {
       showToast(shortName(UI.state, seat) + ": " + text);
@@ -1712,11 +1716,11 @@
     const btnJoin = $("btn-join-room");
     if (btnCreate) {
       btnCreate.disabled = busy;
-      btnCreate.textContent = busy && UI.session && UI.session.mode === "ONLINE_HOST" ? (label || "A abrir sala...") : "Criar Mesa Online";
+      btnCreate.textContent = busy && UI.session && UI.session.mode === "ONLINE_HOST" ? (label || T("A abrir sala...")) : T("Criar Mesa Online");
     }
     if (btnJoin) {
       btnJoin.disabled = busy;
-      btnJoin.textContent = busy && UI.session && UI.session.mode === "ONLINE_GUEST" ? (label || "A ligar...") : "Entrar na Mesa";
+      btnJoin.textContent = busy && UI.session && UI.session.mode === "ONLINE_GUEST" ? (label || T("A ligar...")) : T("Entrar na Mesa");
     }
   }
 
@@ -1733,7 +1737,7 @@
     },
     /** Aceitar um convite: um treino a meio fica guardado para continuar depois. */
     joinRoom: (room) => {
-      const name = $("input-player-name").value.trim() || "Amigo";
+      const name = $("input-player-name").value.trim() || T("Amigo");
       leaveToHome();
       UI.session.joinOnlineRoom(room, name);
     },

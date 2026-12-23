@@ -1,8 +1,13 @@
 /* Sueca Nuggers — Contas locais: nome + palavra-passe, percentagem de vitórias e histórico.
- * Tudo fica no localStorage deste browser (o site não tem servidor). A palavra-passe nunca é guardada:
+ * Tudo fica no localStorage deste browser (o site não tem servidor), por isso a mesma pessoa pode ter uma conta
+ * em cada browser ou endereço. "Guardar uma cópia" e "Carregar uma cópia" levam a conta de um lado para o outro
+ * e juntam as duas. Publicar versões novas não mexe nestes dados: não mudar o nome das chaves abaixo. A palavra-passe nunca é guardada:
  * fica só um hash PBKDF2 com sal. Isto separa jogadores no mesmo aparelho; não é segurança a sério. */
 (function (global) {
   "use strict";
+
+  const I = global.SuecaI18n;
+  const T = I.T;
 
   const U = global.SuecaUI;
   const E = global.SuecaEngine;
@@ -11,11 +16,12 @@
   const $ = (id) => document.getElementById(id);
 
   const ACCOUNTS_KEY = "sueca_nuggers_accounts_v1";
+  const BACKUP_KEY = "sueca_nuggers_accounts_bak"; // segunda cópia, para o caso de a primeira se estragar
   const SESSION_KEY = "sueca_nuggers_account";
   const ITERATIONS = 150000;
   const MAX_MATCHES = 2000;
   const ROUND_KEY = "sueca_nuggers_round_v1"; // vazas da ronda a decorrer (sobrevive a recarregar a página)
-  const TIERS = { 1: "Bronze", 2: "Prata", 3: "Ouro" };
+  const TIERS = { 1: "Bronze", 2: T("Prata"), 3: T("Ouro") };
 
   let creating = false; // formulário: criar conta ou entrar
   let filter = "tudo"; // tudo | online | treino
@@ -27,25 +33,42 @@
   // --- Armazenamento ---
 
   function readAll() {
-    try {
-      const data = JSON.parse(localStorage.getItem(ACCOUNTS_KEY));
-      if (data && typeof data === "object") return data;
-    } catch (_) {}
+    for (const key of [ACCOUNTS_KEY, BACKUP_KEY]) {
+      try {
+        const data = JSON.parse(localStorage.getItem(key));
+        if (data && typeof data === "object") return data;
+      } catch (_) {}
+    }
     return {};
   }
 
   function writeAll(data) {
+    const text = JSON.stringify(data);
     try {
-      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(data));
-      return true;
+      localStorage.setItem(ACCOUNTS_KEY, text);
     } catch (_) {
       return false;
     }
+    try {
+      localStorage.setItem(BACKUP_KEY, text);
+    } catch (_) {
+      localStorage.removeItem(BACKUP_KEY); // sem espaço para duas: fica só a principal
+    }
+    return true;
+  }
+
+  /** Pede ao browser para não apagar os dados quando precisar de espaço. */
+  function keepData() {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   }
 
   function keyOf(name) {
     return "u:" + name.trim().toLowerCase();
   }
+
+  /** Para comparar nomes: "Jicardo", "jicardó" e "Ji.cardo" contam como o mesmo. */
+  const sameName = (name) => name.normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() || name;
+  const findName = (all, name) => Object.keys(all).find((k) => sameName(all[k].name) === sameName(name));
 
   function currentKey() {
     try { return localStorage.getItem(SESSION_KEY) || ""; } catch (_) { return ""; }
@@ -91,28 +114,130 @@
   }
 
   async function submit(name, password) {
-    if (!global.crypto || !crypto.subtle) throw new Error("Este browser só permite contas em sites https.");
+    if (!global.crypto || !crypto.subtle) throw new Error(T("Este browser só permite contas em sites https."));
     const clean = name.trim();
     const key = keyOf(clean);
     const all = readAll();
     if (creating) {
-      if (!/^[\p{L}\p{N}_. -]{3,18}$/u.test(clean)) throw new Error("O nome precisa de 3 a 18 letras ou números.");
-      if (password.length < 4) throw new Error("A palavra-passe precisa de pelo menos 4 caracteres.");
-      if (all[key]) throw new Error("Esse nome já existe neste aparelho.");
+      if (!/^[\p{L}\p{N}_. -]{3,18}$/u.test(clean)) throw new Error(T("O nome precisa de 3 a 18 letras ou números."));
+      if (password.length < 4) throw new Error(T("A palavra-passe precisa de pelo menos 4 caracteres."));
+      const taken = all[key] ? key : findName(all, clean);
+      if (taken) throw new Error(T("Já existe aqui uma conta com esse nome:") + " " + all[taken].name);
       const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
       const hash = await hashPassword(password, salt, ITERATIONS);
       all[key] = { name: clean, salt, hash, iterations: ITERATIONS, created: Date.now(), matches: [] };
-      if (!writeAll(all)) throw new Error("O browser não deixou guardar a conta.");
+      if (!writeAll(all)) throw new Error(T("O browser não deixou guardar a conta."));
+      keepData();
     } else {
       const acc = all[key];
       if (!acc || (await hashPassword(password, acc.salt, acc.iterations)) !== acc.hash) {
-        throw new Error("Nome ou palavra-passe errados (as contas são deste aparelho).");
+        throw new Error(T("Nome ou palavra-passe errados (as contas são deste browser)."));
       }
     }
     setCurrent(key);
     const input = $("input-player-name");
     input.value = readAll()[key].name;
     try { localStorage.setItem("sueca_nuggers_name", input.value); } catch (_) {}
+  }
+
+  // --- Cópias: levar a conta para outro browser e juntar duas ---
+
+  function saveCopy() {
+    const acc = current();
+    const blob = new Blob([JSON.stringify({ app: "sueca-nuggers", v: 1, account: acc })], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "sueca-nuggers-" + acc.name.replace(/[^\p{L}\p{N}_-]/gu, "_") + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    U.showToast(T("Cópia guardada nas transferências. Não a envies a ninguém: dá acesso à tua conta."));
+  }
+
+  /** O ficheiro pode vir de qualquer lado: só passa o que tem a forma certa. */
+  function cleanCopy(text) {
+    const num = (x) => (Number.isFinite(x) ? x : 0);
+    const str = (x, max) => String(x === undefined || x === null ? "" : x).slice(0, max);
+    const arr = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === "object") : []);
+    const person = (p) => ({ code: p.code, name: str(p.name, 18) });
+    try {
+      const data = JSON.parse(text);
+      const a = data.app === "sueca-nuggers" && data.account;
+      if (!a || !/^[\p{L}\p{N}_. -]{3,18}$/u.test(a.name) || !/^[0-9a-f]{32}$/.test(a.salt) || !/^[0-9a-f]{64}$/.test(a.hash) ||
+          !(Number.isInteger(a.iterations) && a.iterations >= 1000 && a.iterations <= 2000000)) return null;
+      const out = {
+        name: a.name, salt: a.salt, hash: a.hash, iterations: a.iterations, created: num(a.created),
+        matches: arr(a.matches).filter((m) => typeof m.id === "string").slice(-MAX_MATCHES).map((m) => ({
+          id: m.id, at: num(m.at), online: !!m.online, won: !!m.won, score: num(m.score),
+          rivals: arr(m.rivals).slice(0, 2).map((r) => ({ name: str(r.name, 60), score: num(r.score) })),
+          rounds: num(m.rounds), bids: num(m.bids), made: num(m.made), bullseyes: num(m.bullseyes), lucky: num(m.lucky),
+        })),
+        unlocked: {},
+        friends: arr(a.friends).filter((f) => F.validCode(f.code)).map((f) => Object.assign(person(f), { ok: !!f.ok, seen: num(f.seen) })),
+        requests: arr(a.requests).filter((r) => F.validCode(r.code)).map(person),
+        blocked: (Array.isArray(a.blocked) ? a.blocked : []).filter(F.validCode),
+      };
+      for (const c of C.LIST) if (a.unlocked && Number.isFinite(a.unlocked[c.id])) out.unlocked[c.id] = a.unlocked[c.id];
+      if (F.validCode(a.friendCode)) out.friendCode = a.friendCode;
+      return out;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** Junta `b` a `a`. O nome e a palavra-passe são os de `a`; nada se perde de nenhuma das duas. */
+  function mergeAccounts(a, b) {
+    const matches = new Map();
+    for (const m of a.matches.concat(b.matches)) if (!matches.has(m.id)) matches.set(m.id, m);
+    const unlocked = Object.assign({}, b.unlocked);
+    for (const [id, at] of Object.entries(a.unlocked || {})) unlocked[id] = Math.min(at, unlocked[id] || Infinity);
+
+    // Fica o código que mais amigos já aceitaram; aos amigos do outro código é preciso voltar a pedir
+    const accepted = (acc) => (acc.friends || []).filter((f) => f.ok).length;
+    const [main, other] = b.friendCode && (!a.friendCode || accepted(b) > accepted(a)) ? [b, a] : [a, b];
+    const mine = [a.friendCode, b.friendCode];
+    const sameCode = !other.friendCode || main.friendCode === other.friendCode;
+    const friends = new Map();
+    for (const f of main.friends || []) if (!mine.includes(f.code)) friends.set(f.code, Object.assign({}, f));
+    for (const f of other.friends || []) {
+      if (!mine.includes(f.code) && !friends.has(f.code)) friends.set(f.code, Object.assign({}, f, { ok: f.ok && sameCode }));
+    }
+    const requests = new Map();
+    for (const r of (a.requests || []).concat(b.requests || [])) if (!friends.has(r.code) && !mine.includes(r.code)) requests.set(r.code, r);
+
+    return Object.assign({}, a, {
+      created: Math.min(a.created || Infinity, b.created || Infinity) || Date.now(),
+      matches: [...matches.values()].sort((x, y) => x.at - y.at).slice(-MAX_MATCHES),
+      unlocked,
+      friendCode: main.friendCode,
+      friends: [...friends.values()],
+      requests: [...requests.values()],
+      blocked: [...new Set((a.blocked || []).concat(b.blocked || []))].filter((c) => !friends.has(c)).slice(-200),
+    });
+  }
+
+  /** Devolve o aviso a mostrar no formulário ("" se correu bem ou a pessoa desistiu). */
+  function loadCopy(text) {
+    const copy = cleanCopy(text);
+    if (!copy) return T("Este ficheiro não é uma cópia de uma conta.");
+    const all = readAll();
+    const mine = all[currentKey()];
+    if (!mine) {
+      if (findName(all, copy.name)) return T("Já existe aqui uma conta com esse nome. Entra nela primeiro e volta a carregar a cópia, para as juntar.");
+      all[keyOf(copy.name)] = copy;
+      if (!writeAll(all)) return T("O browser não deixou guardar a conta.");
+      keepData();
+      creating = false;
+      U.showToast(T("Conta carregada! Entra com a palavra-passe dela."));
+      return "";
+    }
+    if (sameName(copy.name) !== sameName(mine.name) &&
+        !confirm(T("Esta cópia é da conta") + " " + copy.name + ". " + T("Queres juntá-la à conta") + " " + mine.name + "?")) return "";
+    const joined = mergeAccounts(mine, copy);
+    all[currentKey()] = joined;
+    if (!writeAll(all)) return T("O browser não deixou guardar a conta.");
+    setCurrent(currentKey());
+    U.showToast(T("Contas juntas:") + " " + joined.matches.length + " " + T("partidas,") + " " + Object.keys(joined.unlocked).length + " " + T("conquistas,") + " " + joined.friends.length + " " + T("amigos."));
+    return "";
   }
 
   // --- Conquistas ---
@@ -192,8 +317,8 @@
     if (acc.matches.length > MAX_MATCHES) acc.matches.shift();
     pending.push({
       text: writeAll(all)
-        ? "Partida guardada, " + acc.name + ". Vitórias: " + summary(acc.matches).rate + "%"
-        : "Sem espaço para guardar a partida.",
+        ? T("Partida guardada, ") + acc.name + T(". Vitórias: ") + summary(acc.matches).rate + "%"
+        : T("Sem espaço para guardar a partida."),
     });
   }
 
@@ -205,8 +330,8 @@
       global.SuecaAudio.sfx.bid(6);
       // Várias de uma vez vão num só aviso, para não taparem o resultado
       U.showToast(won.length === 1
-        ? "Conquista: " + won[0].name + " (" + won[0].desc + ")"
-        : won.length + " conquistas: " + won.map((a) => a.name).join(", "), false, "conquista");
+        ? T("Conquista: ") + T(won[0].name) + " (" + T(won[0].desc) + ")"
+        : won.length + T(" conquistas: ") + won.map((a) => T(a.name)).join(", "), false, "conquista");
     }
     pending = [];
   }
@@ -231,28 +356,29 @@
 
   function renderButton() {
     const acc = current();
-    $("btn-home-conta").textContent = acc ? acc.name : "Conta";
+    $("btn-home-conta").textContent = acc ? acc.name : T("Conta");
     const friends = $("btn-home-amigos");
     friends.classList.toggle("hidden", !acc);
     if (!acc) return;
     const requests = (acc.requests || []).length;
     const online = (acc.friends || []).filter((f) => f.ok && F.isOnline(f.code)).length;
-    friends.textContent = "Amigos" + (requests ? " (" + requests + (requests === 1 ? " pedido)" : " pedidos)") : online ? " (" + online + " online)" : "");
+    friends.textContent = T("Amigos") + (requests ? " (" + requests + (requests === 1 ? T(" pedido)") : T(" pedidos)")) : online ? " (" + online + " online)" : "");
   }
 
   function renderForm(error) {
-    $("conta-title").textContent = creating ? "Criar conta" : "Entrar na conta";
+    $("conta-title").textContent = creating ? T("Criar conta") : T("Entrar na conta");
     $("conta-body").innerHTML =
       '<form id="conta-form" class="conta-form">' +
-        '<label class="field-label" for="conta-user">Nome de utilizador</label>' +
+        T('<label class="field-label" for="conta-user">Nome de utilizador</label>') +
         '<input id="conta-user" type="text" maxlength="18" autocomplete="username" autocapitalize="none" required />' +
-        '<label class="field-label" for="conta-pass">Palavra-passe</label>' +
+        T('<label class="field-label" for="conta-pass">Palavra-passe</label>') +
         '<input id="conta-pass" type="password" maxlength="60" autocomplete="' + (creating ? "new-password" : "current-password") + '" required />' +
         '<p class="conta-error" role="alert">' + U.escapeHtml(error || "") + "</p>" +
-        '<button type="submit" class="btn-primary btn-lg">' + (creating ? "Criar conta" : "Entrar") + "</button>" +
-        '<button type="button" class="btn-ghost" id="btn-conta-switch">' + (creating ? "Já tenho conta" : "Criar uma conta nova") + "</button>" +
+        '<button type="submit" class="btn-primary btn-lg">' + (creating ? T("Criar conta") : T("Entrar na conta")) + "</button>" +
+        '<button type="button" class="btn-ghost" id="btn-conta-switch">' + (creating ? T("Já tenho conta") : T("Criar uma conta nova")) + "</button>" +
+        T('<button type="button" class="btn-ghost" id="btn-copy-load">Carregar uma cópia da conta</button>') +
       "</form>" +
-      '<p class="conta-note">A conta, as conquistas e os amigos ficam só neste browser, não passam para outros aparelhos. Não uses uma palavra-passe que uses noutros sítios.</p>';
+      T('<p class="conta-note">Cada conta fica só no browser e no endereço onde foi criada. Para a levares para outro sítio, guarda uma cópia lá e carrega-a aqui. Não uses uma palavra-passe que uses noutros sítios.</p>');
   }
 
   function statBox(value, label) {
@@ -262,56 +388,56 @@
   function statsHtml(acc) {
     const matches = acc.matches.filter((m) => filter === "tudo" || m.online === (filter === "online"));
     const s = summary(matches);
-    const date = new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const date = new Intl.DateTimeFormat(I.locale, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
     const rows = matches.slice(-50).reverse().map((m) =>
       '<li class="' + (m.won ? "won" : "lost") + '">' +
-        '<b>' + (m.won ? "V" : "D") + "</b>" +
-        '<span class="hist-main"><strong>' + m.score + " pts</strong> contra " +
-          m.rivals.map((r) => U.escapeHtml(r.name) + " " + r.score).join(" e ") +
-        "<small>" + date.format(new Date(m.at)) + " · " + (m.online ? "Online" : "Treino") + " · " + m.rounds + (m.rounds === 1 ? " ronda" : " rondas") + "</small></span>" +
+        '<b>' + (m.won ? (I.en ? "W" : "V") : I.en ? "L" : "D") + "</b>" +
+        '<span class="hist-main"><strong>' + m.score + T(" pts</strong> contra ") +
+          m.rivals.map((r) => U.escapeHtml(I.bot(r.name)) + " " + r.score).join(T(" e ")) +
+        "<small>" + date.format(new Date(m.at)) + " · " + (m.online ? "Online" : T("Treino")) + " · " + m.rounds + (m.rounds === 1 ? T(" ronda") : T(" rondas")) + "</small></span>" +
       "</li>"
     ).join("");
 
     return (
       '<div class="opt-row conta-filter">' +
-        [["tudo", "Tudo"], ["online", "Online"], ["treino", "Treino"]].map(([id, label]) =>
+        [["tudo", T("Tudo")], ["online", "Online"], ["treino", T("Treino")]].map(([id, label]) =>
           '<button type="button" class="opt-btn' + (filter === id ? " active" : "") + '" aria-pressed="' + (filter === id) + '" data-filter="' + id + '"><span>' + label + "</span></button>"
         ).join("") +
       "</div>" +
-      '<div class="win-rate"><strong>' + (s.total ? s.rate + "%" : "—") + "</strong><span>vitórias<br>" + s.wins + "V · " + s.losses + "D</span>" +
+      '<div class="win-rate"><strong>' + (s.total ? s.rate + "%" : "—") + T("</strong><span>vitórias<br>") + s.wins + (I.en ? "W · " : "V · ") + s.losses + (I.en ? "L" : "D") + "</span>" +
         (s.total ? '<div class="win-bar">' : '<div class="win-bar empty">') + '<i style="width:' + s.rate + '%"></i></div></div>' +
       '<div class="stat-grid">' +
-        statBox(s.total, "partidas") +
-        statBox(s.run, "vitórias seguidas") +
-        statBox(s.best, "melhor série") +
-        statBox(s.bids ? s.bidRate + "%" : "—", "apostas cumpridas") +
+        statBox(s.total, T("partidas")) +
+        statBox(s.run, T("vitórias seguidas")) +
+        statBox(s.best, T("melhor série")) +
+        statBox(s.bids ? s.bidRate + "%" : "—", T("apostas cumpridas")) +
         statBox(s.bullseyes, "Bullseyes") +
-        statBox(s.lucky, "salvo pela Lucky") +
+        statBox(s.lucky, T("salvo pela Lucky")) +
       "</div>" +
-      "<h4>Histórico</h4>" +
-      (rows ? '<ul class="hist-list">' + rows + "</ul>" : '<p class="conta-note">Ainda sem partidas aqui. Só contam as que chegam ao fim.</p>')
+      T("<h4>Histórico</h4>") +
+      (rows ? '<ul class="hist-list">' + rows + "</ul>" : T('<p class="conta-note">Ainda sem partidas aqui. Só contam as que chegam ao fim.</p>'))
     );
   }
 
   function conquistasHtml(acc) {
     const got = acc.unlocked || {};
     const progress = C.progress(acc.matches);
-    const date = new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "2-digit", year: "numeric" });
+    const date = new Intl.DateTimeFormat(I.locale, { day: "2-digit", month: "2-digit", year: "numeric" });
     const count = C.LIST.filter((a) => got[a.id]).length;
     // Primeiro as ganhas (mais recentes à frente), depois as que faltam, da mais fácil para a mais difícil
     const list = C.LIST.slice().sort((a, b) => (got[b.id] || 0) - (got[a.id] || 0) || a.tier - b.tier);
     return (
-      '<div class="win-rate"><strong>' + count + "/" + C.LIST.length + "</strong><span>conquistas</span>" +
+      '<div class="win-rate"><strong>' + count + "/" + C.LIST.length + T("</strong><span>conquistas</span>") +
         '<div class="win-bar empty"><i style="width:' + Math.round((100 * count) / C.LIST.length) + '%"></i></div></div>' +
       '<ul class="conq-list">' + list.map((a) => {
         const at = got[a.id];
         const value = progress(a);
         const foot = at
-          ? "Conseguida a " + date.format(new Date(at))
-          : a.goal > 1 ? value + " de " + a.goal : "";
+          ? T("Conseguida a ") + date.format(new Date(at))
+          : a.goal > 1 ? value + T(" de ") + a.goal : "";
         return '<li class="tier-' + a.tier + (at ? " got" : "") + '">' + global.SuecaLook.nuggetSvg() +
-          "<div><strong>" + a.name + " <small>" + TIERS[a.tier] + "</small></strong><span>" + (a.secret && !at ? "Conquista secreta: descobre como se faz" : a.desc) + "</span>" +
+          "<div><strong>" + T(a.name) + " <small>" + TIERS[a.tier] + "</small></strong><span>" + (a.secret && !at ? T("Conquista secreta: descobre como se faz") : T(a.desc)) + "</span>" +
           (!at && a.goal > 1 ? '<div class="win-bar empty"><i style="width:' + (100 * value) / a.goal + '%"></i></div>' : "") +
           (foot ? "<em>" + foot + "</em>" : "") + "</div></li>";
       }).join("") + "</ul>"
@@ -320,22 +446,22 @@
 
   function amigosHtml(acc) {
     return (
-      '<p class="conta-note">Envia o teu código a um amigo, ou escreve aqui o dele. Quem tiver o código pode ver quando estás online.</p>' +
-      '<div class="amigo-code"><strong>' + F.showCode(acc.friendCode) + '</strong><button type="button" class="btn-secondary" id="btn-code-copy">Copiar</button></div>' +
-      '<form id="amigo-form" class="amigo-form"><label class="field-label" for="amigo-input">Código do teu amigo</label>' +
+      T('<p class="conta-note">Envia o teu código a um amigo, ou escreve aqui o dele. Quem tiver o código pode ver quando estás online.</p>') +
+      '<div class="amigo-code"><strong>' + F.showCode(acc.friendCode) + T('</strong><button type="button" class="btn-secondary" id="btn-code-copy">Copiar</button></div>') +
+      T('<form id="amigo-form" class="amigo-form"><label class="field-label" for="amigo-input">Código do teu amigo</label>') +
         '<div><input id="amigo-input" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" />' +
-        '<button type="submit" class="btn-primary">Adicionar</button></div><p class="conta-error" role="alert"></p></form>' +
+        T('<button type="submit" class="btn-primary">Adicionar</button></div><p class="conta-error" role="alert"></p></form>') +
       '<div id="amigos-list">' + amigosListHtml(acc) + "</div>"
     );
   }
 
   function agoText(at) {
     const min = Math.round((Date.now() - at) / 60000);
-    if (min < 2) return "agora mesmo";
-    if (min < 60) return "há " + min + " min";
-    if (min < 1440) return "há " + Math.round(min / 60) + " h";
+    if (min < 2) return T("agora mesmo");
+    if (min < 60) return T("há ") + min + T(" min");
+    if (min < 1440) return T("há ") + Math.round(min / 60) + T(" h");
     const days = Math.round(min / 1440);
-    return "há " + days + (days === 1 ? " dia" : " dias");
+    return T("há ") + days + (days === 1 ? T(" dia") : T(" dias"));
   }
 
   function amigosListHtml(acc) {
@@ -346,16 +472,16 @@
       '<li><i class="amigo-dot' + (on ? " on" : "") + '"></i><span class="hist-main"><strong>' + U.escapeHtml(name) + "</strong><small>" + U.escapeHtml(info) + "</small></span>" +
         buttons.map(([act, label, cls]) => '<button type="button" class="' + cls + ' btn-sm" data-amigo="' + act + '" data-code="' + code + '">' + label + "</button>").join("") + "</li>";
     return (
-      (F.connected() ? "" : '<p class="conta-note">A ligar ao servidor…</p>') +
+      (F.connected() ? "" : T('<p class="conta-note">A ligar ao servidor…</p>')) +
       (requests.length
-        ? "<h4>Pedidos</h4><ul class=\"hist-list\">" + requests.map((r) => row(r.code, false, r.name, "Quer ser teu amigo", [["accept", "Aceitar", "btn-primary"], ["refuse", "Recusar", "btn-ghost"]])).join("") + "</ul>"
+        ? T("<h4>Pedidos</h4><ul class=\"hist-list\">") + requests.map((r) => row(r.code, false, r.name, T("Quer ser teu amigo"), [["accept", T("Aceitar"), "btn-primary"], ["refuse", T("Recusar"), "btn-ghost"]])).join("") + "</ul>"
         : "") +
-      "<h4>Amigos</h4>" +
+      T("<h4>Amigos</h4>") +
       (friends.length
         ? '<ul class="hist-list">' + friends.map(({ f, on }) => row(f.code, on, f.name || F.showCode(f.code),
-            !f.ok ? "À espera que aceite" : on ? F.activityOf(f.code) || "Online" : f.seen ? "Visto " + agoText(f.seen) : "Offline",
-            [["remove", f.ok ? "Remover" : "Cancelar", "btn-ghost"]])).join("") + "</ul>"
-        : '<p class="conta-note">Ainda não tens amigos na lista.</p>')
+            !f.ok ? T("À espera que aceite") : on ? T(F.activityOf(f.code)) || "Online" : f.seen ? T("Visto ") + agoText(f.seen) : "Offline",
+            [["remove", f.ok ? T("Remover") : T("Cancelar"), "btn-ghost"]])).join("") + "</ul>"
+        : T('<p class="conta-note">Ainda não tens amigos na lista.</p>'))
     );
   }
 
@@ -379,12 +505,12 @@
     const acc = current();
     const online = acc && U.openRoom() ? (acc.friends || []).filter((f) => f.ok && F.isOnline(f.code)) : [];
     box.classList.toggle("hidden", !online.length);
-    const html = '<span class="field-label">Amigos online</span><ul class="hist-list">' + online.map((f) => {
+    const html = T('<span class="field-label">Amigos online</span><ul class="hist-list">') + online.map((f) => {
       const activity = F.activityOf(f.code);
       const busy = /online/.test(activity); // já está noutra sala ou partida online
       const sent = Date.now() - (invited[f.code] || 0) < 15000;
-      return '<li><i class="amigo-dot on"></i><span class="hist-main"><strong>' + U.escapeHtml(f.name) + "</strong><small>" + U.escapeHtml(activity) + "</small></span>" +
-        '<button type="button" class="btn-primary btn-sm" data-invite="' + f.code + '"' + (busy || sent ? " disabled" : "") + ">" + (busy ? "Ocupado" : sent ? "Convidado" : "Convidar") + "</button></li>";
+      return '<li><i class="amigo-dot on"></i><span class="hist-main"><strong>' + U.escapeHtml(f.name) + "</strong><small>" + U.escapeHtml(T(activity)) + "</small></span>" +
+        '<button type="button" class="btn-primary btn-sm" data-invite="' + f.code + '"' + (busy || sent ? " disabled" : "") + ">" + (busy ? T("Ocupado") : sent ? T("Convidado") : T("Convidar")) + "</button></li>";
     }).join("") + "</ul>";
     if (box.dataset.html !== html) {
       box.dataset.html = html;
@@ -401,8 +527,8 @@
     if (/online/.test(U.activity())) return; // não interrompe quem já está numa sala
     const banner = $("invite-banner");
     banner.dataset.room = room;
-    banner.innerHTML = "<strong>" + U.escapeHtml(name) + " convidou-te para jogar</strong>" +
-      '<div><button type="button" class="btn-primary" data-answer="yes">Entrar</button><button type="button" class="btn-ghost" data-answer="no">Agora não</button></div>';
+    banner.innerHTML = "<strong>" + U.escapeHtml(name) + T(" convidou-te para jogar</strong>") +
+      T('<div><button type="button" class="btn-primary" data-answer="yes">Entrar</button><button type="button" class="btn-ghost" data-answer="no">Agora não</button></div>');
     if (banner.classList.contains("hidden")) global.SuecaAudio.sfx.myTurn();
     banner.classList.remove("hidden");
     clearTimeout(bannerTimer);
@@ -419,13 +545,15 @@
     const pages = { stats: statsHtml, conquistas: conquistasHtml, amigos: amigosHtml };
     $("conta-body").innerHTML =
       '<div class="opt-row conta-filter conta-tabs">' +
-        [["stats", "Vitórias"], ["conquistas", "Conquistas"], ["amigos", "Amigos"]].map(([id, label]) =>
+        [["stats", T("Vitórias")], ["conquistas", T("Conquistas")], ["amigos", T("Amigos")]].map(([id, label]) =>
           '<button type="button" class="opt-btn' + (tab === id ? " active" : "") + '" aria-pressed="' + (tab === id) + '" data-tab="' + id + '"><span>' + label + "</span></button>"
         ).join("") +
       "</div>" +
       pages[tab](acc) +
-      '<div class="conta-actions"><button type="button" class="btn-secondary" id="btn-conta-logout">Sair da conta</button>' +
-      '<button type="button" class="btn-ghost" id="btn-conta-delete">Apagar conta</button></div>';
+      T('<div class="conta-copy"><p class="conta-note">Tens esta conta noutro browser ou aparelho? Guarda lá uma cópia e carrega-a aqui: as partidas, as conquistas e os amigos ficam juntos.</p>') +
+        T('<button type="button" class="btn-secondary" id="btn-copy-save">Guardar uma cópia</button><button type="button" class="btn-secondary" id="btn-copy-load">Carregar uma cópia</button></div>') +
+      T('<div class="conta-actions"><button type="button" class="btn-secondary" id="btn-conta-logout">Sair da conta</button>') +
+      T('<button type="button" class="btn-ghost" id="btn-conta-delete">Apagar conta</button></div>');
   }
 
   function render(error) {
@@ -448,6 +576,7 @@
       notify: (text) => { if (!U.atTable()) U.showToast(text); },
     });
     renderButton();
+    if (current()) keepData();
     unlock(careerIds()); // partidas de versões anteriores também contam
     announce();
     const openOn = (page) => {
@@ -488,6 +617,17 @@
       if (e.key === "Escape") close();
     });
 
+    $("conta-file").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      const problem = loadCopy(file.size < 5e6 ? await file.text() : "");
+      if (current()) {
+        if (problem) U.showToast(problem, true);
+        render();
+      } else render(problem);
+    });
+
     const body = $("conta-body");
     body.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -525,14 +665,18 @@
         body.scrollTop = 0;
       } else if (friend) {
         const { amigo, code } = friend.dataset;
-        if (amigo === "remove" && !confirm("Tirar esta pessoa da tua lista de amigos?")) return;
+        if (amigo === "remove" && !confirm(T("Tirar esta pessoa da tua lista de amigos?"))) return;
         F[amigo](code);
         refreshAmigos();
       } else if (e.target.id === "btn-code-copy") {
-        U.copyText(F.showCode(current().friendCode), "Código copiado!");
+        U.copyText(F.showCode(current().friendCode), T("Código copiado!"));
       } else if (chip) {
         filter = chip.dataset.filter;
         render();
+      } else if (e.target.id === "btn-copy-save") {
+        saveCopy();
+      } else if (e.target.id === "btn-copy-load") {
+        $("conta-file").click();
       } else if (e.target.id === "btn-conta-switch") {
         creating = !creating;
         render();
@@ -541,7 +685,7 @@
         setCurrent("");
         render();
       } else if (e.target.id === "btn-conta-delete") {
-        if (!confirm("Apagar esta conta, com o histórico, as conquistas e os amigos? Não dá para voltar atrás.")) return;
+        if (!confirm(T("Apagar esta conta, com o histórico, as conquistas e os amigos? Não dá para voltar atrás."))) return;
         const all = readAll();
         delete all[currentKey()];
         writeAll(all);
@@ -551,5 +695,5 @@
     });
   });
 
-  global.SuecaConta = { track, announce, foundBrawl, renderLobbyFriends };
+  global.SuecaConta = { mergeAccounts, cleanCopy, track, announce, foundBrawl, renderLobbyFriends };
 })(window);

@@ -26,6 +26,7 @@ sueca-nuggers-web/
 │       ├── chat.js              # Conversa na sala de espera
 │       ├── customize.js         # Janela "Personalizar"
 │       ├── falas.js             # Catálogo e deck de falas (teclas 1 a 8)
+│       ├── i18n.js              # Dicionário português-inglês
 │       ├── conquistas.js        # Catálogo e regras das conquistas
 │       ├── amigos.js            # Amigos e estado online (MQTT, cifrado com o código de amigo)
 │       └── conta.js             # Contas locais, vitórias, histórico e janela da conta
@@ -49,10 +50,12 @@ sueca-nuggers-web/
 - **Privacidade estrita:** `MatchController.getSanitizedView(viewerSeat)` em `app/js/engine.js` nunca expõe mãos adversárias nem cartas ocultas do monte aos clientes convidados; por defeito `showPoints = false` (pontos das vazas ocultos durante a ronda, como na sueca de mesa).
 - **Compatibilidade com `file://`:** Os scripts usam `<script src="...">` clássicos (em vez de ES modules) para que qualquer pessoa possa abrir `app/index.html` diretamente sem CORS nem build step.
 - **Atualizar pesos dos bots:** `app/js/models-data.js` contém os campos essenciais de `modelos/modelo_tv_hap2.json`, `modelos/modelo_dag_maior.json` e `modelos/modelo_dag_todos.json` (sem `diagnostico`, ~24 KB).
-- **Cache ao publicar:** `app/index.html` carrega o CSS e o JS com `?v=15`. Sempre que publicarem alterações, aumentem esse número em todos os ficheiros; senão, quem já visitou o site pode ficar com ficheiros antigos.
+- **Cache ao publicar:** `app/index.html` carrega o CSS e o JS com `?v=16`. Sempre que publicarem alterações, aumentem esse número em todos os ficheiros; senão, quem já visitou o site pode ficar com ficheiros antigos.
 - **Juntar cores, padrões ou músicas:** basta acrescentar uma entrada em `TABLE_COLORS`, `BACK_COLORS` ou `PAPERS` (`look.js`), ou em `TRACKS` (`audio.js`); aparecem sozinhas na janela Personalizar. As escolhas ficam em `localStorage`, por jogador.
 - **Retomar partidas:** o treino é guardado em `localStorage` a cada jogada (`MatchController.restore` em `engine.js`). Online, um convidado que recarregue a página volta à sua cadeira; se o anfitrião sair, a sala fecha.
 - **Contas:** não há servidor, por isso as contas e o histórico vivem no `localStorage` de cada browser (palavra-passe só como hash PBKDF2). Para sincronizar entre aparelhos é preciso um serviço externo; basta trocar `readAll`/`writeAll` e `submit` em `conta.js`.
+- **Levar a conta para outro lado:** cada browser e cada endereço (site, ficheiro no PC) tem as suas contas. "Guardar uma cópia" e "Carregar uma cópia" juntam as duas sem perder nada (`mergeAccounts` em `conta.js`). O nome só é único dentro do mesmo browser; ser único para toda a gente exige servidor. Não mudem o nome das chaves do `localStorage`: é o que mantém os dados de quem já joga.
+- **Línguas:** `i18n.js` tem o dicionário português-inglês. Textos novos escrevem-se em português dentro de `T("...")` e juntam-se ao dicionário; o que lá não estiver aparece em português. Na rede viaja sempre o português.
 - **Conquistas:** cada uma é uma entrada em `LIST` (`conquistas.js`); as de carreira usam o histórico já guardado, as outras são avaliadas no fim de cada vaza, ronda ou partida.
 - **Amigos:** não há servidor nem base de dados. O código de amigo de cada conta gera o tópico e a chave que cifra a presença; quem tem o código consegue ver essa pessoa online. Os pedidos só chegam com os dois ligados ao mesmo tempo (são reenviados sozinhos). Na sala, o anfitrião pode convidar os amigos online (mensagem `INV` com o código da sala). A ligação só existe depois de a pessoa abrir a página Amigos pela primeira vez.
 - **Leilão:** quem abre é o distribuidor (`opener` em `engine.js`), que roda a cada ronda.

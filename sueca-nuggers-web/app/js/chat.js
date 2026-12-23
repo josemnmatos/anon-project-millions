@@ -2,6 +2,9 @@
 (function (global) {
   "use strict";
 
+  const I = global.SuecaI18n;
+  const T = I.T;
+
   const U = global.SuecaUI;
   const E = global.SuecaEngine;
   const $ = (id) => document.getElementById(id);
@@ -25,7 +28,7 @@
     const off = !company || !ready;
     $("chat-input").disabled = off;
     $("chat-send").disabled = off;
-    $("chat-input").placeholder = !company ? "À espera de um amigo..." : ready ? "Escreve uma mensagem" : "Conversa indisponível";
+    $("chat-input").placeholder = !company ? T("À espera de um amigo...") : ready ? T("Escreve uma mensagem") : T("Conversa indisponível");
   }
 
   function add(state, seat, text) {
@@ -36,7 +39,7 @@
     const line = document.createElement("li");
     line.className = mine ? "mine" : "";
     const who = document.createElement("strong");
-    who.textContent = mine ? "Tu" : state.seats[seat].name;
+    who.textContent = mine ? T("Tu") : state.seats[seat].name;
     const what = document.createElement("span");
     what.textContent = text;
     line.append(who, what);
@@ -58,11 +61,11 @@
       const now = Date.now();
       sent = sent.filter((t) => now - t < WINDOW_MS);
       if (sent.length >= LIMIT) {
-        U.showToast("Calma, tagarela! Espera uns segundos.", true);
+        U.showToast(T("Calma, tagarela! Espera uns segundos."), true);
         return;
       }
       if (!U.sendChat(text)) {
-        U.showToast("A mensagem não foi enviada. Tenta outra vez.", true);
+        U.showToast(T("A mensagem não foi enviada. Tenta outra vez."), true);
         return;
       }
       sent.push(now);

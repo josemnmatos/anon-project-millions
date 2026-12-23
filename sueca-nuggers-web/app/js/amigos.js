@@ -7,6 +7,9 @@
 (function (global) {
   "use strict";
 
+  const I = global.SuecaI18n;
+  const T = I.T;
+
   const N = global.SuecaNet;
   const TOPIC_NS = "sueca-nuggers-v2/amigos/";
   const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -43,7 +46,7 @@
   const cleanCode = (raw) => String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const validCode = (code) => typeof code === "string" && code.length === CODE_LEN && [...code].every((c) => ALPHABET.includes(c));
   const showCode = (code) => code.match(/.{4}/g).join("-");
-  const cleanName = (name) => String(name || "").trim().slice(0, 18) || "Amigo";
+  const cleanName = (name) => String(name || "").trim().slice(0, 18) || T("Amigo");
 
   const sha = (text) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   const hex = (buf) => Array.from(new Uint8Array(buf).slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -135,7 +138,7 @@
         });
       }
       if (!friend.ok) sendAdd(code);
-      else if (!was && Date.now() - lastSeen > 300000) api.notify(name + " está online");
+      else if (!was && Date.now() - lastSeen > 300000) api.notify(name + T(" está online"));
     }
     api.onChange();
   }
@@ -154,17 +157,17 @@
       if (friend) {
         const fresh = !friend.ok;
         accept(msg.code, name);
-        if (fresh) api.notify("Tu e " + name + " já são amigos!");
+        if (fresh) api.notify(T("Tu e ") + name + T(" já são amigos!"));
         return;
       }
       const acc = api.get();
       if ((acc.blocked || []).includes(msg.code)) return;
       if ((acc.requests || []).some((r) => r.code === msg.code) || (acc.requests || []).length >= MAX_REQUESTS) return;
       api.update((a) => { a.requests = (a.requests || []).concat({ code: msg.code, name }); });
-      api.notify(name + " quer ser teu amigo. Vê em Amigos.");
+      api.notify(name + T(" quer ser teu amigo. Vê em Amigos."));
     } else if (msg.t === "OK" && friend && !friend.ok) {
       api.update((a) => { Object.assign(a.friends.find((f) => f.code === msg.code), { ok: true, name }); });
-      api.notify(name + " aceitou o teu pedido!");
+      api.notify(name + T(" aceitou o teu pedido!"));
     } else if (msg.t === "INV" && friend && friend.ok) {
       if (/^[A-Z0-9]{5}$/.test(msg.room)) api.onInvite(friend.name || name, msg.room);
       return;
@@ -264,10 +267,10 @@
   function add(raw) {
     const code = cleanCode(raw);
     const acc = api.get();
-    if (!validCode(code)) throw new Error("Esse código não está certo. Tem 12 letras e números.");
-    if (code === acc.friendCode) throw new Error("Esse é o teu próprio código.");
-    if (friendOf(code)) throw new Error("Já está na tua lista.");
-    if ((acc.friends || []).length >= MAX_FRIENDS) throw new Error("Chegaste ao limite de " + MAX_FRIENDS + " amigos.");
+    if (!validCode(code)) throw new Error(T("Esse código não está certo. Tem 12 letras e números."));
+    if (code === acc.friendCode) throw new Error(T("Esse é o teu próprio código."));
+    if (friendOf(code)) throw new Error(T("Já está na tua lista."));
+    if ((acc.friends || []).length >= MAX_FRIENDS) throw new Error(T("Chegaste ao limite de ") + MAX_FRIENDS + T(" amigos."));
     if ((acc.requests || []).some((r) => r.code === code)) {
       accept(code);
       return;
@@ -283,7 +286,7 @@
   function accept(code, newName) {
     api.update((a) => {
       const req = (a.requests || []).find((r) => r.code === code);
-      const name = newName || (req && req.name) || "Amigo";
+      const name = newName || (req && req.name) || T("Amigo");
       a.requests = (a.requests || []).filter((r) => r.code !== code);
       a.friends = a.friends || [];
       const f = a.friends.find((x) => x.code === code);
@@ -324,7 +327,7 @@
   }
 
   global.SuecaAmigos = {
-    init, start, stop, add, accept, refuse, remove, invite, newCode, showCode, isOnline, activityOf,
+    init, start, stop, add, accept, refuse, remove, invite, newCode, showCode, validCode, isOnline, activityOf,
     connected: () => links.some((l) => l.client.connected),
   };
 })(window);

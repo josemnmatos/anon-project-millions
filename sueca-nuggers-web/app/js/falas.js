@@ -2,6 +2,9 @@
 (function (global) {
   "use strict";
 
+  const I = global.SuecaI18n;
+  const T = I.T;
+
   const U = global.SuecaUI;
   const L = global.SuecaLook;
   const A = global.SuecaAudio;
@@ -61,7 +64,7 @@
     const now = Date.now();
     sent = sent.filter((t) => now - t < WINDOW_MS);
     if (sent.length >= LIMIT) {
-      U.showToast("Calma, tagarela! Espera " + Math.ceil((WINDOW_MS - (now - sent[0])) / 1000) + " s.", true);
+      U.showToast(T("Calma, tagarela! Espera ") + Math.ceil((WINDOW_MS - (now - sent[0])) / 1000) + " s.", true);
       return;
     }
     sent.push(now);
@@ -74,10 +77,10 @@
     $("emote-bar").innerHTML =
       '<div class="falas-grid">' +
         deck.map((t, i) =>
-          '<button type="button" class="emote-chip" data-slot="' + i + '"><kbd>' + (i + 1) + "</kbd>" + U.escapeHtml(t) + "</button>"
+          '<button type="button" class="emote-chip" data-slot="' + i + '"><kbd>' + (i + 1) + "</kbd>" + U.escapeHtml(T(t)) + "</button>"
         ).join("") +
       "</div>" +
-      '<button type="button" class="btn-ghost btn-sm" id="btn-edit-falas">Mudar o deck de falas</button>';
+      T('<button type="button" class="btn-ghost btn-sm" id="btn-edit-falas">Mudar o deck de falas</button>');
   }
 
   function toggleBar(show) {
@@ -91,17 +94,17 @@
     const slots = [];
     for (let i = 0; i < SLOTS; i++) {
       slots.push(deck[i]
-        ? '<button type="button" class="fala-slot" data-remove="' + i + '" title="Tirar do deck"><kbd>' + (i + 1) + "</kbd><span>" + U.escapeHtml(deck[i]) + "</span></button>"
-        : '<div class="fala-slot empty"><kbd>' + (i + 1) + "</kbd><span>vazio</span></div>");
+        ? '<button type="button" class="fala-slot" data-remove="' + i + T('" title="Tirar do deck"><kbd>') + (i + 1) + "</kbd><span>" + U.escapeHtml(T(deck[i])) + "</span></button>"
+        : '<div class="fala-slot empty"><kbd>' + (i + 1) + T("</kbd><span>vazio</span></div>"));
     }
     $("falas-deck").innerHTML = slots.join("");
     $("falas-count").textContent = deck.length + "/" + SLOTS;
 
     $("falas-body").innerHTML = CATALOG.filter((c) => !c.secret || L.prefs.brawl).map((c) =>
-      "<h4>" + c.name + '</h4><div class="opt-row">' +
+      "<h4>" + T(c.name) + '</h4><div class="opt-row">' +
         c.lines.map((t) => {
           const on = deck.includes(t);
-          return '<button type="button" class="opt-btn' + (on ? " active" : "") + '" aria-pressed="' + on + '" data-fala="' + U.escapeHtml(t) + '"><span>' + U.escapeHtml(t) + "</span></button>";
+          return '<button type="button" class="opt-btn' + (on ? " active" : "") + '" aria-pressed="' + on + '" data-fala="' + U.escapeHtml(t) + '"><span>' + U.escapeHtml(T(t)) + "</span></button>";
         }).join("") +
       "</div>"
     ).join("");
@@ -143,7 +146,7 @@
       if (deck.includes(text)) {
         deck = deck.filter((t) => t !== text);
       } else if (deck.length >= SLOTS) {
-        U.showToast("O deck está cheio. Tira uma fala primeiro.", true);
+        U.showToast(T("O deck está cheio. Tira uma fala primeiro."), true);
         return;
       } else {
         deck.push(text);
