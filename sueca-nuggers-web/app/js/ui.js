@@ -1538,18 +1538,36 @@
       const p = B.probabilidadesMarcador(r.depois, state.desempate, state.meta);
       for (const s of E.JOGADORES) series[s].push(p[s]);
     }
-    const W = 320, H = 112, padL = 24, padR = 10, padT = 10, padB = 18;
+    const W = 320, H = 116, padL = 24, padR = 10, padT = 12, padB = 18;
     const nPts = series.A.length;
     const xOf = (i) => padL + ((W - padL - padR) * i) / Math.max(1, nPts - 1);
     const yOf = (v) => padT + (H - padT - padB) * (1 - Math.max(0, Math.min(1, v)));
     const colors = { A: "#ffd15c", B: "#52e58c", C: "#ff6b7b" };
 
+    // Quando 2 ou 3 jogadores têm a mesma probabilidade num ponto, afasta ligeiramente na vertical
+    // para que todas as linhas fiquem sempre visíveis lado a lado sem se taparem!
+    const yPos = { A: [], B: [], C: [] };
+    for (let i = 0; i < nPts; i++) {
+      const done = new Set();
+      for (const s of E.JOGADORES) {
+        if (done.has(s)) continue;
+        const v = series[s][i];
+        const group = E.JOGADORES.filter((o) => !done.has(o) && Math.abs(series[o][i] - v) < 0.008);
+        const offsets = group.length === 3 ? [-3.0, 0, 3.0] : group.length === 2 ? [-2.3, 2.3] : [0];
+        const baseY = yOf(v);
+        group.forEach((member, idx) => {
+          done.add(member);
+          yPos[member][i] = Math.max(4, Math.min(H - 6, baseY + offsets[idx]));
+        });
+      }
+    }
+
     const lines = E.JOGADORES.map((s) => {
-      const pts = series[s].map((v, i) => xOf(i).toFixed(1) + "," + yOf(v).toFixed(1)).join(" ");
-      const dots = series[s].map((v, i) =>
-        '<circle cx="' + xOf(i).toFixed(1) + '" cy="' + yOf(v).toFixed(1) + '" r="2.8" fill="' + colors[s] + '"/>'
+      const pts = series[s].map((_, i) => xOf(i).toFixed(1) + "," + yPos[s][i].toFixed(1)).join(" ");
+      const dots = series[s].map((_, i) =>
+        '<circle cx="' + xOf(i).toFixed(1) + '" cy="' + yPos[s][i].toFixed(1) + '" r="2.4" fill="' + colors[s] + '"/>'
       ).join("");
-      return '<polyline fill="none" stroke="' + colors[s] + '" stroke-width="2.5" points="' + pts + '"/>' + dots;
+      return '<polyline fill="none" stroke="' + colors[s] + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="' + pts + '"/>' + dots;
     }).join("");
 
     const legend = E.JOGADORES.map((s) => {
