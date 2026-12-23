@@ -11,6 +11,8 @@
 (function (global) {
   "use strict";
 
+  const T = global.SuecaI18n ? global.SuecaI18n.T : (text) => text; // verify.html não carrega as traduções
+
   const E = global.SuecaEngine;
   const B = global.SuecaBots;
 
@@ -959,7 +961,7 @@
       const token = this._sessionToken;
 
       if (typeof global.WebSocket === "undefined") {
-        this._emitStatus("Este browser não suporta WebSockets para jogo online.", true);
+        this._emitStatus(T("Este browser não suporta WebSockets para jogo online."), true);
         return;
       }
 
@@ -979,8 +981,8 @@
       };
       this.match = null;
 
-      this._emitConnecting(true, "A abrir sala online...");
-      this._emitStatus("A abrir sala online...", false);
+      this._emitConnecting(true, T("A abrir sala online..."));
+      this._emitStatus(T("A abrir sala online..."), false);
 
       // Tentar brokers por ordem até um ligar com sucesso
       let connectedClient = null;
@@ -996,12 +998,12 @@
           onMessage: (topic, payloadStr) => this._onHostMessage(topic, payloadStr),
           onDisconnect: () => {
             if (this._sessionToken === token) {
-              this._emitStatus("Ligação instável — a religar automaticamente...", true);
+              this._emitStatus(T("Ligação instável — a religar automaticamente..."), true);
             }
           },
           onReconnect: () => {
             if (this._sessionToken === token) {
-              this._emitStatus("Ligação restabelecida!", false);
+              this._emitStatus(T("Ligação restabelecida!"), false);
               this._emitState();
             }
           },
@@ -1025,7 +1027,7 @@
 
       if (!connectedClient) {
         this.destroy(true);
-        this._emitStatus("Sem ligação aos servidores online. Verifica a tua internet e tenta novamente.", true);
+        this._emitStatus(T("Sem ligação aos servidores online. Verifica a tua internet e tenta novamente."), true);
         return;
       }
 
@@ -1052,14 +1054,14 @@
           if (g && s && !s.isBot && s.connected && now - g.lastSeen > 25000) {
             s.connected = false;
             changed = true;
-            this._emitStatus(s.name + " ficou sem ligação.", true);
+            this._emitStatus(s.name + T(" ficou sem ligação."), true);
           }
         }
         if (changed) this._emitState();
       });
 
       this._emitConnecting(false, "");
-      this._emitStatus("Sala " + this.roomCode + " pronta! Partilha o link ou o código.", false);
+      this._emitStatus(T("Sala ") + this.roomCode + T(" pronta! Partilha o link ou o código."), false);
       this._emitState();
     }
 
@@ -1129,7 +1131,7 @@
           this.lobbySeats[seat].clientId = null;
         }
       }
-      this._emitStatus(oldName + " saiu da mesa.", false);
+      this._emitStatus(oldName + T(" saiu da mesa."), false);
       this._emitState();
     }
 
@@ -1191,9 +1193,9 @@
       });
 
       if (!isReconnect) {
-        this._emitStatus(name + " sentou-se na mesa!", false);
+        this._emitStatus(name + T(" sentou-se na mesa!"), false);
       } else {
-        this._emitStatus(name + " voltou a ligar-se!", false);
+        this._emitStatus(name + T(" voltou a ligar-se!"), false);
       }
       this._emitState();
     }
@@ -1252,7 +1254,7 @@
     startOnlineMatch() {
       if (this.mode !== "ONLINE_HOST") return;
       if (!this._canStartLobby()) {
-        this._emitStatus("Faltam jogadores! Convida amigos ou coloca um Bot nas cadeiras livres.", true);
+        this._emitStatus(T("Faltam jogadores! Convida amigos ou coloca um Bot nas cadeiras livres."), true);
         return;
       }
       this.match = new E.MatchController({
@@ -1272,13 +1274,13 @@
       const token = this._sessionToken;
 
       if (typeof global.WebSocket === "undefined") {
-        this._emitStatus("Este browser não suporta WebSockets para jogo online.", true);
+        this._emitStatus(T("Este browser não suporta WebSockets para jogo online."), true);
         return;
       }
 
       const cleanCode = parseRoomCode(rawCode);
       if (cleanCode.length < 4) {
-        this._emitStatus("Código de sala inválido (deve ter 5 letras/números).", true);
+        this._emitStatus(T("Código de sala inválido (deve ter 5 letras/números)."), true);
         return;
       }
 
@@ -1290,15 +1292,15 @@
       this._guestName = name;
 
       const broker = brokerForCode(cleanCode);
-      this._emitConnecting(true, "A ligar à sala " + cleanCode + "...");
-      this._emitStatus("A ligar à sala " + cleanCode + "...", false);
+      this._emitConnecting(true, T("A ligar à sala ") + cleanCode + "...");
+      this._emitStatus(T("A ligar à sala ") + cleanCode + "...", false);
 
       const client = new MqttWsClient(broker, {
         autoReconnect: true,
         onMessage: (topic, payloadStr) => this._onGuestMessage(topic, payloadStr),
         onDisconnect: () => {
           if (this._sessionToken === token && this._joined) {
-            this._emitStatus("Ligação perdida — a tentar religar à sala " + cleanCode + "...", true);
+            this._emitStatus(T("Ligação perdida — a tentar religar à sala ") + cleanCode + "...", true);
           }
         },
         onReconnect: () => {
@@ -1314,7 +1316,7 @@
       } catch (_) {
         if (this._sessionToken !== token) return;
         this.destroy(true);
-        this._emitStatus("Não foi possível ligar ao servidor online. Verifica a internet e tenta novamente.", true);
+        this._emitStatus(T("Não foi possível ligar ao servidor online. Verifica a internet e tenta novamente."), true);
         return;
       }
 
@@ -1348,7 +1350,7 @@
       this._joinTimeoutTimer = setTimeout(() => {
         if (this._sessionToken !== token || this._joined) return;
         this.destroy(true);
-        this._emitStatus("Sala " + cleanCode + " não encontrada ou o anfitrião já saiu. Confirma o código!", true);
+        this._emitStatus(T("Sala ") + cleanCode + T(" não encontrada ou o anfitrião já saiu. Confirma o código!"), true);
       }, 9000);
 
       // Heartbeat a cada 8s para manter o anfitrião atualizado
@@ -1397,9 +1399,9 @@
         }
         this._emitConnecting(false, "");
         if (firstJoin) {
-          this._emitStatus("Ligado à mesa! Estás na cadeira " + msg.seat + ".", false);
+          this._emitStatus(T("Ligado à mesa! Estás na cadeira ") + msg.seat + ".", false);
         } else {
-          this._emitStatus("Religado à mesa (cadeira " + msg.seat + ")!", false);
+          this._emitStatus(T("Religado à mesa (cadeira ") + msg.seat + ")!", false);
         }
       } else if (msg.type === "STATE" && msg.state) {
         if (typeof msg.state.seq === "number" && msg.state.seq < this._lastGuestSeq) {
@@ -1426,14 +1428,14 @@
         this._onChatPacket(msg);
       } else if (msg.type === "HOST_CLOSED") {
         this.destroy(true);
-        this._emitStatus("O anfitrião fechou a sala.", true);
+        this._emitStatus(T("O anfitrião fechou a sala."), true);
         if (this.cb.onState) this.cb.onState(null);
       } else if (msg.type === "KICKED") {
         this.destroy(true);
-        this._emitStatus(msg.message || "Foste removido da mesa pelo anfitrião.", true);
+        this._emitStatus(msg.message || T("Foste removido da mesa pelo anfitrião."), true);
         if (this.cb.onState) this.cb.onState(null);
       } else if (msg.type === "ERROR") {
-        this._emitStatus(msg.message || "Erro na sala.", true);
+        this._emitStatus(msg.message || T("Erro na sala."), true);
         if (msg.fatal) {
           this.destroy(true);
           if (this.cb.onState) this.cb.onState(null);
@@ -1452,7 +1454,7 @@
             action,
           });
         } else {
-          this._emitStatus("Sem ligação à mesa. Aguarda a religação...", true);
+          this._emitStatus(T("Sem ligação à mesa. Aguarda a religação..."), true);
         }
         return;
       }

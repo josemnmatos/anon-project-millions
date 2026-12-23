@@ -19,6 +19,18 @@
   const sixSeven = ([a, b, c], mine, trump) =>
     a[0] === "6" && b[0] === "7" && a[1] === b[1] && a[1] !== trump && c === mine && c[1] === trump;
 
+  /** Puxei o Ás de trunfo e caiu a bisca de um adversário que não tinha mais nenhum trunfo.
+   * Só se sabe no fim da ronda, com as 10 vazas vistas; na última vaza qualquer carta é a única, por isso não conta. */
+  function dryBisca(tricks, me, trump, apostador) {
+    if (tricks.length !== 10) return false;
+    return tricks.some((t) => {
+      if (t.trickNumber === 10 || t.cards[0].seat !== me || t.cards[0].card !== "A" + trump) return false;
+      const bisca = t.cards.find((p) => p.card === "7" + trump);
+      if (!bisca || (me !== apostador && bisca.seat !== apostador)) return false; // a do parceiro não conta
+      return !tricks.some((o) => o.trickNumber > t.trickNumber && o.cards.some((p) => p.seat === bisca.seat && p.card[1] === trump));
+    });
+  }
+
   const LIST = [
     // --- Carreira ---
     { id: "v10", tier: 1, name: "Dez no papo", desc: "Ganha 10 partidas", goal: 10, total: (c) => c.wins },
@@ -59,6 +71,8 @@
     { id: "ouro30", tier: 2, name: "Vaza de ouro", desc: "Ganha uma vaza de 30 ou mais pontos", vaza: (v) => v.won && v.value >= 30 },
     { id: "ultima", tier: 1, name: "O último a rir", desc: "Ganha a última vaza com 20 ou mais pontos", vaza: (v) => v.won && v.number === 10 && v.value >= 20 },
 
+    { id: "biscaseca", tier: 2, name: "Bisca seca", desc: "Puxa o Ás de trunfo e apanha o 7 de trunfo a um adversário que não tinha mais nenhum", ronda: (r) => r.dryBisca },
+
     // --- Partida ---
     { id: "volta", tier: 2, name: "Reviravolta", desc: "Ganha depois de estares a perder por 5 ou mais pontos", partida: (p) => p.won && p.comeback },
     { id: "goleada", tier: 2, name: "Goleada", desc: "Ganha com os dois rivais a 5 pontos ou menos", partida: (p) => p.won && p.rivals.every((x) => x <= 5) },
@@ -85,6 +99,7 @@
       bid: res.aposta, total: res.total, final: res.final, type: res.tipo,
       raised: !!state.raisedFrom, exchanged: res.exchangeCount,
       myTricks: state.tricksWon[me],
+      dryBisca: dryBisca(tricks, me, state.trump, res.apostador),
       strongCuts: read.reduce((n, v) => n + (v.cut ? v.victims.filter(strong).length : 0), 0),
     };
   }

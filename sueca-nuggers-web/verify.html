@@ -390,6 +390,29 @@
         assertEq(C.fromCareer(Array(10).fill(jogo(true, true, ["Vasco", "Rui (Mestre)"]))), ["v10", "s5", "s10", "h10"]);
       });
 
+      test("test_conquista_bisca_seca_de_trunfo", () => {
+        // 10 vazas em que só interessam as cartas dadas; as outras são de naipes sem importância
+        const ronda = (mudar, apostador = "A", eu = "A") => {
+          const tricks = Array.from({ length: 10 }, (_, i) => ({
+            trickNumber: i + 1, winner: "A", value: 0,
+            cards: ["A", "B", "C"].map((seat) => ({ seat, card: "2E" })),
+          }));
+          mudar(tricks);
+          return window.SuecaConquistas.fromRound({
+            viewerSeat: eu, trump: "C", raisedFrom: null, tricksWon: { A: 5, B: 3, C: 2 },
+            resolution: { apostador, aposta: 60, total: 70, final: 70, tipo: "Unlucky", ganhou: true, exchangeCount: 2 },
+          }, tricks).includes("biscaseca");
+        };
+        const por = (t, ...cartas) => { t.cards = cartas.map((card, i) => ({ seat: "ABC"[i], card })); };
+        assertEq(ronda((t) => por(t[2], "AC", "7C", "3C")), true, "bisca seca apanhada com o Ás");
+        assertEq(ronda((t) => { por(t[2], "AC", "7C", "3C"); por(t[5], "2E", "4C", "3E"); }), false, "ainda tinha outro trunfo");
+        assertEq(ronda((t) => { por(t[2], "AC", "7C", "3C"); por(t[5], "2E", "3E", "4C"); }), true, "o trunfo era do outro");
+        assertEq(ronda((t) => por(t[2], "AE", "7C", "3C")), false, "não puxei o Ás de trunfo");
+        assertEq(ronda((t) => por(t[9], "AC", "7C", "3C")), false, "na última vaza não conta");
+        assertEq(ronda((t) => por(t[2], "AC", "7C", "3C"), "C"), false, "a bisca do parceiro não conta");
+        assertEq(ronda((t) => { por(t[2], "AC", "7C", "3C"); t.pop(); }), false, "falta uma vaza, não há certeza");
+      });
+
       test("test_conquista_six_seven_so_por_ordem", () => {
         const vaza = (cartas, eu) => window.SuecaConquistas.fromTrick({
           viewerSeat: eu, trump: "P",
@@ -403,14 +426,17 @@
         assertEq(vaza(["6E", "7E", "AE"], "C"), false, "assistir não é cortar");
       });
 
-      test("test_moeda_joga_a_45_se_todos_passarem", () => {
+      test("test_dealer_abre_o_leilao_e_joga_a_45_se_todos_passarem", () => {
         for (let i = 0; i < 20; i++) {
           const mc = new E.MatchController({});
           mc.startMatch();
-          const coin = mc.getSanitizedView("B").coinSeat;
-          assert(E.JOGADORES.includes(coin), "a moeda é visível desde o início");
+          const dealer = mc.getSanitizedView("B").dealer;
+          assertEq([mc.currentTurn, mc.opener], [dealer, dealer], "o dealer é o primeiro a falar");
           for (let k = 0; k < 3; k++) mc.applyBid(mc.currentTurn, null);
-          assertEq([mc.phase, mc.apostador, mc.aposta], ["TRUMP", coin, 45]);
+          assertEq([mc.phase, mc.apostador, mc.aposta], ["TRUMP", dealer, 45]);
+          mc.phase = "ROUND_END";
+          mc.nextRound();
+          assertEq([mc.dealer, mc.currentTurn], [E.seguinte(dealer), E.seguinte(dealer)], "na ronda seguinte começa outro");
         }
       });
 

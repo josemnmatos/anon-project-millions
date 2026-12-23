@@ -232,6 +232,8 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 27px; border: none;
 .pcard-tag { font-size: 0.78rem; }
 
 .hand-tray .pcard { transform: translateY(var(--lift, 0)) rotate(var(--tilt, 0deg)); }
+/* Duas filas de 5 no telemóvel: a de baixo segue as colunas da de cima */
+.hand-tray.two-rows { display: grid; grid-template-columns: repeat(5, auto); justify-content: center; }
 .hand-tray .pcard.disabled-card { opacity: 1; filter: brightness(0.5) saturate(0.6); }
 .hand-tray .pcard.selected-discard {
   transform: translateY(-18px);
@@ -369,7 +371,8 @@ body.quake #app { animation: quake 0.4s steps(8); }
   .pcard-center .px-figure { width: 52px; height: 60px; }
   .pcard.trick-card { width: 78px; height: 112px; }
   .trick-arena { width: 420px; height: min(100%, 270px); }
-  .monte-stack { width: 68px; height: 98px; }
+  .monte-stack { width: 84px; height: 121px; } /* igual à carta do trunfo */
+  .monte-widget { gap: 9px; }
   .opp-fan { display: inline-flex; padding-left: 7px; }
 }
 
@@ -643,14 +646,9 @@ body.quake #app { animation: quake 0.4s steps(8); }
 .conq-list em { display: block; font-style: normal; font-size: 0.82rem; margin-top: 3px; color: var(--text-muted); }
 .conq-list .win-bar { height: 8px; margin-top: 6px; background: var(--panel-soft); }
 
-/* Relógio da vez e moeda do leilão */
+/* Relógio da vez */
 .turn-clock { min-width: 1.7em; padding: 0 5px; text-align: center; background: var(--panel-deep); color: var(--gold-bright); font-size: 1rem; line-height: 1.25; display: inline-block; }
 .turn-clock.low { background: #c22f3f; color: #fff; }
-.coin-badge {
-  display: inline-grid; place-items: center; width: 27px; height: 27px; flex-shrink: 0;
-  background: #ffd45c; color: #6b3d08; font-size: 0.86rem; line-height: 1; box-shadow: inset -3px -3px 0 #c98a1f, inset 3px 3px 0 #fff0b0;
-  clip-path: polygon(30% 0, 70% 0, 70% 10%, 90% 10%, 90% 30%, 100% 30%, 100% 70%, 90% 70%, 90% 90%, 70% 90%, 70% 100%, 30% 100%, 30% 90%, 10% 90%, 10% 70%, 0 70%, 0 30%, 10% 30%, 10% 10%, 30% 10%);
-}
 
 /* No telemóvel o código da sala tapava o terceiro marcador */
 @media (max-width: 480px) { #hud-room-tag { display: none; } }
@@ -689,6 +687,8 @@ body.quake #app { animation: quake 0.4s steps(8); }
 .invite-banner button { flex: 1; }
 .amigo-dot { width: 12px; height: 12px; flex-shrink: 0; background: var(--line); }
 .amigo-dot.on { background: var(--success); box-shadow: 0 0 8px var(--success); }
+.conta-copy { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.conta-copy .conta-note { flex-basis: 100%; margin: 0; }
 .conta-actions { display: flex; gap: 10px; justify-content: space-between; margin-top: 18px; }
 
 @media (max-width: 560px) {
