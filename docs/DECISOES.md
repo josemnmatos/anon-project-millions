@@ -69,13 +69,24 @@ Documento de registo de decisões técnicas, metodológicas e de *game design* (
 * **Decisão:** Substituir a MLP por um modelo estatístico elegante, 100% em biblioteca padrão (`DEC-03`), com apenas **24 coeficientes interpretáveis** ($\mu(\mathbf{x}, H)$ por mínimos quadrados fechados + $\log \sigma(\mathbf{x}, H)$ por Newton-Raphson MLE em `3,37 s`), combinado com o **prior hipergeométrico exato $P(v)$** sobre as 30 cartas não vistas (`0` parâmetros) e a **convolução analítica exata** da regra *Bullseye / Lucky / Unlucky*.
 * **Evidência:** Superou a regressão logística v1.2 em todos os contextos e alvos (Brier `+2,11%`, BCE `+1,72%`), venceu **12 em 12** duelos fora da amostra (`HA-P2-DAG` e `HA-P2` contra `HA-DAG` e `HA-P(0.5)`), estabeleceu o novo recorde contra `B+C` (`41,80%` / `41,18%`) e manteve transparência total sobre a física do jogo (ex.: trocas `+35,6%` em $\sigma$, ases laterais `−25,9%` em $\sigma$).
 
+## DEC-11 · Arquitetura de duas vias paralelas (Investigação ∥ Web App)
+* **Data / Origem:** Dezembro 2026 · Evolução da Web App para v28 em paralelo com o Roadmap v2.0
+* **Estado:** Ativa
+* **Contexto:** A Web App (`sueca-nuggers-web/`) evoluiu rapidamente para um produto completo em produção (v28: multiplayer MQTT/WSS, contas Supabase, PWA, revisão pós-jogo, puzzles, Arcade) e começou a experimentar alterações de regras diretamente no jogo real (`BONUS_BULLSEYE = 1`, distribuidor abre e assume `45`, subida de escalão ao declarar trunfo, teto `120`, modo rápido a `5` pontos).
+* **Decisão:** Formalizar o repositório em **duas vias paralelas com governança clara**:
+  1. **Via A (Investigação — `motor/`, `experiencias/`, `modelos/`, `artigos/`):** preserva o núcleo rigoroso em stdlib (`DEC-01`–`DEC-03`), avança o Roadmap (Fase 2 PIMC → Fase 3 auditoria de regras → Fase 4 MCCFR/destilação) e **informa as escolhas oficiais da Web App** através de evidência quantitativa (KPIs 1–5) e exportação reproduzível de modelos (`motor/exportar_web.py` → `sueca-nuggers-web/app/js/models-data.js`).
+  2. **Via B (Web App — `sueca-nuggers-web/`):** continua a iterar em UX, funcionalidades sociais e modos casuais, servindo simultaneamente de laboratório empírico contínuo (Fase 5) cujas hipóteses de regras e registos `.jsonl` alimentam a Via A.
+  3. **Rastreio explícito de paridade:** qualquer divergência temporária de regras entre `motor/sueca_ha.py` e `app/js/engine.js` fica documentada na Matriz de Paridade do [ROADMAP.md](../ROADMAP.md) até ser validada ou harmonizada na Fase 3.
+* **Consequência:** A Web App não bloqueia a investigação nem a investigação bloqueia a app; decisões de regras v2.0 e pesos dos bots passam a ter uma ponte explícita e auditável entre as duas vias.
+
 ---
 
-## Decisões em Aberto (a resolver nas Fases 1–5)
+## Decisões em Aberto (a resolver nas Fases 2–5)
 
 | Tema | Opções em avaliação | Fase prevista |
 |---|---|---|
-| Regra definitiva de fim de partida (`R1`) | `V1a` (`--desempate maior` + `0,5` em empate exato) vs. `V1b` (prolongamento em empate) | Fase 3 |
-| Desbloqueio dos escalões `65–115` e *Comeback Tension* (`R2–R4`) | Defesa amortecida (`V2a`), bónus *Bullseye* (`V2b`), "De Mão" (`V2c`), teto *Unlucky Card* (`V3a`), troca antes do trunfo (`V4a`), $B_{\min}=50$ (`V4b`) | Fase 3 |
-| Regra de "Todos Passam" (`R5`) | Sorteio atual vs. obrigação posicional (`V5a`) vs. acumulação (`V5b`) | Fase 3 |
-| Meta de pontos em jogo humano | 10 pontos vs. 8 pontos (consoante duração real ficar acima de 35 min) | Fase 5 |
+| Regra definitiva de fim de partida (`R1`) | `V1a` (`--desempate maior` + `0,5` em empate exato) vs. `V1b` (prolongamento em empate exato — ainda `32,6%` em `Exp. 2.3`) | Fase 3 |
+| *Comeback Tension* e escalões altos (`R2–R4`) | Defesa amortecida (`V2a`), bónus *Bullseye* `+1` (`V2b`, já na App v28), "De Mão" (`V2c`), teto *Unlucky Card* (`V3a`), troca antes do trunfo (`V4a`), $B_{\min}=50$ (`V4b`) | Fase 3 |
+| Abertura e "Todos Passam" (`R5`) | Sorteio v1.0 vs. distribuidor abre e assume `45` (`V5a`, já na App v28 — auditar viés posicional) vs. acumulação (`V5b`) | Fase 3 |
+| Mecânicas nascidas na App v28 (`R6`) | Subir de escalão ao declarar trunfo + teto `120` (`V6a`); meta de pontos `10` vs `8` vs Modo Rápido `5` (`V6b`) | Fases 3 e 5 |
+| Sincronização de bots da Web App | Re-treinar e exportar `models-data.js` alinhado com o Regulamento v2.0 final (e eventual PIMC leve para o cliente) | Fases 2–3 |

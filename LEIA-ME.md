@@ -1,6 +1,10 @@
 # Sueca Nuggers — Motor de Simulação e Investigação
 
-Estudo computacional do jogo de cartas original **Sueca Nuggers** (3 jogadores, 40 cartas, leilão 45–115, trocas 0–3, *Bullseye / Lucky Card / Unlucky Card*, meta aos 10 pontos). O núcleo do simulador funciona em **Python 3.10+ sem dependências externas** (apenas biblioteca padrão).
+Estudo computacional e web app jogável do jogo de cartas original **Sueca Nuggers** (3 jogadores, 40 cartas, leilão, trocas 0–3, *Bullseye / Lucky Card / Unlucky Card*, meta aos 10 pontos).
+
+O repositório segue uma **arquitetura em duas vias paralelas (`DEC-11`)**:
+* **Via A — Investigação: Simulação, Otimização & Teoria do Jogo (`motor/`, `experiencias/`, `modelos/`, `resultados/`, `artigos/`):** núcleo em **Python 3.10+ sem dependências externas** (stdlib apenas), focado na teoria da Sueca Nuggers, otimização científica de regras (KPIs v2.0), criação de agentes avançados (DAG, `P(T,v)`, PIMC, MCCFR) e descobertas estratégicas.
+* **Via B — Web App Jogável (`sueca-nuggers-web/`, v28):** aplicação PWA responsiva em produção (multiplayer MQTT/WSS, contas na nuvem Supabase, modo treino offline, revisão pós-jogo, puzzles e modo Arcade). **Os resultados da Via A informam as escolhas de regras, bots (`models-data.js`) e coaching da Via B**, enquanto o jogo real na app alimenta a investigação com hipóteses e registos `.jsonl`.
 
 ---
 
@@ -15,6 +19,7 @@ sueca-n/
 │   ├── licitacao_prob.py         # Modelo probabilístico HA-P / HA-P0 / HA-M
 │   ├── dag_equilibrio.py         # Solver retroativo no DAG (S=27->0) + anti-MAD (HA-DAG)
 │   ├── modelo_tv.py              # Preditor paramétrico P(T,v) 24 coef. (HA-P2 / HA-P2-DAG)
+│   ├── exportar_web.py           # Ponte Investigação → App (gera app/js/models-data.js)
 │   └── sueca_nuggers.py          # Simulador aleatório original v1.0 (preservado)
 ├── experiencias/                 # Scripts reproduzíveis das experiências
 │   ├── experiencia_licitacao.py  # Exp. 1.1 — Estilos fixos (B, C, A, D)
@@ -48,9 +53,9 @@ sueca-n/
 ├── artigos/                      # Artigos científicos e figuras
 │   ├── artigo_v1_short_paper/    # Short paper v1 (5 pp., Exp. 1.0–1.3)
 │   └── artigo_v2/                # Artigo v2 completo (Exp. 1.4, Fase 0, Fase 1 e Anatomia)
-└── sueca-nuggers-web/            # ★ Web App jogável (Online WebRTC + Modo Treino vs. Bots)
-    ├── app/                      # Ficheiros estáticos prontos a alojar (Cloudflare Pages / Netlify / Vercel)
-    ├── verify.html               # Suite de testes no browser
+└── sueca-nuggers-web/            # ★ Via B: Web App v28 (Online MQTT/WSS, Supabase, PWA, Bots)
+    ├── app/                      # Ficheiros estáticos prontos a alojar (Vercel / Netlify / Cloudflare)
+    ├── verify.html               # Suite de testes JS no browser (37 testes)
     └── COMO_JOGAR_E_PUBLICAR.md  # Guia rápido para jogar e publicar
 ```
 
@@ -67,17 +72,20 @@ sueca-n/
 ## Comandos Rápidos (a partir da raiz do repositório)
 
 ```sh
-# 1. Correr todos os 30 testes unitários
+# 1. Correr todos os testes unitários do motor Python
 python -B -m unittest -v
 
-# 2. Simular uma partida com registo JSONL detalhado
+# 2. Exportar modelos treinados para a Web App (modelos/*.json -> app/js/models-data.js)
+python -B motor/exportar_web.py --verificar
+
+# 3. Simular uma partida com registo JSONL detalhado
 python -B motor/sueca_ha.py --partidas 1 --seed 42 --registo minha_partida.jsonl
 
-# 3. Simular agentes probabilísticos e da Fase 1 (HA-P, HA-DAG, HA-P2, HA-P2-DAG)
+# 4. Simular agentes probabilísticos e da Fase 1 (HA-P, HA-DAG, HA-P2, HA-P2-DAG)
 python -B motor/sueca_ha.py --agentes HA-P HA-B HA-C --partidas 500 --seed 2033 --rodar
 python -B motor/sueca_ha.py --agentes HA-P2-DAG HA-DAG HA-P --partidas 500 --seed 2044 --desempate maior --soma-constante --rodar
 
-# 4. Consultar limiares de licitação num marcador arbitrário
+# 5. Consultar limiares de licitação num marcador arbitrário
 python -B experiencias/experiencia_marcador.py consulta --pontos 8 4 9 --nota 65 --atual 55 --q 0.6 --desempate maior
 python -B experiencias/experiencia_limiares.py consulta --pontos 7 3 3 --nota 65 --atual 54 --passagens 1
 ```

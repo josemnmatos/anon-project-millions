@@ -1,146 +1,169 @@
-# Sueca Nuggers — Roadmap para Estratégia Ótima e Regulamento v2.0
+# Sueca Nuggers — Roadmap de Investigação e Evolução do Jogo (v2.0)
 
-**Última atualização:** 21 de dezembro de 2026  
-**Estado atual:** Fase 1 completa (Exp. 2.1 DAG + Soma Constante e Exp. 2.2 `HA-P2` / `HA-P2-DAG`, `M1 + M2 + M3` concluídos) · Pronto para iniciar Fase 2 (PIMC consciente do marcador)
-
----
-
-## 1. Diagnóstico e Visão Geral
-
-As experiências exploratórias (1.0 a 1.4) validaram o motor `HA 1.0`, demonstraram o peso decisivo do marcador na licitação (`HA-P`) e confirmaram a eficácia da regra de **desempate por maior pontuação (`--desempate maior`, variante V1a)**. Em simultâneo, expuseram dois limites claros que exigem evolução coordenada antes de fechar a **Sueca Nuggers v2.0**:
-
-1. **Teto estrutural da arquitetura atual de IA:**
-   * Na Exp. 1.3, substituir a aproximação de `V(s)` e de passar por 5 milhões de leilões simulados rendeu apenas **+0,007 pp** — sinal de que o estrangulamento já não está na resolução da grelha, mas na política de fundo fixa (`HA-B`/`HA-C`), na recompensa de soma não-constante, na compressão da mão numa nota escalar $N$ sem contexto do leilão e no jogo de vazas fixo e cego ao marcador.
-   * Na Exp. 1.4, mesas homogéneas `3× HA-P` produziram **57,8% de empates** sob a regra v1.0 (`todos`), caindo para **17,5%** com `--desempate maior` — confirmando empiricamente como atribuir `1,0` a ambos os vencedores num empate cria utilidade artificial na defesa, e revelando que em **52,4%** das partidas `3× HA-P` surge um *dilema defensivo* (tipo `4–8–9`) onde os interesses dos dois defensores divergem.
-2. **Compressão do leilão nas regras v1.0:**
-   * Cerca de **96% das propostas** concentram-se nos dois primeiros escalões (`45–64`), deixando a faixa `65–115` praticamente inativa devido à duplicação do risco para a defesa ($r$ vs. $2r$) e à penalização máxima de 11 pontos da *Unlucky Card*.
-
-**Objetivo duplo deste roadmap:**
-* **Científico / IA:** Aproximar o Equilíbrio de Nash do jogo através de recompensas de soma constante, indução retroativa exata no DAG do marcador, modelação da distribuição conjunta $(T, v)$ e jogo da carta por PIMC/ISMCTS + MCCFR, destilando no final uma heurística humana de bolso.
-* **Game Design (v2.0):** Avaliar isolada e combinadamente 5 alavancas de regras contra **5 KPIs quantitativos**, sem misturar mudanças de IA com mudanças de regulamento.
+**Última atualização:** 23 de dezembro de 2026  
+**Arquitetura do projeto:** Duas vias em paralelo — **Via A (Investigação & Motor Python)** e **Via B (Web App v28 ao vivo)**, onde os resultados da investigação informam as escolhas de regras, bots e *coaching* da app (`DEC-11`).  
+**Estado atual:** Fase 1 concluída (`Exp. 2.1`, `Exp. 2.2`, `Exp. 2.3`, `M1 + M2 + M3`) · Motor preparado para arrancar a **Fase 2 (`Exp. 3.1` — PIMC consciente do marcador)**.
 
 ---
 
-## 2. Linha de Base Já Concluída (Fase 0)
+## 1. Modelo de Trabalho em Duas Vias (Investigação ∥ Web App)
 
-- [x] **HA 1.0 (Base):** Motor determinístico sem dependências externas ([motor/sueca_ha.py](motor/sueca_ha.py)), fronteira de informação privada `Vista` e 96,4% de vitórias contra agentes aleatórios `curta`.
-- [x] **Exp. 1.1 — Estilos fixos de licitação (8 800 partidas):** `HA-B` (36,00%) ≈ `HA-C` (35,67%) > `HA-D` (33,50%) ≫ `HA-A` (27,67%) ([docs/CADERNO_EXPERIENCIAS.md](docs/CADERNO_EXPERIENCIAS.md)).
-- [x] **Exp. 1.2 — Probabilidade e marcador (27 200 partidas):** `HA-P` atinge 44,50% contra `B+C` (+8,73 pp face a `HA-B`, +4,73 pp face a `HA-P0` sem marcador) ([docs/experiencias/EXPERIENCIA_MARCADOR.md](docs/experiencias/EXPERIENCIA_MARCADOR.md)).
-- [x] **Exp. 1.3 — Distribuição dos limiares (grelha de 1 000 estados + 100 000 partidas):** Limiar mediano de 42% na menor aposta legal; teto de +0,007 pp face ao `HA-P` ([docs/experiencias/EXPERIENCIA_LIMIARES.md](docs/experiencias/EXPERIENCIA_LIMIARES.md)).
-- [x] **Exp. 1.4 — Variante V1a `--desempate maior` (semente 2038):** Implementada de forma parametrizada no motor e modelos; reduz empates em 54%–70%, preserva a equidade na métrica de soma constante (`ponderada_pct`) e quantifica a frequência do dilema defensivo `4–8–9` ([docs/experiencias/EXPERIENCIA_DESEMPATE.md](docs/experiencias/EXPERIENCIA_DESEMPATE.md)).
-- [x] **Exp. 1.5 — Linha de base em autojogo `3× HA-P` (semente 2039, 100 000 partidas emparelhadas):** Estabeleceu distribuições, limiares (~8,9M decisões), calibração empírica de `V(s)` e os KPIs iniciais sob `todos` e `maior` ([docs/experiencias/EXPERIENCIA_FASE0_HAP.md](docs/experiencias/EXPERIENCIA_FASE0_HAP.md)). Principais alertas detetados para a Fase 1:
-  - **Guerra de licitação até `115` sob `maior`:** `2,95%` das rondas (13 366 contratos, `0,02%` sucesso) terminam em `115` por espiral suicida entre dois jogadores atrasados sem modelação da resposta rival (`lances_desespero = 26,1%`).
-  - **Descalibração maciça de `V_modelo(s)` em autojogo:** MAE de `16,26 pp` (`todos`) e `6,81 pp` (`maior`, com erros >30 pp em `8–4–9` e `9–8–8`).
-  - **KPI #5 (*Comeback Tension*) em alerta vermelho:** em `(3,8,8)`, a equidade ponderada é apenas `3,69%` (`todos`) e `2,83%` (`maior`), muito abaixo da meta de `8%–12%`.
-  - **KPI #1 (Amplitude):** `88,66%` (`todos`) / `86,24%` (`maior`) em `45–64`; contratos reais em `65–84` abaixo de `10,2%`. **KPI #2 (Posicional)** e **KPI #3 (Todos Passam ~0,8%)** já cumpridos.
+O projeto evoluiu de um pipeline linear ("primeiro resolver tudo em Python, só no fim construir uma interface web") para uma **arquitetura de duas vias paralelas com ciclo de realimentação explícito**:
+
+```text
+  VIA A · Investigação — Simulação, Otimização e Teoria do Jogo (motor/, experiencias/, modelos/, artigos/)
+     │  • Simulação em grande escala e teoria dos jogos (equilíbrios, DAG, PIMC, MCCFR)
+     │  • Otimização científica das regras (KPIs 1–5) e criação de agentes mais fortes
+     │  • Exploração criativa: novos algoritmos, análise de estratégia e destilação humana
+     │
+     ▼  Entrega à App: modelos calibrados (motor/exportar_web.py -> models-data.js),
+        recomendações de regras v2.0, novas ideias de IA/coaching (review.js, puzzles.js)
+     ▲  Sinal da App: ideias nascidas em mesa real, logs JSONL humanos (exportJSONL),
+        duração real e impacto psicológico das mecânicas
+     │
+  VIA B · Web App Jogável (sueca-nuggers-web/, v28 ao vivo em produção)
+        • Multiplayer MQTT/WSS, contas Supabase, PWA offline, treino vs. bots
+        • Revisão pós-jogo (review.js), puzzles, conquistas, modo rápido e Arcade
+```
+
+**Princípio central (`DEC-11`):**
+* A **Via A (Investigação)** é impulsionada pela **simulação, otimização e teoria do jogo** — aprofundar a matemática da Sueca Nuggers, otimizar regras e agentes, e explorar ideias novas com rigor (`DEC-01`–`DEC-03`).
+* A **Via B (Web App)** evolui em paralelo em UX, modos sociais e experiências jogáveis (ex.: *Arcade*, *Modo Rápido*), incorporando as melhores descobertas, regras v2.0 e modelos vindos da investigação.
 
 ---
 
-## 3. Eixo I — Quatro Correções Metodológicas no Simulador e na IA
+## 2. Reavaliação do Roadmap (Dezembro 2026)
 
-| ID | Estrangulamento Atual | Correção Estrutural | Impacto no Código | Estado |
-|---|---|---|---|---|
-| **M1** | **Soma variável nos empates:** vitória partilhada dá `1,0` a cada defensor ($\sum u_i = 2$), incentivando jogo passivo perto do fim. | **Soma constante ($\sum u_i = 1$):** vitória isolada `(1, 0, 0)`; empate exato a dois `(0, 0.5, 0.5)` (combinado com `V1a`, empates com totais distintos já dão `(0, 0, 1)`). | `soma_constante=True` propagado a [motor/licitacao_prob.py](motor/licitacao_prob.py), [motor/dag_equilibrio.py](motor/dag_equilibrio.py) e CLI `--soma-constante` em [motor/sueca_ha.py](motor/sueca_ha.py). | `[x]` Concluído |
-| **M2** | **Transições estimadas contra `HA-B`/`HA-C`:** `V(s)` reflete exploração de adversários fixos e exige dezenas de milhares de partidas completas. | **Indução Retroativa Exata no DAG ($S = 27 \to 0$):** como $r \ge 1$, a soma $S = s_0+s_1+s_2$ cresce estritamente em todas as rondas ($\Delta S \in \{+r, +2r\}$). Resolver de `(9,9,9)` até `(0,0,0)` com **3 agentes idênticos em autojogo** + guarda analítica anti-MAD. | Implementado em [motor/dag_equilibrio.py](motor/dag_equilibrio.py) e validado na Exp. 2.1 (`MAE` reduzido `8,7×–19,3×`, `10/10` duelos ganhos vs. `HA-P`). | `[x]` Concluído |
-| **M3** | **Regressão logística $p(N, B)$:** resume a mão a um escalar $N$, ignora informação das apostas rivais e alisa a não-linearidade de *Bullseye / Lucky / Unlucky*. | **Preditor conjunto paramétrico $P(T, v \mid \mathbf{x}, H_{\text{leilão}})$:** 12 atributos interpretáveis (mão + leilão público) → Gaussiana discreta heterocedástica $\mathcal{N}(\mu, \sigma^2)$ (24 coeficientes) + prior hipergeométrico exato $P(v)$ (0 parâmetros) + convolução analítica exata *Bullseye/Lucky/Unlucky*. | Implementado em biblioteca padrão em [motor/modelo_tv.py](motor/modelo_tv.py) (`HA-P2` e `HA-P2-DAG`); `12/12` duelos ganhos e novo recorde contra `B+C` (`41,80%` / `41,18%`). | `[x]` Concluído |
-| **M4** | **Jogo de vazas e trocas fixos (`HA`):** não adapta o risco da linha de jogo ao nível de $B$ (45 vs. 80), não conta cartas para o monte final com precisão e coopera cegamente na defesa mesmo em dilema `4–8–9`. | **PIMC / ISMCTS consciente do marcador:** amostrar $K \in [20, 40]$ mundos compatíveis com falhas de naipe e inferência do leilão; otimizar diretamente a equidade $\mathbf{V}(s_{\text{final}})$ do DAG na troca e nas vazas (ou troca + últimas 5 vazas para velocidade). | Estender `Vista` em [motor/sueca_ha.py](motor/sueca_ha.py) com `pontos` e `desempate` (respeitando privacidade estrita) + novo agente `motor/pimc.py`. | `[ ]` Pendente |
+A conclusão da Fase 1 (`Exp. 2.1–2.3`) e a chegada rápida da Web App à **v28** alteraram três premissas do plano original:
 
----
+1. **KPI #1 (Amplitude do leilão) já foi atingido pela IA sem mexer nas regras:**
+   * No plano inicial, 96% das apostas estavam comprimidas em `45–64`. Com `HA-P2-DAG` + `--desempate maior` em autojogo (`Exp. 2.2`), a distribuição passou para **`76,4%` (`45–64`) / `20,9%` (`65–84`) / `2,7%` (`85+`)**, já dentro das metas originais (`70–80% / 15–25% / 2–5%`).
+   * **O que continua por resolver:** o **KPI #5 (*Comeback Tension*)** permanece crítico (`2,99%` em `3–8–8` sob `maior`, e apenas `3,35%` de reviravoltas a partir de ≥ 4 pontos de atraso na `Exp. 2.3`, longe da meta `8%–12%`), e os contratos `75–84` ainda têm sucesso baixo (`22,65%`) — falta medir quanto disso é defeito das regras vs. limite do jogo de vazas `HA`.
+2. **A Web App v28 já está a testar em campo um pacote de regras candidato ("Regras App v28"):**
+   * A app introduziu organicamente três alterações face ao regulamento v1.0 do motor Python: **bónus `+1` no *Bullseye* (`V2b`)**, **distribuidor abre o leilão e assume `45` se todos passarem (`V5a` variante)** e **subir de escalão ao declarar trunfo + teto `120` (`R6`)**, além do modo rápido (`meta = 5`).
+   * **Implicação dupla:** (a) estes candidatos entram diretamente na grelha científica da Fase 3 para auditar impacto em equilíbrio posicional, *Comeback Tension* e *Skill Gap*; (b) os bots da app (`models-data.js`) ainda usam tabelas treinadas sem `V2b` nem `V5a`, pelo que reexportar modelos alinhados com a regra escolhida é prioridade assim que a Fase 3 feche.
+3. **A Fase 5 deixou de ser "construir uma web app no fim":**
+   * A interface jogável e o exportador `exportJSONL()` já existem. A Fase 5 passa a ser um **eixo contínuo de telemetria humana e integração na app** (análise de registos humanos, calibração da meta de pontos, exportação de modelos via `motor/exportar_web.py` e alimentação de `review.js` / `puzzles.js`).
 
-## 4. Eixo II — Cinco Alavancas de Regras Candidatas para a v2.0
+### Matriz de Paridade de Regras (Motor Python vs. Web App v28)
 
-| Eixo de Regra | Problema Diagnosticado na v1.0 | Variantes a Testar (parametrizadas) | Estado |
+| Regra | Motor Python (`motor/sueca_ha.py`) | Web App v28 (`app/js/engine.js`) | Estado na Investigação |
 |---|---|---|---|
-| **R1. Fim de Partida e Empates** | Empate integral a qualquer dupla $\ge 10$ inflaciona jogo passivo nos `8–9` pontos. | **V1a (`--desempate maior`):** Vence quem tiver maior pontuação total ao atingir $\ge 10$; empate (`0.5` cada) só em igualdade exata de pontos.<br>**V1b (Margem estrita / Prolongamento):** Exigir vantagem estrita no topo; em igualdade $\ge 10$, jogar ronda(s) extra. | `V1a` `[x]` Implementada<br>`V1b` `[ ]` Pendente |
-| **R2. Risco / Prémio nos Escalões Altos** | Perder no escalão $r$ entrega $r + r = 2r$ pontos aos adversários, travando subidas acima de 64. | **V2a (Defesa Amortecida):** Apostador ganha $r$; se perder, cada defensor recebe $\lceil r/2 \rceil$ ou $\max(1, r-1)$.<br>**V2b (Bónus *Bullseye*):** Cumprir com $T = B$ exato paga $r + 1$.<br>**V2c ( Jogo "De Mão"):** Prescindir de trocas (0 cartas) sobe o prémio em $+1$ sem subir $B$. | `[ ]` Pendente |
-| **R3. Penalização da *Unlucky Card* ($T > B$)** | Estar imune ao Ás ($-11$) numa aposta de 85 exige fazer 96/120 pontos (80% do baralho). | **V3a (Teto / Amortecimento):** Subtrair no máximo $\min(v, 5)$ ou $\lfloor v/2 \rfloor$ quando $T > B$ (*Lucky Card* intacta).<br>**V3b (Condicional ao Naipe):** Só subtrai se não for trunfo (ou só se for trunfo).<br>**V3c (Ablação):** Sem *Unlucky Card* (controlo experimental). | `[ ]` Pendente |
-| **R4. Ordem Trunfo/Troca e Aposta Mínima** | Anunciar trunfo antes da troca aumenta variância; $B_{\min}=45$ é demasiado acessível. | **V4a (Troca antes do Trunfo):** Comprar 3 do topo, descartar 3 e só depois anunciar trunfo, combinando com $B_{\min} \in \{50, 55\}$.<br>**V4b (Subida simples):** Manter ordem atual com $B_{\min} = 50$. | `[ ]` Pendente |
-| **R5. Regra de "Todos Passam"** | Sorteio arbitrário de 45 pode decidir partidas em `9–9–9` sem decisão humana. | **V5a (Obrigação Posicional):** Se os dois primeiros passarem, o 3.º jogador assume obrigatoriamente 45 (ou 40 a valer $r=1$).<br>**V5b (Ronda Nula com Acumulação):** Nova distribuição com $+1$ ponto extra acumulado para a ronda seguinte *(com limite de acumulações para preservar o DAG finito)*. | `[ ]` Pendente |
+| **Desempate `maior` (`V1a`)** | Parametrizado (`--desempate {todos,maior}`) | Predefinido (`maior`, configurável) | Validado (`Exp. 1.4–2.3`) |
+| **Soma constante (`0,5`)** | Ativo no DAG e `--soma-constante` | Aplicado na avaliação (`review.js`) | Concluído (`M1`) |
+| **Bónus *Bullseye* `+1` (`V2b`)** | Não ativo na base v1.0 (`+0`) | Ativo (`BONUS_BULLSEYE = 1`) | A avaliar na Fase 2/3 |
+| **Abertura e "Todos Passam" (`V5a`)** | Abertura e 45 forçados por sorteio | Distribuidor abre e assume `45` | A auditar na Fase 3 (risco posicional) |
+| **Subir no trunfo / teto `120` (`R6`)** | Teto `115`; sem subida no trunfo | Subida de escalão no trunfo; teto `120` | A auditar na Fase 3 |
+| **Meta da partida** | `10` pontos | `10` pontos (Modo Rápido: `5`) | `10` vs `8` vs `5` em Fase 3/5 |
+| **Modificadores Arcade** | Fora do núcleo competitivo | 7 modificadores opcionais | Exclusivos do modo casual da app |
 
 ---
 
-## 5. Critérios Quantitativos de Qualidade de Jogo (KPIs para a v2.0)
+## 3. Linha de Base e Fase 1 Já Concluídas
 
-Qualquer variante candidata na Fase 3 será avaliada face à v1.0 segundo cinco metas objetivas:
-
-1. **Amplitude do leilão:** Baixar a concentração nos escalões 1–2 (`45–64`) de ~96% para **70%–80%**, obtendo **15%–25%** de contratos intermédios (`65–84`) e **2%–5%** de contratos altos (`85+`).
-2. **Equilíbrio posicional:** Em `(0, 0, 0)`, equidade de vitória dos lugares 1, 2 e 3 contida em **32,5%–34,2%** ($\sum = 100\%$).
-3. **Jogo ativo:** Frequência de rondas "Todos Passam" **< 10%–12%**.
-4. **Prémio à competência (*Skill Gap*):** Maximizar o diferencial de equidade `Agente Forte > Agente Médio > Agente Fraco`, garantindo que a carta do topo não dilui o mérito técnico.
-5. **Potencial de reviravolta (*Comeback Tension*):** Em desvantagens severas como `(3, 8, 8)`, o jogador atrasado conservar **$\ge 8\%–12\%$** de equidade de vitória (evitando partidas mortas a meio).
-
----
-
-## 6. Plano de Execução por Fases (Controlo de Progresso)
-
-### Arranque Imediato — 3 Passos Práticos de Maior Retorno
-- [x] **Passo A:** Atualizar a recompensa terminal em [motor/licitacao_prob.py](motor/licitacao_prob.py) e nas métricas padrão para **soma constante** (`0.5` em empates exatos), comparando lado a lado `todos` vs. `maior` (`V1a`).
-- [x] **Passo B:** Construir o *solver* de **Indução Retroativa no DAG ($S = 27 \to 0$)** com 3 agentes probabilísticos idênticos em autojogo e banco fixo de distribuições com pares $(T, v)$ pré-guardados ([banco_tv_2040.json.gz](resultados/exp2_1_dag/banco_tv_2040.json.gz)).
-- [ ] **Passo C:** Correr sobre esse banco de $(T, v)$ uma primeira varridela rápida de regras (`V1a` + `V2a` defesa amortecida + `V3a` teto na *Unlucky Card* + `V4b` $B_{\min}=50$) para verificar o desbloqueio dos escalões `65–115` *(reutilizável diretamente na Fase 3)*.
+- [x] **HA 1.0 (Base):** Motor determinístico sem dependências ([motor/sueca_ha.py](motor/sueca_ha.py)), fronteira de informação privada `Vista` (`DEC-01`) e 96,4% de vitórias contra aleatórios `curta`.
+- [x] **Exp. 1.1–1.3 (Exploração de Leilão):** `HA-B` ≈ `HA-C` > `HA-D` ≫ `HA-A`; `HA-P` vence `+8,73 pp` vs. `HA-B` (`+4,73 pp` efeito puro do marcador); resultado nulo da Exp. 1.3 (`+0,0067 pp`) diagnosticou o teto estrutural.
+- [x] **Exp. 1.4 (`V1a`) e Exp. 1.5 (Fase 0, 100 000 partidas `3× HA-P`):** `--desempate maior` corta empates em `54%–75%`, mas expôs a guerra suicida até `115` (`2,95%` das rondas), a descalibração de `V(s)` (`MAE 6,81–16,26 pp`) e o défice de *Comeback Tension*.
+- [x] **Exp. 2.1 (Fase 1 · `M1 + M2`):** Soma constante + Indução Retroativa no DAG (`S = 27 → 0`) + guarda analítica anti-MAD ([motor/dag_equilibrio.py](motor/dag_equilibrio.py)). Reduziu `MAE` em `8,7×–19,3×`, zerou a guerra `115` em `8–8–9` (`96,5% → 0,0%`) e venceu `10/10` duelos vs. `HA-P`.
+- [x] **Exp. 2.2 (Fase 1 · `M3`):** Preditor paramétrico interpretável de 24 coeficientes + $P(v)$ hipergeométrico exato + convolução analítica ([motor/modelo_tv.py](motor/modelo_tv.py), `DEC-10`). Venceu `12/12` duelos fora da amostra, atingiu o alvo do KPI #1 (`76,4% / 20,9% / 2,7%`) e derrubou `115` para `0,277%`.
+- [x] **Exp. 2.3 (Anatomia & Artigo v2, `seed=2045`):** Radiografia de `6 000` partidas/regra em equilíbrio (`7,37` rondas médias, `12,26%` de inversões pela carta do monte, `2,18%` *Bullseye*, `5,55%` reentradas, `3,35%` reviravoltas de ≥ 4 pts) + torneio de 7 estilos ([artigos/artigo_v2/](artigos/artigo_v2/)).
 
 ---
 
-### Fase 1 — Novo Motor de Equilíbrio de Leilão (Regras base + `V1a`) — **CONCLUÍDA**
-*Objetivo: Eliminar o viés da política de referência `HA-B`/`HA-C`, a soma variável e a nota escalar $N$.*
+## 4. Eixo I — Evolução Metodológica do Simulador e da IA
 
-- [x] **Exp. 2.1 — Soma Constante + Indução Retroativa no DAG** ([EXPERIENCIA_DAG.md](docs/experiencias/EXPERIENCIA_DAG.md))
-  - [x] Gerado banco fixo reutilizável de 10 000 distribuições completas com desfechos `(T, v)` (`seed=2040`).
-  - [x] Implementada resolução exata $S = 27 \to 0$ em 220 estados canónicos com 3 agentes simétricos + guarda analítica anti-MAD ([motor/dag_equilibrio.py](motor/dag_equilibrio.py)).
-  - [x] Validada redução de `MAE` em `8,7×` (`maior`, `0,78 pp`) e `19,3×` (`todos`, `0,84 pp`), eliminação total da guerra de `115` em `8–8–9` (`96,5% → 0,0%`) e `10/10` vitórias em duelos diretos contra `HA-P` (`seed=2041`).
-- [x] **Exp. 2.2 — Preditor Paramétrico $P(T, v \mid \mathbf{x}, H_{\text{leilão}})$ (`HA-P2` e `HA-P2-DAG`)** ([EXPERIENCIA_TV_HAP2.md](docs/experiencias/EXPERIENCIA_TV_HAP2.md))
-  - [x] Extraídos 12 atributos interpretáveis (mão própria + histórico público) respeitando `DEC-01` ([motor/modelo_tv.py](motor/modelo_tv.py)).
-  - [x] Ajustado modelo heterocedástico $\mathcal{N}(\mu, \sigma^2)$ (24 coeficientes) + $P(v)$ hipergeométrico exato (0 parâmetros) + convolução analítica (`seed=2042/2043`, Brier `+2,11%`, BCE `+1,72%`).
-  - [x] Avaliados `HA-P2-DAG` e `HA-P2` fora da amostra (`seed=2044`): **12/12** duelos diretos ganhos (`+2,07 / −3,10 pp` vs. `HA-P(0.5)` e `+1,57 / −0,99 pp` vs. `HA-DAG` sob `maior`), novo recorde contra `B+C` (`41,80%` / `41,18%`) e redução da guerra de `115` para `0,277%`.
-
-### Fase 2 — Elevação do Teto Técnico no Jogo da Carta
-*Objetivo: Separar limitações reais das regras de limitações táticas das heurísticas `HA` nas trocas e vazas.*
-
-- [ ] **Exp. 3.1 — Agente PIMC / ISMCTS Consciente do Marcador**
-  - [ ] Passar o marcador público `pontos` (e regra de `desempate`) à `Vista` sem violar a privacidade de cartas ocultas.
-  - [ ] Implementar PIMC ($K \approx 30$ mundos compatíveis com falhas de naipe e leilão) otimizando $\mathbf{V}(s_{\text{final}})$ do DAG na escolha de trunfo, descartes e vazas críticas.
-  - [ ] Simular 20 000 contratos estratificados por escalão (`45`, `55`, `65`, `75`, `85+`) e medir:
-    - Subida da taxa de cumprimento nos escalões `55–85+`.
-    - Frequência de *Bullseye* deliberado no ataque e de defesa anti-*Bullseye*.
-    - Comportamento tático espontâneo no dilema defensivo `4–8–9` sob `--desempate maior`.
-  - [ ] Re-calibrar o preditor $P(T, v)$ com os dados gerados pelo jogador PIMC.
-
-### Fase 3 — Otimização Científica das Regras (Seleção da Sueca Nuggers v2.0)
-*Objetivo: Testar sistematicamente os eixos R1–R5 e congelar o regulamento v2.0.*
-
-- [ ] **Exp. 3.2 — Grelha de Variantes de Regras contra os 5 KPIs**
-  - [ ] Avaliar rapidamente no DAG (reutilizando $(T, v)$ sempre que a mecânica de vazas/trocas não muda): `R1` (`V1a`, `V1b`), `R2` (`V2a`, `V2b`, `V2c`), `R3` (`V3a`, `V3b`, `V3c`), `R4` (`V4b`) e `R5` (`V5a`, `V5b`).
-  - [ ] Simular especificamente `V4a` (troca antes do trunfo), que altera a geração de $(T, v)$.
-  - [ ] Validar o **Top 3 de combinações de regras** com simulação PIMC completa em semente virgem e pontuar os 5 KPIs.
-  - [ ] Aprovar e congelar o documento oficial **Regulamento Sueca Nuggers v2.0**.
-
-### Fase 4 — Equilíbrio Final (MCCFR) e Destilação para Humanos
-*Objetivo: Medir quão perto estamos do Equilíbrio de Nash na v2.0 e traduzir a política ótima num guia de bolso.*
-
-- [ ] **Exp. 4.1a — Equilíbrio de Leilão por MCCFR**
-  - [ ] Resolver o leilão completo com reentradas (*slow-play* e apostas de bloqueio) via *Monte Carlo CFR*.
-  - [ ] Medir a explorabilidade (*NashConv*) da estratégia obtida.
-- [ ] **Exp. 4.1b — Destilação em Heurística Humana de Bolso**
-  - [ ] Ajustar regressão esparsa (LASSO) / árvore rasa às decisões do agente MCCFR para obter:
-    1. Uma fórmula simples de avaliação de mão ($N_{\text{humano}}$).
-    2. Uma tabela `3 × 3` de ajuste pelo marcador (Início / Meio / Fim × Vantagem / Empate / Desvantagem).
-  - [ ] Validar a heurística destilada no simulador (meta: reter **85%–90%** do ganho do agente ótimo face ao `HA-B`).
-
-### Fase 5 — Validação Empírica com Jogadores Humanos
-*Objetivo: Confirmar fluidez, duração real e impacto psicológico das regras v2.0 à mesa.*
-
-- [ ] **Exp. 5.1 — Plataforma Web e Ensaio com Pessoas**
-  - [ ] Construir interface web leve ligada ao motor Python (1 humano + 2 bots ou 3 humanos) com registo JSONL de decisões.
-  - [ ] Medir duração real até aos 10 pontos (alvo: **15–25 min**; testar meta aos 8 pontos se exceder 35 min).
-  - [ ] Analisar desvios humanos face aos limiares ótimos do MCCFR e perceção subjetiva da *Lucky / Unlucky Card* e do desempate `V1a`.
+| ID | Estrangulamento | Solução Elegante (`DEC-03`, `DEC-10`) | Impacto no Código | Estado |
+|---|---|---|---|---|
+| **M1** | Soma variável nos empates | Soma constante ($\sum u_i = 1$; `0,5` em empate exato). | `licitacao_prob.py`, `dag_equilibrio.py`, `sueca_ha.py` | `[x]` Concluído |
+| **M2** | Transições contra `HA-B`/`HA-C` | Indução retroativa no DAG (`S = 27 → 0`) + anti-MAD. | [motor/dag_equilibrio.py](motor/dag_equilibrio.py) | `[x]` Concluído |
+| **M3** | Regressão logística escalar $p(N, B)$ | $\mathcal{N}(\mu, \sigma^2)$ (24 coef.) + $P(v)$ hipergeométrico + convolução exata. | [motor/modelo_tv.py](motor/modelo_tv.py) | `[x]` Concluído |
+| **M4** | Jogo de vazas e trocas cego ao marcador (`HA`) | **PIMC lean em stdlib:** amostragem de $K \in [20, 40]$ mundos compatíveis com falhas de naipe e leilão + *endgame* exato (últimas 3–4 vazas) otimizando diretamente $\mathbf{V}^*(s')$ do DAG. | Hooks de jogo e `Vista` estendida em [motor/sueca_ha.py](motor/sueca_ha.py) + novo `motor/pimc.py` | `[ ]` **Próximo (Fase 2)** |
 
 ---
 
-## 7. Invariantes Metodológicos e Registo de Sementes
+## 5. Eixo II — Alavancas de Regras Candidatas para a v2.0
+
+| Eixo | Diagnóstico Atual | Variantes a Testar (parametrizadas) | Estado |
+|---|---|---|---|
+| **R1. Fim de Partida e Empates** | `V1a` (`maior`) já elimina empates assimétricos, mas ainda restam `32,6%` de empates exatos (ex.: `6–10–10`). | **V1a (`maior`):** já na base comparativa.<br>**V1b (Margem estrita / Prolongamento):** em igualdade exata no topo ≥ 10, jogar ronda(s) extra. | `V1a` `[x]`<br>`V1b` `[ ]` |
+| **R2. Risco / Prémio & *Comeback*** | Perder entrega $2r$ aos rivais e quem fica atrás por 4+ pts só recupera em `3,35%` das partidas. | **V2a (Defesa Amortecida):** defesa recebe $\lceil r/2 \rceil$ ou $\max(1, r-1)$.<br>**V2b (Bónus *Bullseye* `+1`):** *já ativo na App v28* — medir efeito com PIMC.<br>**V2c ("De Mão"):** 0 trocas soma `+1` ao prémio sem subir $B$. | `V2b` na app (não validado)<br>Todos `[ ]` em Python |
+| **R3. *Unlucky Card* ($T > B$)** | Imunidade ao Ás (`-11`) trava contratos `75–85+`. | **V3a (Teto):** $\min(v, 5)$ ou $\lfloor v/2 \rfloor$ quando $T > B$ (*Lucky* intacta).<br>**V3b (Condicional ao trunfo):** só subtrai se não for trunfo.<br>**V3c (Ablação):** sem *Unlucky Card* (controlo). | `[ ]` |
+| **R4. Trunfo/Troca e Mínimo** | Avaliar se subir o piso ou trocar antes do trunfo melhora *Skill Gap* e tensão. | **V4a (Troca antes do trunfo):** com $B_{\min} \in \{50, 55\}$.<br>**V4b (Aposta mínima 50):** mantendo ordem atual. | `[ ]` |
+| **R5. Abertura e "Todos Passam"** | Na v1.0 são sorteados; na App v28 o distribuidor abre e assume `45`. | **V5a (Distribuidor assume `45`):** *já ativo na App v28* — auditar viés posicional.<br>**V5b (Ronda Nula com `+1` acumulado):** nova mão com prémio acrescido. | `V5a` na app (não validado)<br>Todos `[ ]` em Python |
+| **R6. Mecânicas Nascidas na App** | Subir de escalão ao anunciar trunfo, teto `120` e meta `5` (Modo Rápido). | **V6a (Subir no trunfo + teto `120`):** *já ativo na App v28* — medir valor tático vs. complexidade.<br>**V6b (Meta `8` vs `10` vs `5`):** impacto em duração, *Skill Gap* e *Comeback*. | Na app (não validado)<br>Todos `[ ]` em Python |
+
+---
+
+## 6. Critérios Quantitativos de Qualidade de Jogo (KPIs para a v2.0)
+
+| # | KPI | Meta v2.0 | Estado Atual (`3× HA-P2-DAG`, `maior`) | Prioridade |
+|---|---|---|---|---|
+| **1** | **Amplitude do leilão** | `70–80%` (`45–64`), `15–25%` (`65–84`), `2–5%` (`85+`) | **`76,4%` / `20,9%` / `2,7%`** | Cumprido (preservar) |
+| **2** | **Equilíbrio posicional** | `32,5%–34,2%` por lugar em `(0,0,0)` | **`~33,3%`** (auditar `V5a`!) | Cumprido (vigiar na app) |
+| **3** | **Jogo ativo** | "Todos Passam" `< 10%–12%` | **`0,71%`** | Cumprido |
+| **4** | **Prémio à competência (*Skill Gap*)** | Maximizar `Forte > Médio > Fraco` | Forte vence claramente (`Exp. 2.2/2.3`) | Medir com PIMC |
+| **5** | **Potencial de reviravolta (*Comeback Tension*)** | Equidade em `(3, 8, 8)` ≥ **`8%–12%`** | **`2,99%`** (`3,35%` reviravoltas de ≥4 pts) | **PRIORIDADE #1** |
+
+---
+
+## 7. Plano de Execução — Próximas Fases (Via A + Ponte para a Via B)
+
+### Fase 2 — Elevação do Teto Técnico no Jogo da Carta (`Exp. 3.1`) — **A ARRANCAR**
+*Objetivo: Separar limites das regras de limites táticos do `HA` nas trocas e vazas, com um PIMC simples, rápido e 100% em biblioteca padrão (`DEC-03`, `DEC-10`).*
+
+- [x] **Prep 2.0 (Fundações do motor e ponte web):**
+  - [x] Estender `Vista` em [motor/sueca_ha.py](motor/sueca_ha.py) com informação estritamente pública (`pontos`, `desempate`, `leilao`) + testes automáticos de privacidade (`DEC-01`).
+  - [x] Adicionar hooks limpos de decisão de trunfo, descartes e vazas (`politicas_jogo`) preservando determinismo total dos 30+ testes existentes.
+  - [x] Criar [motor/exportar_web.py](motor/exportar_web.py) para gerar `sueca-nuggers-web/app/js/models-data.js` de forma reproduzível a partir de `modelos/*.json`.
+- [ ] **Exp. 3.1a — Protótipo e Calibração do PIMC (`motor/pimc.py`, `seeds 2050–2052`):**
+  - [ ] Amostrador de mundos consistentes com cartas vistas, descartes próprios e falhas de naipe observadas (com opção de ponderação leve pelo histórico público do leilão).
+  - [ ] Avaliação híbrida elegante: **solver exato (alpha-beta)** nas últimas 3–4 vazas + rollout `HA` nas vazas iniciais, otimizando diretamente a equidade de partida $\mathbf{V}^*(s')$ do DAG (em vez de meros pontos de vaza $T$).
+  - [ ] Estender o PIMC à decisão de descartes (troca de 0–3 cartas) e escolha de trunfo.
+- [ ] **Exp. 3.1b — Benchmark Estratificado & Impacto Tático (`seeds 2053–2056`):**
+  - [ ] Medir força de `PIMC` vs. `HA` em partidas completas emparelhadas (`1 PIMC vs 2 HA` e `2 PIMC vs 1 HA`, mantendo licitação fixa `HA-P2-DAG`).
+  - [ ] Simular contratos estratificados (`45`, `55`, `65`, `75`, `85+`) com `3× PIMC` para medir:
+    1. Subida real da taxa de cumprimento em `65–85+`.
+    2. Frequência de *Bullseye* deliberado no ataque e de sabotagem anti-*Bullseye* na defesa (testando também com `+1` *Bullseye* da app!).
+    3. Comportamento espontâneo no **dilema defensivo `4–8–9`** sob `--desempate maior`.
+  - [ ] Recalibrar o preditor $P(T, v)$ (`modelo_tv.py`) com os dados gerados pelo PIMC.
+
+### Fase 3 — Auditoria das Regras da App & Seleção Científica da v2.0 (`Exp. 3.2`)
+*Objetivo: Auditar as regras já vivas na App v28 (`V1a`, `V2b`, `V5a`, `V6a/b`) lado a lado com as variantes `R1–R5`, resolver o défice de Comeback Tension (KPI #5) e congelar o **Regulamento v2.0**.*
+
+- [ ] **Exp. 3.2a — Auditoria Rápida no DAG (Pacote App v28 + Varridela `R1–R6`, `seeds 2060–2063`):**
+  - [ ] Parametrizar `motor/sueca_ha.py` e `motor/dag_equilibrio.py` para suportar `bonus_bullseye`, `todos_passam` (`sorteio` vs `distribuidor`), `subir_trunfo`, `defesa_amortecida`, `teto_unlucky`, `min_aposta` e `meta`.
+  - [ ] Avaliar rapidamente sobre o banco `(T, v)`: (1) **v1.0 + `maior`**, (2) **Pacote App v28** (`maior` + `V2b` + `V5a` + `V6a`), e (3) variantes focadas em **KPI #5 (*Comeback Tension*)**: `V2a`, `V2c`, `V3a`, `V4a/b`, `V1b`, `V5b`.
+  - [ ] Emitir **Relatório de Feedback para a Web App** indicando o que funciona bem na v28 e o que cria distorções (ex.: viés posicional ou empates excessivos).
+- [ ] **Exp. 3.2b — Validação Final do Top 3 com PIMC Completo (`seeds 2064–2069`):**
+  - [ ] Simular o Top 3 de combinações de regras com agentes PIMC em semente virgem e pontuar todos os 5 KPIs.
+  - [ ] Congelar o **Regulamento Oficial Sueca Nuggers v2.0** e sincronizar `docs/regulamento/`, `motor/`, `app/js/engine.js` e `models-data.js` (via `motor/exportar_web.py`).
+
+### Fase 4 — Equilíbrio de Leilão (MCCFR) e Destilação para Humanos (`Exp. 4.1`)
+*Objetivo: Aproximar o Equilíbrio de Nash da v2.0 (incluindo bluffs e slow-play nas 5,55% de reentradas) e transformar o resultado num guia de bolso e motor de coaching para a app.*
+
+- [ ] **Exp. 4.1a — MCCFR compacto no leilão v2.0 (`seeds 2070–2074`):**
+  - [ ] Resolver o leilão com reentradas via MCCFR sobre abstração limpa de mão/marcador e medir *NashConv* (explorabilidade).
+- [ ] **Exp. 4.1b — Destilação Humana & Integração no Coach da App (`seeds 2075–2079`):**
+  - [ ] Extrair fórmula simples de mão ($N_{\text{humano}}$) + matriz `3 × 3` de marcador retendo **85%–90%** do ganho do agente ótimo.
+  - [ ] Alimentar diretamente a Web App: melhorar o avaliador pós-jogo (`review.js`), gerar novos `puzzles.js` temáticos e atualizar o guia estratégico / Artigo v3.
+
+### Fase 5 (Contínua · Via B) — Telemetria Humana e Ciclo de Produto
+*Objetivo: Usar a Web App v28+ como laboratório empírico contínuo com jogadores reais.*
+
+- [ ] **Exp. 5.1 — Análise de Partidas Humanas (`exportJSONL`, `seeds 2080–2089`):**
+  - [ ] Criar script de ingestão em `experiencias/` para analisar registos `.jsonl` exportados da Web App (`versao: "web-1.0"`).
+  - [ ] Medir duração real das partidas (meta `10` vs `8` vs Modo Rápido `5`), erros cognitivos humanos mais frequentes face ao bot ótimo e perceção da *Lucky/Unlucky Card* e do *Bullseye +1*.
+  - [ ] Fechar o ciclo: devolver descobertas empíricas à Via A (regras/modelos) e à Via B (dicas, balanceamento e UX).
+
+---
+
+## 8. Invariantes Metodológicos e Registo de Sementes
 
 ### Regras de Higiene Experimental
-1. **Privacidade estrita:** Nenhum agente pode ler mãos alheias, descartes de terceiros, cartas do monte ou sementes do gerador.
-2. **Isolamento de fatores:** Nunca alterar simultaneamente a força do agente de jogo e uma regra do jogo na mesma comparação sem o respetivo controlo fatorial.
-3. **Emparelhamento e criação exclusiva:** Usar distribuições comuns por índice/lugar com rotações completas (6 permutações em mesas heterogéneas), bootstrap por índice de distribuição e escrita exclusiva (`open(..., "x")`) nos ficheiros de resultados.
+1. **Privacidade estrita (`DEC-01`):** Nenhum agente pode ler mãos alheias, descartes de terceiros, cartas do monte ou sementes do gerador.
+2. **Isolamento de fatores (`DEC-07`):** Nunca alterar simultaneamente a força do agente de jogo e uma regra do jogo na mesma comparação sem o respetivo controlo fatorial.
+3. **Emparelhamento e criação exclusiva (`DEC-02`):** Distribuições comuns emparelhadas, 6 permutações em mesas heterogéneas, bootstrap agrupado por distribuição e escrita exclusiva (`open(..., "x")`).
+4. **Simplicidade e transparência (`DEC-03`, `DEC-10`):** Núcleo em Python 3.10+ stdlib e modelos interpretáveis exportáveis para `sueca-nuggers-web/app/js/models-data.js`.
 
 ### Registo de Sementes (Prevenção de Reutilização)
 
@@ -153,12 +176,12 @@ Qualquer variante candidata na Fase 3 será avaliada face à v1.0 segundo cinco 
 | `2029`–`2033` | Exp. 1.2 — Treino (`2029`), validação (`2030`), avaliação (`2031`), contrafactual (`2032`) e demo (`2033`) | Usadas |
 | `2034`–`2037` | Exp. 1.3 — Grelha (`2034`), passe (`2035`), 50k naturais (`2036`) e comparação 15k (`2037`) | Usadas |
 | `2038` | Exp. 1.4 — Comparação parametrizada `--desempate todos` vs. `maior` (`resultados_desempate.json`) | Usada |
-| `2039` | Exp. 1.5 (Fase 0) — Base em autojogo `3× HA-P` (`100 000` partidas emparelhadas, `resultados_base_hap.json`) | Usada |
-| `2040`–`2041` | Exp. 2.1 (Fase 1) — Banco `(T, v)` de 10 000 distribuições (`2040`) e avaliação fora da amostra `HA-DAG` (`2041`) | Usadas |
-| `2042`–`2044` | Exp. 2.2 (Fase 1) — Treino (`2042`), validação (`2043`) e avaliação fora da amostra `HA-P2` / `HA-P2-DAG` (`2044`) | Usadas |
-| `2045` | Exp. 2.3 (Fase 1 / Artigo v2) — Anatomia de partidas em equilíbrio e comparação de 7 estilos (`resultados_anatomia.json`) | Usada |
+| `2039` | Exp. 1.5 (Fase 0) — Base em autojogo `3× HA-P` (`100 000` partidas emparelhadas) | Usada |
+| `2040`–`2041` | Exp. 2.1 (Fase 1) — Banco `(T, v)` de 10 000 deals (`2040`) e avaliação `HA-DAG` (`2041`) | Usadas |
+| `2042`–`2044` | Exp. 2.2 (Fase 1) — Treino (`2042`), validação (`2043`) e avaliação `HA-P2` / `HA-P2-DAG` (`2044`) | Usadas |
+| `2045` | Exp. 2.3 (Fase 1 / Artigo v2) — Anatomia de partidas em equilíbrio e 7 estilos (`resultados_anatomia.json`) | Usada |
 | `2046`–`2049` | *Reservadas* — Margem livre da Fase 1 | Livre |
-| `2050`–`2059` | *Reservadas* — Fase 2 (Exp. 3.1 PIMC / ISMCTS) | Livre |
-| `2060`–`2069` | *Reservadas* — Fase 3 (Exp. 3.2 Otimização de Regras v2.0) | Livre |
-| `2070`–`2079` | *Reservadas* — Fase 4 (Exp. 4.1 MCCFR e Destilação Humana) | Livre |
-| `2080`–`2089` | *Reservadas* — Fase 5 (Exp. 5.1 Ensaios e Benchmarks Humanos) | Livre |
+| `2050`–`2059` | *Reservadas* — Fase 2 (`Exp. 3.1` PIMC consciente do marcador) | Livre |
+| `2060`–`2069` | *Reservadas* — Fase 3 (`Exp. 3.2` Auditoria App v28 + Otimização v2.0) | Livre |
+| `2070`–`2079` | *Reservadas* — Fase 4 (`Exp. 4.1` MCCFR e Destilação Humana) | Livre |
+| `2080`–`2089` | *Reservadas* — Fase 5 (`Exp. 5.1` Telemetria e Benchmarks Humanos) | Livre |

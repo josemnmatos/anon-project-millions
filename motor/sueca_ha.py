@@ -97,6 +97,10 @@ class Vista:
     jogadas: tuple = ()  # vazas anteriores, por ordem, em grupos de três
     total: int = 0
     descartes: tuple = ()  # só os do próprio jogador
+    pontos: tuple = (0, 0, 0)  # marcador público (A, B, C) antes da ronda
+    desempate: str = "todos"
+    leilao: tuple = ()  # histórico público ((jogador, aposta_ou_None), ...)
+    trocas: int = 0  # número público de cartas trocadas no monte
 
     def memoria(self):
         vistas = set(self.mao + self.descartes)
@@ -108,6 +112,18 @@ class Vista:
             elif c[1] != saida:
                 falhas[j].add(saida)
         return tuple(c for c in BARALHO if c not in vistas), falhas
+
+
+@dataclass(frozen=True)
+class VistaTroca:
+    """Informação privada/pública disponível ao apostador para trunfo e trocas."""
+    eu: str
+    mao: tuple
+    aposta: int
+    tr: str | None = None
+    pontos: tuple = (0, 0, 0)
+    desempate: str = "todos"
+    leilao: tuple = ()
 
 
 def avaliar(mao, tr):
@@ -376,19 +392,39 @@ def distribuir(chave, d):
     return rngs, baralho, abre, sorteado, maos
 
 
-def ronda(chave, d, pontos, agentes, politicas=None):
+def _hook_jogo(politicas_jogo, tipo, nome):
+    """Obtém um hook opcional ('escolher_trunfo', 'escolher_descartes', 'jogar')."""
+    if not politicas_jogo or tipo not in politicas_jogo:
+        return None
+    alvo = politicas_jogo[tipo]
+    if isinstance(alvo, dict):
+        return alvo.get(nome)
+    return getattr(alvo, nome, None)
+
+
+def ronda(chave, d, pontos, agentes, politicas=None, desempate="todos", politicas_jogo=None):
     rngs, baralho, abre, sorteado, maos = distribuir(chave, d)
     iniciais = {j: tuple(m) for j, m in maos.items()}
-    heuristicos = PERFIS.keys() | (politicas or {}).keys()
+    heuristicos = PERFIS.keys() | (politicas or {}).keys() | (politicas_jogo or {}).keys()
     notas = {j: planos(m) for j, m in iniciais.items() if agentes[j] in heuristicos}
     a, b, hist, forcada = leilao(abre, sorteado, agentes, pontos, notas, rngs, politicas, maos=iniciais)
+    pontos_pub = tuple(pontos[x] for x in JOGADORES)
+    leilao_pub = tuple((h["jogador"], h["aposta"]) for h in hist)
     if agentes[a] in heuristicos:
-        tr = escolher_trunfo(iniciais[a])
-        ds = escolher_descartes(iniciais[a], tr)
+        fn_tr = _hook_jogo(politicas_jogo, agentes[a], "escolher_trunfo")
+        fn_ds = _hook_jogo(politicas_jogo, agentes[a], "escolher_descartes")
+        if fn_tr is not None:
+            tr = fn_tr(VistaTroca(a, iniciais[a], b, None, pontos_pub, desempate, leilao_pub))
+        else:
+            tr = escolher_trunfo(iniciais[a])
+        if fn_ds is not None:
+            ds = tuple(fn_ds(VistaTroca(a, iniciais[a], b, tr, pontos_pub, desempate, leilao_pub)))
+        else:
+            ds = escolher_descartes(iniciais[a], tr)
     else:
         tr = rngs[a].choice(NAIPES)
         ds = tuple(rngs[a].sample(maos[a], rngs[a].randrange(4)))
-    if tr not in NAIPES or len(ds) > 3 or len(set(ds)) != len(ds):
+    if tr not in NAIPES or len(ds) > 3 or len(set(ds)) != len(ds) or any(c not in maos[a] for c in ds):
         raise ValueError("Trunfo ou troca ilegal")
     for c in ds:
         maos[a].remove(c)
@@ -400,9 +436,14 @@ def ronda(chave, d, pontos, agentes, politicas=None):
         for _ in range(3):
             ops = legais(maos[j], mesa)
             if agentes[j] in heuristicos:
-                v = Vista(j, tuple(maos[j]), a, b, tr, mesa, jogadas,
-                          t, ds if j == a else ())
-                c, motivo = jogar(v)
+                v = Vista(
+                    j, tuple(maos[j]), a, b, tr, mesa, jogadas,
+                    t, ds if j == a else (),
+                    pontos=pontos_pub, desempate=desempate,
+                    leilao=leilao_pub, trocas=len(ds),
+                )
+                fn_jogar = _hook_jogo(politicas_jogo, agentes[j], "jogar")
+                c, motivo = fn_jogar(v) if fn_jogar is not None else jogar(v)
             else:
                 c, motivo = rngs[j].choice(ops), "sorteio entre cartas legais"
             if c not in ops:
@@ -425,14 +466,15 @@ def ronda(chave, d, pontos, agentes, politicas=None):
                 premio=premio(b), antes=pontos, depois=marcar(pontos, a, b, ganhou))
 
 
-def partida(seed, i, agentes, registo=None, politicas=None, desempate="todos"):
+def partida(seed, i, agentes, registo=None, politicas=None, desempate="todos", politicas_jogo=None):
     if desempate not in DESEMPATES:
         raise ValueError("Regra de desempate inválida")
     chave = f"{seed}/{i}"
     d = random.Random(chave).choice(JOGADORES)
     pontos, rondas = dict.fromkeys(JOGADORES, 0), []
     for r in range(1, 29):
-        dados = ronda(f"{chave}/{r}", d, pontos, agentes, politicas)
+        dados = ronda(f"{chave}/{r}", d, pontos, agentes, politicas,
+                      desempate=desempate, politicas_jogo=politicas_jogo)
         if registo is not None:
             print(json.dumps(dict(versao=VERSAO, partida=i, ronda=r, **dados),
                              ensure_ascii=False), file=registo)
@@ -445,8 +487,8 @@ def partida(seed, i, agentes, registo=None, politicas=None, desempate="todos"):
     raise RuntimeError("Partida com mais de 28 rondas")
 
 
-def simular(n, seed, tipos, registo=None, rodar=False, politicas=None, desempate="todos"):
-    validos = set(TIPOS) | (politicas or {}).keys()
+def simular(n, seed, tipos, registo=None, rodar=False, politicas=None, desempate="todos", politicas_jogo=None):
+    validos = set(TIPOS) | (politicas or {}).keys() | (politicas_jogo or {}).keys()
     if n < 1 or len(tipos) != 3 or any(t not in validos for t in tipos):
         raise ValueError("Indique um número positivo de partidas e três políticas válidas.")
     if desempate not in DESEMPATES:
@@ -457,7 +499,8 @@ def simular(n, seed, tipos, registo=None, rodar=False, politicas=None, desempate
     for i in range(1, n+1):
         for desloc in range(3 if rodar else 1):
             agentes = dict(zip(JOGADORES, tipos[desloc:]+tipos[:desloc]))
-            vs, rs = partida(seed, i, agentes, registo, politicas, desempate=desempate)
+            vs, rs = partida(seed, i, agentes, registo, politicas,
+                             desempate=desempate, politicas_jogo=politicas_jogo)
             resultados[vs] += 1
             presencas.update(agentes.values())
             for j in vs:

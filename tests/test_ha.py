@@ -388,6 +388,68 @@ class TestHA(unittest.TestCase):
             self.assertIn(v.posicao, (0, 1, 2))
             self.assertFalse(any(hasattr(v, attr) for attr in ("monte", "maos", "notas", "teto", "chave")))
 
+    def test_vista_publica_fase2_e_privacidade(self):
+        pts = dict(A=4, B=8, C=9)
+        with patch.object(s, "jogar", wraps=s.jogar) as observado:
+            d = s.ronda("42/7/3", "B", pts, dict.fromkeys("ABC", "HA"), desempate="maior")
+        self.assertEqual(observado.call_count, 30)
+        leilao_esperado = tuple((h["jogador"], h["aposta"]) for h in d["leilao"])
+        for chamada in observado.call_args_list:
+            v = chamada.args[0]
+            self.assertEqual(v.pontos, (4, 8, 9))
+            self.assertEqual(v.desempate, "maior")
+            self.assertEqual(v.leilao, leilao_esperado)
+            self.assertEqual(v.trocas, len(d["descarte"]))
+            self.assertFalse(
+                any(hasattr(v, attr) for attr in ("monte", "maos", "notas", "teto", "chave", "recebidas"))
+            )
+
+    def test_politicas_jogo_hooks_e_validacao(self):
+        vistas_tr = []
+        vistas_ds = []
+        vistas_jg = []
+
+        class HookEspelho:
+            def escolher_trunfo(self, vt):
+                vistas_tr.append(vt)
+                return s.escolher_trunfo(vt.mao)
+
+            def escolher_descartes(self, vt):
+                vistas_ds.append(vt)
+                return s.escolher_descartes(vt.mao, vt.tr)
+
+            def jogar(self, v):
+                vistas_jg.append(v)
+                return s.jogar(v)
+
+        base = s.simular(4, 99, ["HA-B", "HA-B", "HA-B"], desempate="maior")
+        com_hook = s.simular(
+            4, 99, ["HA-B", "HA-B", "HA-B"],
+            desempate="maior", politicas_jogo={"HA-B": HookEspelho()},
+        )
+        self.assertEqual(base, com_hook)
+        self.assertGreater(len(vistas_tr), 0)
+        self.assertEqual(len(vistas_tr), len(vistas_ds))
+        self.assertGreater(len(vistas_jg), 0)
+        for vt in vistas_tr + vistas_ds:
+            self.assertEqual(vt.desempate, "maior")
+            self.assertEqual(len(vt.mao), 10)
+            self.assertFalse(any(hasattr(vt, a) for a in ("monte", "maos", "notas", "teto", "chave")))
+
+        # Descarte ilegal (carta que não está na mão) deve ser rejeitado
+        hook_ilegal = {"HA-B": {"escolher_descartes": lambda vt: ("XX",)}}
+        with self.assertRaises(ValueError):
+            s.ronda("42/1/1", "C", self.zero, dict.fromkeys("ABC", "HA-B"), politicas_jogo=hook_ilegal)
+
+    def test_exportar_web_sincronizado(self):
+        import exportar_web as ew
+
+        if not ew.DESTINO_WEB.exists():
+            self.skipTest("models-data.js não presente")
+        bundle = ew.construir_bundle()
+        self.assertEqual(set(bundle.keys()), {"dag_todos", "dag_maior", "tv"})
+        self.assertEqual(ew.ler_bundle_js(), bundle)
+
 
 if __name__ == "__main__":
     unittest.main()

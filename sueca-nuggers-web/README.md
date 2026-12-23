@@ -1,8 +1,10 @@
-# Sueca Nuggers — Web App (Online + Practice Mode)
+# Sueca Nuggers — Web App (Online + Practice Mode + PWA)
 
-Web app responsiva (PC e telemóvel) para jogar **Sueca Nuggers** online entre amigos ou em *Practice Mode* contra os bots oficiais treinados no repositório `anon-project-millions`.
+Web app responsiva e instalável (PWA, PC e telemóvel) para jogar **Sueca Nuggers** online entre amigos ou em *Practice Mode* offline contra os bots oficiais treinados na via de investigação do repositório (`motor/`, `modelos/`).
 
-Funciona **sem backend obrigatório, sem build e sem dependências externas de CDN** (HTML/CSS/JS puro + cliente MQTT 3.1.1 nativo sobre WebSocket seguro WSS com failover automático entre 3 brokers).
+Funciona **sem build step e sem dependências externas de CDN** (HTML/CSS/JS puro + cliente MQTT 3.1.1 nativo sobre WebSocket seguro WSS com failover automático entre 3 brokers + sincronização opcional de contas e presença via Supabase em `cloud.js`).
+
+> **Arquitetura em duas vias (`DEC-11`):** Esta pasta constitui a **Via B (Web App)** do projeto, evoluindo em paralelo com a **Via A (Investigação em `motor/` e `experiencias/`)**. Os resultados da investigação informam as decisões oficiais de regras (v2.0), o *coaching* pós-jogo e os pesos dos bots (`app/js/models-data.js`, gerados via `python -B motor/exportar_web.py`). Ver a **Matriz de Paridade de Regras** em [../ROADMAP.md](../ROADMAP.md).
 
 ---
 
@@ -10,28 +12,35 @@ Funciona **sem backend obrigatório, sem build e sem dependências externas de C
 
 ```text
 sueca-nuggers-web/
-├── app/                         # ★ Pasta publicável (Netlify Drop / GitHub Pages)
+├── app/                         # ★ Pasta publicável (Vercel / Netlify / Cloudflare Pages)
 │   ├── index.html               # Entrada principal (Menu, Lobby Online, Mesa, Modais)
+│   ├── manifest.webmanifest     # Manifesto PWA instalável
+│   ├── sw.js                    # Service Worker offline (cache sueca-nuggers-vN)
+│   ├── icons/                   # Ícones PWA (192×192, 512×512)
 │   ├── css/styles.css           # Disposição responsiva (PC e telemóvel)
 │   ├── css/pixel.css            # Estilo pixel/indie, por cima do styles.css
 │   └── js/
-│       ├── models-data.js       # Pesos treinados (modelo_tv_hap2 + DAG maior/todos)
-│       ├── engine.js            # Motor autoritativo das regras (port de motor/sueca_ha.py)
+│       ├── models-data.js       # Pesos treinados (exportados por motor/exportar_web.py)
+│       ├── engine.js            # Motor autoritativo das regras (base sueca_ha.py + regras app + Arcade)
 │       ├── bots.js              # Bots oficiais: HA-P2-DAG, HA-DAG, HA-B, HA-C, HA-A
-│       ├── net.js               # Practice local + Multiplayer MQTT/WSS (host-authoritative)
+│       ├── review.js            # Revisão pós-jogo estilo Chess.com + gráfico de probabilidade
+│       ├── puzzles.js           # Puzzles diários e treino relâmpago
+│       ├── net.js               # Practice local + Multiplayer MQTT/WSS (host-authoritative + ECDH)
 │       ├── look.js              # Preferências, pixel art das cartas, versos e mesas animadas
 │       ├── audio.js             # Músicas e efeitos sonoros (sintetizados, sem ficheiros)
 │       ├── ui.js                # Controlador da interface e animações
 │       ├── brawl-art.js         # Figuras do baralho secreto (SVG cartoon)
-│       ├── chat.js              # Conversa na sala de espera
+│       ├── chat.js              # Conversa cifrada na sala de espera
 │       ├── customize.js         # Janela "Personalizar"
 │       ├── falas.js             # Catálogo e deck de falas (teclas 1 a 8)
 │       ├── i18n.js              # Dicionário português-inglês
-│       ├── conquistas.js        # Catálogo e regras das conquistas
-│       ├── amigos.js            # Amigos e estado online (MQTT, cifrado com o código de amigo)
-│       ├── conta.js             # Contas locais, vitórias, histórico e janela da conta
+│       ├── conquistas.js        # Catálogo e regras das 40+ conquistas
+│       ├── amigos.js            # Amigos, convites e estado online (Supabase + MQTT cifrado)
+│       ├── cloud.js             # Contas na nuvem e presença via Supabase (PostgREST + RLS)
+│       ├── conta.js             # Contas locais/nuvem, vitórias, histórico, Noite de Sueca e palpites
 │       └── perfil.js            # Perfil dos outros jogadores: conquistas, amizade, silenciar, tirar da mesa
-├── verify.html                  # Suite de testes automáticos (port de tests/test_ha.py)
+├── verify.html                  # Suite de testes automáticos JS
+├── serve.ps1                    # Servidor local rápido em PowerShell
 ├── COMO_JOGAR_E_PUBLICAR.md     # Guia simples para publicar grátis online
 └── README.md                    # Este ficheiro
 ```
@@ -50,12 +59,11 @@ sueca-nuggers-web/
 
 - **Privacidade estrita:** `MatchController.getSanitizedView(viewerSeat)` em `app/js/engine.js` nunca expõe mãos adversárias nem cartas ocultas do monte aos clientes convidados; por defeito `showPoints = false` (pontos das vazas ocultos durante a ronda, como na sueca de mesa).
 - **Compatibilidade com `file://`:** Os scripts usam `<script src="...">` clássicos (em vez de ES modules) para que qualquer pessoa possa abrir `app/index.html` diretamente sem CORS nem build step.
-- **Atualizar pesos dos bots:** `app/js/models-data.js` contém os campos essenciais de `modelos/modelo_tv_hap2.json`, `modelos/modelo_dag_maior.json` e `modelos/modelo_dag_todos.json` (sem `diagnostico`, ~24 KB).
-- **Cache ao publicar:** `app/index.html` carrega o CSS e o JS com `?v=17`. Sempre que publicarem alterações, aumentem esse número em todos os ficheiros; senão, quem já visitou o site pode ficar com ficheiros antigos.
+- **Atualizar pesos dos bots (ponte Investigação → App):** `app/js/models-data.js` é gerado a partir de `modelos/modelo_tv_hap2.json`, `modelos/modelo_dag_maior.json` e `modelos/modelo_dag_todos.json` (sem `diagnostico`, ~24 KB) através de `python -B motor/exportar_web.py`.
+- **Cache e PWA ao publicar:** `app/index.html` e `app/sw.js` usam um parâmetro `?v=N` (e `CACHE_NAME = "sueca-nuggers-vN"`). Sempre que publicarem alterações, aumentem esse número em todos os ficheiros de `index.html` e `sw.js` em sincronia; senão, quem já instalou a PWA pode ficar com ficheiros antigos em cache.
 - **Juntar cores, padrões ou músicas:** basta acrescentar uma entrada em `TABLE_COLORS`, `BACK_COLORS` ou `PAPERS` (`look.js`), ou em `TRACKS` (`audio.js`); aparecem sozinhas na janela Personalizar. As escolhas ficam em `localStorage`, por jogador.
 - **Retomar partidas:** o treino é guardado em `localStorage` a cada jogada (`MatchController.restore` em `engine.js`). Online, um convidado que recarregue a página volta à sua cadeira; se o anfitrião sair, a sala fecha.
-- **Contas:** não há servidor, por isso as contas e o histórico vivem no `localStorage` de cada browser (palavra-passe só como hash PBKDF2). Para sincronizar entre aparelhos é preciso um serviço externo; basta trocar `readAll`/`writeAll` e `submit` em `conta.js`.
-- **Levar a conta para outro lado:** cada browser e cada endereço (site, ficheiro no PC) tem as suas contas. "Guardar uma cópia" e "Carregar uma cópia" juntam as duas sem perder nada (`mergeAccounts` em `conta.js`). O nome só é único dentro do mesmo browser; ser único para toda a gente exige servidor. Não mudem o nome das chaves do `localStorage`: é o que mantém os dados de quem já joga.
+- **Contas (Local + Nuvem Supabase):** As contas funcionam offline em `localStorage` (hash PBKDF2) e sincronizam opcionalmente com Supabase (`cloud.js`, tabelas `player_accounts` e `friend_presence` protegidas por RLS). Nota: o login usa emails sintéticos derivados do nome de utilizador sem envio de email, pelo que não existe recuperação automática de palavra-passe. "Guardar/Carregar cópia" (`mergeAccounts` em `conta.js`) mantém portabilidade manual. Não mudem os nomes das chaves do `localStorage`.
 - **Línguas:** `i18n.js` tem o dicionário português-inglês. Textos novos escrevem-se em português dentro de `T("...")` e juntam-se ao dicionário; o que lá não estiver aparece em português. Na rede viaja sempre o português.
 - **Conquistas:** cada uma é uma entrada em `LIST` (`conquistas.js`); as de carreira usam o histórico já guardado, as outras são avaliadas no fim de cada vaza, ronda ou partida.
 - **Amigos:** não há servidor nem base de dados. O código de amigo de cada conta gera o tópico e a chave que cifra a presença; quem tem o código consegue ver essa pessoa online. Os pedidos só chegam com os dois ligados ao mesmo tempo (são reenviados sozinhos). Na sala, o anfitrião pode convidar os amigos online (mensagem `INV` com o código da sala). A ligação só existe depois de a pessoa abrir a página Amigos pela primeira vez.
