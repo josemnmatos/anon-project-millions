@@ -932,6 +932,19 @@
         }, { practiceReview: { avgPerformance: 95, blunders: 0 } }).includes("grandmaster"), "Grandmaster");
       });
 
+      test("test_chat_de_texto_funciona_durante_a_partida_online", () => {
+        const { sm } = sala();
+        const recebidas = [];
+        sm.cb.onChat = (seat, text, name) => recebidas.push([seat, text, name || ""]);
+        sm.cipher = { key: true, seal: () => Promise.resolve("enc") };
+        sm.startOnlineMatch();
+        assert(!!sm.match, "partida online a decorrer");
+        sm._postChat("A", "Bora malta!");
+        sm._postChat("SPEC", "Estou a torcer!", "Diogo");
+        assertEq(recebidas, [["A", "Bora malta!", ""], ["SPEC", "Estou a torcer!", "Diogo"]], "chat ativo a meio do jogo e para espectadores");
+        sm.destroy(true);
+      });
+
       const sumEl = document.getElementById("summary");
       sumEl.className = failed === 0 ? "pass" : "fail";
       sumEl.textContent = (failed === 0 ? "TUDO PASSOU: " : "FALHAS: ") + passed + " passaram, " + failed + " falharam.";

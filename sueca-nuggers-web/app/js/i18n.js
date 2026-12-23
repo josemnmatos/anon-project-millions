@@ -802,7 +802,10 @@
     "Sendo tu o apostador, acaba a ronda com menos de 20 pontos ou 0 vazas": "As the bidder, finish the round with under 20 points or 0 tricks",
     "Acaba uma partida com 0 pontos no marcador final": "Finish a match with 0 points on the scoreboard",
     "Pato": "Sitting Duck",
-    "Sendo forçado a jogar no mínimo porque ninguém apostou, ainda assim falhas": "Forced to play at the minimum because everyone passed, and still fail"
+    "Sendo forçado a jogar no mínimo porque ninguém apostou, ainda assim falhas": "Forced to play at the minimum because everyone passed, and still fail",
+    "Conversa da Mesa": "Table Chat",
+    "Chat de texto da mesa": "In-game text chat",
+    "Espectador": "Spectator"
   };
 
   // Erros do motor que levam nomes ou números pelo meio

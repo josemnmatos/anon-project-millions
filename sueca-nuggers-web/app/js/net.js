@@ -1166,7 +1166,7 @@
       } catch (_) {}
     }
 
-    // --- Conversa da sala (só antes de a partida começar, para ninguém combinar jogadas) ---
+    // --- Conversa da sala (no lobby e durante a partida online, cifrada AES-GCM) ---
 
     chatReady() {
       return !!(this.cipher && this.cipher.key);
@@ -1187,18 +1187,20 @@
       return true;
     }
 
-    /** Anfitrião: mostra a mensagem e reenvia-a a toda a sala. */
-    _postChat(seat, raw) {
+    /** Anfitrião: mostra a mensagem e reenvia-a a toda a sala (jogadores + espectadores). */
+    _postChat(seat, raw, senderName) {
       const text = typeof raw === "string" ? raw.trim().slice(0, CHAT_MAX) : "";
-      if (!text || this.match) return;
+      if (!text) return;
+      const rateKey = seat === "SPEC" ? "SPEC:" + (senderName || "") : seat;
       const now = Date.now();
-      const recent = (this._chatTimes[seat] || []).filter((t) => now - t < 6000);
+      const recent = (this._chatTimes[rateKey] || []).filter((t) => now - t < 6000);
       if (recent.length >= 5) return;
-      this._chatTimes[seat] = recent.concat(now);
-      if (this.cb.onChat) this.cb.onChat(seat, text);
+      this._chatTimes[rateKey] = recent.concat(now);
+      if (this.cb.onChat) this.cb.onChat(seat, text, senderName || "");
       const mqtt = this.mqtt;
       const topic = this._topic("room");
-      this.cipher.seal({ seat, text }).then((data) => mqtt.publish(topic, { type: "CHAT", data })).catch(() => {});
+      const payload = senderName ? { seat, text, name: senderName } : { seat, text };
+      this.cipher.seal(payload).then((data) => mqtt.publish(topic, { type: "CHAT", data })).catch(() => {});
     }
 
     async _sendChatKey(guestClientId, pub) {
@@ -1206,7 +1208,9 @@
       if (!cipher || !cipher.key || typeof pub !== "string") return;
       try {
         const box = await cipher.wrapFor(pub);
-        if (cipher !== this.cipher || !this._seatForClientId(guestClientId)) return;
+        const isSeated = !!this._seatForClientId(guestClientId);
+        const isSpec = this.spectators.some((sp) => sp.clientId === guestClientId);
+        if (cipher !== this.cipher || (!isSeated && !isSpec)) return;
         this.mqtt.publish(this._topic("to/" + guestClientId), { type: "CHAT_KEY", pub: box.pub, data: box.data });
       } catch (_) {}
     }
@@ -1229,8 +1233,8 @@
           if (this.cb.onProfiles) this.cb.onProfiles();
           return;
         }
-        if (E.JOGADORES.includes(body.seat) && typeof body.text === "string" && this.cb.onChat) {
-          this.cb.onChat(body.seat, body.text.slice(0, CHAT_MAX));
+        if ((E.JOGADORES.includes(body.seat) || body.seat === "SPEC") && typeof body.text === "string" && this.cb.onChat) {
+          this.cb.onChat(body.seat, body.text.slice(0, CHAT_MAX), typeof body.name === "string" ? body.name.slice(0, 18) : "");
         }
       } catch (_) {}
     }
@@ -1562,6 +1566,9 @@
             });
           } else if (msg.type === "EMOTE") {
             this._broadcastEmote("SPEC", sp.name + ": " + String(msg.text || "").slice(0, 30));
+          } else if (msg.type === "CHAT" && this.cipher) {
+            const cipher = this.cipher;
+            cipher.open(msg.data).then((text) => { if (cipher === this.cipher) this._postChat("SPEC", text, sp.name); }).catch(() => {});
           } else if (msg.type === "SPEC_GUESS") {
             if ((msg.guess === "WIN" || msg.guess === "FAIL") && this._canSpectatorGuess()) {
               sp.guess = msg.guess;

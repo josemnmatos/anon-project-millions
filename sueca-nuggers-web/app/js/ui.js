@@ -655,7 +655,9 @@
     UI.lastResolutionKey = null;
     UI.dealtRound = null;
     A.setMood("normal");
-    for (const id of ["modal-round-end", "modal-last-trick", "modal-sheet", "modal-review"]) $(id).classList.add("hidden");
+    for (const id of ["modal-round-end", "modal-last-trick", "modal-sheet", "modal-review", "modal-table-chat"]) {
+      if ($(id)) $(id).classList.add("hidden");
+    }
     renderResumePanel();
     showScreen("home");
   }
@@ -975,7 +977,8 @@
     renderMyMeta(state);
     renderMyHand(state);
 
-    // 7. Modal de fim de ronda / partida
+    // 7. Chat da mesa (online) e Modal de fim de ronda / partida
+    if (global.SuecaChat) global.SuecaChat.render(state);
     if (state.phase === "ROUND_END" || state.phase === "MATCH_END") {
       renderResolutionModal(state);
     } else {
@@ -1751,7 +1754,7 @@
     const isLucky = res.tipo === "Lucky";
     const iAmBettor = res.apostador === state.viewerSeat;
 
-    box.className = "modal-card resolution-modal"; // a cor do tema só entra depois dos números
+    box.className = "modal-card resolution-modal" + (isMatchEnd ? " is-match-end" : ""); // a cor do tema só entra depois dos números
 
     const badgeCls = isBullseye ? "bullseye" : isLucky ? "lucky" : "unlucky";
     const badgeText = isBullseye
@@ -1968,7 +1971,7 @@
         "</div>" +
         '<div class="pack-stakes-callout">' + escapeHtml(stakesCalloutText(res)) + "</div>" +
       "</div>" +
-      '<div class="pack-stage" id="pack-stage">' +
+      '<div class="pack-stage intro-active" id="pack-stage">' +
         '<div class="pack-rays"></div>' +
         '<div class="pack-shockwave" id="pack-shockwave"></div>' +
         '<div class="pack-flash" id="pack-flash"></div>' +
@@ -2014,12 +2017,14 @@
     const endIntro = () => {
       showStakes();
       $("stakes-intro").classList.add("done");
+      if (stageEl) stageEl.classList.remove("intro-active");
     };
 
     let revealedDone = false;
     const finishReveal = () => {
       if (revealedDone) return;
       revealedDone = true;
+      box.classList.add("reveal-done");
       UI.revealedKey = key;
       if (UI.state && UI.state.resolution) renderTable(UI.state);
       clearPackTimers();
@@ -2114,6 +2119,8 @@
       const m = rankMeta(card);
       if (stageEl) stageEl.classList.add("dim-card");
       if (overlayEl) {
+        overlayEl.innerHTML = "";
+        void overlayEl.offsetWidth;
         overlayEl.innerHTML =
           '<div class="fifa-beat">' +
             '<div class="fifa-beat-symbol ' + (m.suit.color === "red" ? "suit-red" : "suit-black") + '">' + L.suitSvg(card[1]) + "</div>" +
@@ -2125,6 +2132,8 @@
     const showRankBeat = (card, tag) => {
       const m = rankMeta(card);
       if (overlayEl) {
+        overlayEl.innerHTML = "";
+        void overlayEl.offsetWidth;
         overlayEl.innerHTML =
           '<div class="fifa-beat">' +
             '<div class="fifa-beat-symbol' + (m.high ? " rank-high" : "") + '">' + m.rank + "</div>" +
@@ -2432,7 +2441,7 @@
       onStatus: (msg, isErr) => showToast(msg, isErr),
       onEmote,
       onConnecting,
-      onChat: (seat, text) => global.SuecaChat.add(UI.state, seat, text),
+      onChat: (seat, text, name) => global.SuecaChat.add(UI.state, seat, text, name),
       onChatReady: () => global.SuecaChat.render(UI.state),
       getProfile: (room) => global.SuecaConta.getProfile(room),
       onProfiles: () => global.SuecaPerfil.refresh(),

@@ -1487,7 +1487,9 @@ input[type="range"] {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  z-index: 9;
+  z-index: 30;
+  -webkit-transform: translate3d(0, 0, 140px);
+  transform: translate3d(0, 0, 140px);
   pointer-events: none;
 }
 
@@ -1496,6 +1498,7 @@ input[type="range"] {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  will-change: transform, opacity;
   animation: fifaBeatIn 0.88s cubic-bezier(0.16, 1.15, 0.3, 1) forwards;
 }
 
@@ -1807,17 +1810,20 @@ input[type="range"] {
   width: 100%;
   height: 100%;
   position: relative;
+  -webkit-transform-style: preserve-3d;
   transform-style: preserve-3d;
   transition: transform 0.65s cubic-bezier(0.22, 1.1, 0.35, 1);
 }
 
 .flip-inner.revealed {
+  -webkit-transform: rotateY(180deg);
   transform: rotateY(180deg);
 }
 
 .flip-face {
   position: absolute;
   inset: 0;
+  -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
   border-radius: 10px;
 }
