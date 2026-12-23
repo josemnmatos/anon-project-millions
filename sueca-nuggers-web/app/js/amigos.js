@@ -94,6 +94,13 @@
     sendTo(code, { t: "ADD", code: me.code, name: api.get().name });
   }
 
+  /** Aceite de um pedido feito à mesa: leva o meu código, que a outra pessoa ainda não tem, e a senha que ela criou. */
+  function sendToken(friend) {
+    if (!links.length || Date.now() - (sentAdd[friend.code] || 0) < RESEND_MS) return;
+    sentAdd[friend.code] = Date.now();
+    sendTo(friend.code, { t: "OK", code: me.code, name: api.get().name, tok: friend.tok });
+  }
+
   async function announce() {
     const acc = api.get();
     if (!me || !acc) return;
@@ -137,7 +144,8 @@
           if (f) { f.name = name; f.seen = Date.now(); }
         });
       }
-      if (!friend.ok) sendAdd(code);
+      if (friend.tok) sendToken(friend); // ainda não confirmou que recebeu
+      else if (!friend.ok) sendAdd(code);
       else if (!was && Date.now() - lastSeen > 300000) api.notify(name + T(" está online"));
     }
     api.onChange();
@@ -145,7 +153,9 @@
 
   function onInbox(msg) {
     if (msg.t === "Q" && validCode(msg.code)) {
-      if (friendOf(msg.code)) announce();
+      const known = friendOf(msg.code);
+      if (known && known.tok) api.update((a) => { delete a.friends.find((f) => f.code === msg.code).tok; });
+      if (known) announce();
       else sendTo(msg.code, { t: "BYE", code: me.code }); // já não somos amigos
       return;
     }
@@ -165,13 +175,30 @@
       if ((acc.requests || []).some((r) => r.code === msg.code) || (acc.requests || []).length >= MAX_REQUESTS) return;
       api.update((a) => { a.requests = (a.requests || []).concat({ code: msg.code, name }); });
       api.notify(name + T(" quer ser teu amigo. Vê em Amigos."));
+    } else if (msg.t === "OK" && msg.tok) {
+      // Só entra na lista quem responde com a senha de um pedido que eu fiz
+      const acc = api.get();
+      const asked = (acc.asked || []).includes(msg.tok);
+      if (!asked && !friend) return;
+      const fresh = !friend || !friend.ok;
+      if (fresh && !asked) return;
+      if (fresh) {
+        if (!friend && (acc.friends || []).length >= MAX_FRIENDS) return;
+        api.update((a) => {
+          a.asked = (a.asked || []).filter((t) => t !== msg.tok);
+          a.friends = (a.friends || []).filter((f) => f.code !== msg.code).concat({ code: msg.code, name, ok: true });
+        });
+        api.notify(name + T(" aceitou o teu pedido!"));
+        watch(msg.code).then(announce);
+      }
+      sendTo(msg.code, { t: "Q", code: me.code });
     } else if (msg.t === "OK" && friend && !friend.ok) {
       api.update((a) => { Object.assign(a.friends.find((f) => f.code === msg.code), { ok: true, name }); });
       api.notify(name + T(" aceitou o teu pedido!"));
     } else if (msg.t === "INV" && friend && friend.ok) {
       if (/^[A-Z0-9]{5}$/.test(msg.room)) api.onInvite(friend.name || name, msg.room);
       return;
-    } else if (msg.t === "BYE" && friend && friend.ok) {
+    } else if (msg.t === "BYE" && friend && friend.ok && !friend.tok) {
       api.update((a) => { a.friends = a.friends.filter((f) => f.code !== msg.code); });
     }
     api.onChange();
@@ -222,7 +249,8 @@
     if (token !== run) return;
     announce();
     for (const f of api.get().friends || []) {
-      if (f.ok) sendTo(f.code, { t: "Q", code: me.code });
+      if (f.tok) sendToken(f);
+      else if (f.ok) sendTo(f.code, { t: "Q", code: me.code });
       else sendAdd(f.code);
     }
     api.onChange();
@@ -290,10 +318,18 @@
       a.requests = (a.requests || []).filter((r) => r.code !== code);
       a.friends = a.friends || [];
       const f = a.friends.find((x) => x.code === code);
-      if (f) Object.assign(f, { ok: true, name });
-      else if (a.friends.length < MAX_FRIENDS) a.friends.push({ code, name, ok: true });
+      const tok = req && req.tok ? { tok: req.tok } : {};
+      if (f) Object.assign(f, { ok: true, name }, tok);
+      else if (a.friends.length < MAX_FRIENDS) a.friends.push(Object.assign({ code, name, ok: true }, tok));
     });
-    if (!friendOf(code)) return;
+    const friend = friendOf(code);
+    if (!friend) return;
+    if (friend.tok) {
+      delete sentAdd[code];
+      watch(code).then(() => { sendToken(friend); announce(); });
+      api.onChange();
+      return;
+    }
     watch(code).then(() => sendTo(code, { t: "OK", code: me.code, name: api.get().name })).then(announce);
     sendTo(code, { t: "Q", code: me.code });
     api.onChange();
@@ -312,6 +348,39 @@
     if (me) sendTo(code, { t: "BYE", code: me.code });
   }
 
+  // --- Pedidos feitos à mesa (o envio está em net.js) ---
+
+  const validToken = (tok) => typeof tok === "string" && /^[0-9a-f]{16}$/.test(tok);
+
+  /** Cria um pedido para mandar a alguém de quem não tenho o código. */
+  function ask() {
+    const tok = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+    api.update((a) => { a.asked = (a.asked || []).concat(tok).slice(-MAX_FRIENDS); });
+    return { code: api.get().friendCode, name: api.get().name, tok };
+  }
+
+  /** Recebe um pedido feito à mesa. Devolve o código de quem pede, ou "" se não for para mostrar. */
+  function receive(msg) {
+    const acc = api.get();
+    if (!acc || !validCode(msg.code) || !validToken(msg.tok) || msg.code === acc.friendCode || (acc.blocked || []).includes(msg.code)) return "";
+    const name = cleanName(msg.name);
+    const friend = friendOf(msg.code);
+    if (friend) {
+      // Já o tinha na lista: fica aceite, e a senha diz-lhe quem eu sou
+      api.update((a) => { a.requests = (a.requests || []).filter((r) => r.code !== msg.code).concat({ code: msg.code, name, tok: msg.tok }); });
+      if (me) accept(msg.code, name);
+      return "";
+    }
+    const known = (acc.requests || []).some((r) => r.code === msg.code);
+    if (!known && (acc.requests || []).length >= MAX_REQUESTS) return "";
+    api.update((a) => { a.requests = (a.requests || []).filter((r) => r.code !== msg.code).concat({ code: msg.code, name, tok: msg.tok }); });
+    api.onChange();
+    return msg.code;
+  }
+
+  /** Marca que só reconhece quem já tem este código, diferente em cada sala. */
+  const tagFor = async (code, room) => hex(await sha("mesa|" + room + "|" + code));
+
   function invite(code, room) {
     if (me) sendTo(code, { t: "INV", code: me.code, name: api.get().name, room });
   }
@@ -327,7 +396,7 @@
   }
 
   global.SuecaAmigos = {
-    init, start, stop, add, accept, refuse, remove, invite, newCode, showCode, validCode, isOnline, activityOf,
+    init, start, stop, add, accept, refuse, remove, invite, newCode, showCode, validCode, validToken, isOnline, activityOf, ask, receive, tagFor,
     connected: () => links.some((l) => l.client.connected),
   };
 })(window);

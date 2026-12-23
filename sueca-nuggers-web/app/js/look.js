@@ -40,13 +40,14 @@
     xadrez: { name: "Xadrez" },
     riscas: { name: "Riscas" },
     naipes: { name: "Naipes" },
-    estrela: { name: "Brawl", secret: true },
+    estrela: { name: "Brawl", secret: "brawl" },
+    dourado: { name: "Nugget dourado", secret: "nugger" },
   };
 
-  // Desenhos do Rei, da Dama e do Valete. Os "secret" só aparecem depois de desbloqueados.
+  // Desenhos do Rei, da Dama e do Valete. "secret" diz que preferência os desbloqueia.
   const FIGURE_SETS = {
     classico: { name: "Clássicas" },
-    brawl: { name: "Brawl", secret: true },
+    brawl: { name: "Brawl", secret: "brawl" },
   };
 
   const PAPERS = {
@@ -64,6 +65,7 @@
     paper: "creme",
     figures: "classico",
     brawl: false, // baralho secreto desbloqueado
+    nugger: false, // verso e fala secretos desbloqueados
     fourColors: false,
     crt: true,
     music: 0.5,
@@ -225,6 +227,7 @@
         else if (patternId === "xadrez") on = (((x - 1) >> 2) + ((y + 1) >> 2)) % 2 === 0;
         else if (patternId === "riscas") on = ((x + y) >> 2) % 2 === 0;
         else if (patternId === "naipes") on = false;
+        else if (patternId === "dourado") on = Math.floor((Math.atan2(cy, cx) + Math.PI) / (Math.PI / 12)) % 2 === 0;
         else if (patternId === "estrela") on = Math.floor((Math.atan2(cy, cx) + Math.PI) / (Math.PI / 8)) % 2 === 0;
         else on = (x + y) % 4 === 0 && (x - y + 60) % 4 === 0 && Math.abs(cx) + Math.abs(cy) > 14;
         if (on) dot(x, y, a);
@@ -240,6 +243,24 @@
       g.fillRect(7, 16, 20, 17);
       g.fillRect(9, 14, 16, 21);
       stamp(NUGGET_ART, 10, 19, (ch) => NUGGET_COLORS[ch]);
+    }
+    if (patternId === "dourado") {
+      const gold = { D: "#b8750a", G: "#ffc928", L: "#fff6c2" };
+      // O mesmo nugget ao dobro do tamanho, com contorno escuro e brilhos
+      const big = (ox, oy, colorOf) => NUGGET_ART.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) {
+          if (row[x] === ".") continue;
+          g.fillStyle = colorOf(row[x]);
+          g.fillRect(ox + x * 2, oy + y * 2, 2, 2);
+        }
+      });
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) big(3 + dx, 14 + dy, () => "#3d2204");
+      big(3, 14, (ch) => gold[ch]);
+      for (const [x, y] of [[7, 8], [26, 10], [8, 39], [25, 41]]) {
+        g.fillStyle = "#fff6c2";
+        g.fillRect(x - 1, y, 3, 1);
+        g.fillRect(x, y - 1, 1, 3);
+      }
     }
     if (patternId === "estrela") stamp(STAR_ART, 11, 19, (ch) => (ch === "L" ? "#fff2b0" : "#ffd21f"));
     return cv.toDataURL();

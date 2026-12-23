@@ -33,9 +33,10 @@
     { name: "Crazy", lines: [
       "FAHHH!!! 🗣️", "HUSS HUSS HUSS", "SIUUUUU!", "NUGGEEEETS 🍗", "É O ZAIDUUU!", "BULLSEYEEE 🎯",
       "LUCKY LUCKY LUCKY 🍀", "KA-CHOW! ⚡", "AAAAAAAAH 😱", "6-7! 6-7!", "BRRR BRRR BRRR", "COCOROCÓÓÓ 🐔",
-      "VAMOOOOS!", "Miau.",
+      "VAMOOOOS!", "Miau.", "LEBRON!!!", "Say wallahi", "BOMBOCLAT", "Bruhh", "What the sigma?", "Emotional damage! 💔",
     ] },
-    { name: "Brawl", secret: true, lines: ["EL PRIMOOO! 👑", "HA HA HA, BOBO! 🃏", "Doce derrota 🍬"] },
+    { name: "Brawl", secret: "brawl", lines: ["EL PRIMOOO! 👑", "HA HA HA, BOBO! 🃏", "Doce derrota 🍬"] },
+    { name: "Nugget dourado", secret: "nugger", lines: ["NUGGER! 🍗"] },
   ];
 
   const DEFAULT_DECK = [
@@ -100,7 +101,7 @@
     $("falas-deck").innerHTML = slots.join("");
     $("falas-count").textContent = deck.length + "/" + SLOTS;
 
-    $("falas-body").innerHTML = CATALOG.filter((c) => !c.secret || L.prefs.brawl).map((c) =>
+    $("falas-body").innerHTML = CATALOG.filter((c) => !c.secret || L.prefs[c.secret]).map((c) =>
       "<h4>" + T(c.name) + '</h4><div class="opt-row">' +
         c.lines.map((t) => {
           const on = deck.includes(t);

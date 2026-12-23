@@ -32,7 +32,7 @@
   }
 
   function add(state, seat, text) {
-    if (!state || state.phase !== "LOBBY" || !state.seats[seat]) return;
+    if (!state || state.phase !== "LOBBY" || !state.seats[seat] || U.isMuted(seat)) return;
     const mine = seat === state.viewerSeat;
     const log = $("chat-log");
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;

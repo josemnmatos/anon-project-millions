@@ -19,7 +19,7 @@
 
   /** Fila de botões de escolha. thumb(id) devolve o CSS background da miniatura (ou null). */
   function choiceRow(label, pref, options, thumb, shape) {
-    const buttons = Object.keys(options).filter((id) => !options[id].secret || L.prefs.brawl).map((id) => {
+    const buttons = Object.keys(options).filter((id) => !options[id].secret || L.prefs[options[id].secret]).map((id) => {
       const active = L.prefs[pref] === id;
       const bg = thumb && thumb(id);
       return (
@@ -101,24 +101,39 @@
       if (e.key === "Escape") close();
     });
 
-    // Segredo: 5 cliques seguidos nos nomes dos criadores
+    // Segredos: 5 cliques seguidos nos nomes dos criadores dão o baralho Brawl, 20 dão o nugget dourado.
+    // A janela só abre quando a pessoa para de clicar, para não tapar os nomes a quem vai a caminho dos 20.
     let clicks = 0;
     let lastClick = 0;
+    let openTimer = null;
+    const celebrate = (text) => {
+      global.SuecaUI.showToast(text);
+      A.sfx.slam();
+      setTimeout(() => A.sfx.verdict(true, true), 350);
+      global.SuecaConta.foundSecret();
+    };
     $("creators").addEventListener("click", (e) => {
       if (!e.target.closest("b")) return;
       const now = Date.now();
       clicks = now - lastClick < 1500 ? clicks + 1 : 1;
       lastClick = now;
+      clearTimeout(openTimer);
       if (clicks < 5) return;
-      clicks = 0;
-      if (!L.prefs.brawl) {
+      if (clicks === 5 && !L.prefs.brawl) {
         L.setPref("brawl", true);
         L.setPref("figures", "brawl");
         L.setPref("backPattern", "estrela");
-        global.SuecaUI.showToast(T("Baralho secreto desbloqueado: Brawl!"));
-        A.sfx.slam();
-        setTimeout(() => A.sfx.verdict(true, true), 350);
-        global.SuecaConta.foundBrawl();
+        celebrate(T("Baralho secreto desbloqueado: Brawl!"));
+      }
+      if (clicks < 20) {
+        openTimer = setTimeout(() => { clicks = 0; open(); }, 1500);
+        return;
+      }
+      clicks = 0;
+      if (!L.prefs.nugger) {
+        L.setPref("nugger", true);
+        L.setPref("backPattern", "dourado");
+        celebrate(T("Verso e fala secretos desbloqueados: NUGGER! 🍗"));
       }
       open();
     });

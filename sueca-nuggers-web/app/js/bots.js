@@ -11,7 +11,8 @@
     "HA-D": { desconto: 3, reservaSalto: 3, descontoDisputa: 10 },
   };
 
-  // Banco de nomes engraçados para os bots
+  // Banco de nomes engraçados para os bots. São 60 de propósito: cada treino tira 2, por isso o David Carecho
+  // (que tem uma conquista) aparece em 1 de cada 30. Se tirarem nomes, ponham outros.
   const BOT_NAME_BANK = [
     "Lucas Claro",
     "Tropicalesco",
@@ -21,6 +22,15 @@
     "Zaidu",
     "Lightning McQueen",
     "Trubin",
+    "El Primo", "Shrek", "Spiderman", "Steph Curry", "Nikola Jokic", "LeBron James",
+    "Quaresma", "Éder", "Mortis", "Edgar", "Monkey D. Luffy", "Naruto",
+    "Goku", "Pikachu", "Bob Esponja", "Patrick Estrela", "Homer Simpson", "Super Mario",
+    "Batman", "Darth Vader", "Gandalf", "Ronaldo", "Messi", "Figo",
+    "Shaq", "Wet Bananas", "Flight Reacts", "Shadow", "Sonic", "Knuckles",
+    "Kratos", "Yoda", "Harry Potter", "Jack Sparrow", "Mr Beast", "Perry o Ornitorrinco",
+    "Tung Tung Sahur", "Skibidi Toilet", "Gigachad", "Big Chungus", "Grimace", "Impostor",
+    "Saul Goodman", "Magnus Carlsen", "Michael Scott", "Kung Fu Panda", "Dwight Schrute", "Freddy Fazbear",
+    "Borat", "Neemias Queta", "Hasbulla", "Rick Sanchez",
   ];
 
   const BOT_CATALOG = [

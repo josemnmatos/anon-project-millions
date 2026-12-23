@@ -1922,20 +1922,32 @@ input[type="range"] {
 
 /* Last trick */
 .last-trick-body {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   padding: 8px 0;
 }
 
+/* Nome, carta e legenda têm sempre a mesma altura, para as três cartas ficarem alinhadas */
 .lt-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.8rem;
+  display: grid;
+  grid-template-rows: auto auto 1.2em;
+  justify-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.lt-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 700;
 }
+
+.lt-note { color: var(--gold-bright); }
 
 /* Rules modal */
 .rules-body {

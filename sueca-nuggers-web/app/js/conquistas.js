@@ -6,7 +6,8 @@
  *   ronda(r)  -> no fim de cada ronda
  *   partida(p)-> no fim de cada partida
  * secret: true esconde a descrição até a conquista ser ganha.
- * Níveis: 1 = bronze, 2 = prata, 3 = ouro. */
+ * Níveis: 1 = bronze, 2 = prata, 3 = ouro, 4 = platina (as secretas).
+ * As partidas rápidas não contam para as de total nem de partida, a não ser com fast: true. */
 (function (global) {
   "use strict";
 
@@ -44,8 +45,13 @@
     { id: "m15", tier: 3, name: "O novo mestre", desc: "Ganha 15 partidas contra dois bots Mestre", goal: 15, total: (c) => c.masterWins },
 
     // --- Segredos ---
-    { id: "brawl", tier: 2, name: "Caça ao tesouro", desc: "Encontra o baralho secreto do Brawl", secret: true }, // dada por conta.js
-    { id: "seisete", tier: 3, name: "Six seven", desc: "Corta um 6 e um 7 do mesmo naipe, jogados por esta ordem", secret: true, vaza: (v) => sixSeven(v.order, v.card, v.trump) },
+    { id: "brawl", tier: 4, name: "Caça ao tesouro", desc: "Encontra o baralho secreto do Brawl", secret: true }, // dada por conta.js
+    { id: "seisete", tier: 4, name: "Six seven", desc: "Corta um 6 e um 7 do mesmo naipe, jogados por esta ordem", secret: true, vaza: (v) => sixSeven(v.order, v.card, v.trump) },
+
+    { id: "nugger", tier: 4, name: "Nugger", desc: "Encontra o verso secreto do nugget dourado", secret: true }, // dada por conta.js
+    { id: "capote", tier: 4, name: "Capote", desc: "Ganha uma partida online com os dois rivais a zero", secret: true, partida: (p) => p.won && p.online && p.humans > 0 && p.rivals.every((x) => x === 0) },
+    { id: "vergonha", tier: 4, name: "Que vergonha", desc: "Perde uma partida contra dois bots Conservador", secret: true, partida: (p) => !p.won && !p.online && p.bots.length === 2 && p.bots.every((b) => b.botType === "HA-C") },
+    { id: "carecho", tier: 4, name: "Máquina zero", desc: "Ganha uma partida contra o David Carecho", secret: true, fast: true, partida: (p) => p.won && p.bots.some((b) => b.name.startsWith("David Carecho (")) },
 
     // --- Apostas ---
     { id: "cem", tier: 2, name: "Centena", desc: "Ganha uma ronda tua com 100 ou mais pontos nas vazas", ronda: (r) => r.won && r.total >= 100 },
@@ -109,8 +115,12 @@
     const others = E.JOGADORES.filter((s) => s !== me);
     const history = state.roundHistory || [];
     const mine = history.filter((r) => r.apostador === me);
+    const seats = others.map((s) => (state.seats || {})[s]).filter(Boolean);
     return {
       won: state.winners.includes(me),
+      online: !!state.mode && state.mode !== "LOCAL",
+      bots: seats.filter((s) => s.isBot),
+      humans: seats.filter((s) => !s.isBot).length,
       rivals: others.map((s) => state.scores[s]),
       bids: mine.length,
       made: mine.filter((r) => r.ganhou).length,
@@ -118,7 +128,8 @@
     };
   }
 
-  function readCareer(matches) {
+  function readCareer(all) {
+    const matches = all.filter((m) => !m.fast);
     const c = { played: matches.length, wins: 0, best: 0, humanWins: 0, masterWins: 0, bullseyes: 0 };
     let run = 0;
     for (const m of matches) {
@@ -139,7 +150,10 @@
     LIST,
     fromTrick: (state) => pick("vaza", readTrick(state.lastTrick, state.viewerSeat, state.trump)),
     fromRound: (state, tricks) => pick("ronda", readRound(state, tricks)),
-    fromMatch: (state) => pick("partida", readMatch(state)),
+    fromMatch: (state) => {
+      const ids = pick("partida", readMatch(state));
+      return state.fast ? ids.filter((id) => LIST.find((a) => a.id === id).fast) : ids;
+    },
     fromCareer: (matches) => {
       const c = readCareer(matches);
       return LIST.filter((a) => a.total && a.total(c) >= a.goal).map((a) => a.id);

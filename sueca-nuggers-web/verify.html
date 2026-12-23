@@ -457,6 +457,147 @@
         sm.destroy(true);
       });
 
+      // Sala online com o anfitrião em A e duas pessoas, sem rede (guarda o que seria enviado)
+      const sala = (config) => {
+        const sm = new window.SuecaNet.SessionManager({});
+        const enviados = [];
+        sm.mode = "ONLINE_HOST";
+        sm.roomCode = "A7M3P";
+        sm.mqtt = { connected: true, publish: (topic, msg) => { enviados.push([topic.split("/").slice(2).join("/"), msg]); return true; }, close() {} };
+        sm.lobbyConfig = Object.assign({ desempate: "maior", showPoints: false, turnSeconds: 30 }, config);
+        const livre = { name: "À espera...", isBot: false, connected: false, clientId: null };
+        sm.lobbySeats = { A: { name: "Host", isBot: false, connected: true, clientId: "ha" }, B: Object.assign({}, livre), C: Object.assign({}, livre) };
+        sm._assignGuestSeat("Bia", "cb", "devb");
+        sm._assignGuestSeat("Caio", "cc", "devc");
+        return { sm, enviados, ultimo: (id, type) => enviados.filter(([t, m]) => t === "to/" + id && m.type === type).pop() };
+      };
+      // Deixa acabar o tempo de uma pessoa numa vaza, sem mexer nas outras
+      const falhaVaza = (sm, seat) => {
+        const m = sm.match;
+        m.phase = "PLAY"; m.currentTurn = seat; m.currentTrick = []; m.trump = "C"; m.apostador = "A"; m.aposta = 45; m.trickNumber = 1;
+        sm._timeUp(seat);
+      };
+
+      test("test_modo_rapido_ate_aos_5", () => {
+        assertEq(E.vencedoresPartida({ A: 5, B: 4, C: 0 }, "maior", 5), ["A"]);
+        assertEq(E.vencedoresPartida({ A: 5, B: 4, C: 0 }, "maior"), []);
+        const mc = new E.MatchController({ meta: 5 });
+        mc.startMatch();
+        mc.scores = { A: 3, B: 0, C: 1 };
+        assertEq(mc.getBotAuctionVista("A").pontos, [8, 5, 6], "os bots veem o que falta para ganhar");
+        assertEq([mc.getSanitizedView("A").meta, mc.getSanitizedView("A").scores.A], [5, 3]);
+        const { sm } = sala({ fast: true, turnSeconds: 5 });
+        assertEq([sm._turnLimit("PLAY"), sm._turnLimit("AUCTION"), sm._turnLimit("TRUMP")], [5, 10, 10]);
+        sm.lobbyConfig = { turnSeconds: 30 };
+        assertEq([sm._turnLimit("PLAY"), sm._turnLimit("AUCTION")], [30, 20], "20 s para apostar");
+        sm.lobbyConfig = { turnSeconds: 0 };
+        assertEq(sm._turnLimit("AUCTION"), 0);
+        sm.destroy(true);
+      });
+
+      test("test_ausente_sai_a_4a_vaza_e_so_volta_uma_vez", () => {
+        const { sm, ultimo } = sala();
+        sm.startOnlineMatch();
+        for (let i = 0; i < 3; i++) falhaVaza(sm, "B");
+        assertEq(sm.lobbySeats.B.isBot, false, "3 falhas ainda não chegam");
+        sm.match.phase = "PLAY"; sm.match.currentTurn = "B"; sm.match.currentTrick = [];
+        sm._handleAction("B", { kind: "PLAY_CARD", card: sm.match.hands.B[0] });
+        for (let i = 0; i < 3; i++) falhaVaza(sm, "B");
+        assertEq(sm.lobbySeats.B.isBot, false, "jogar a tempo põe a conta a zero");
+        falhaVaza(sm, "B");
+        assertEq([sm.lobbySeats.B.isBot, sm.lobbySeats.B.botType, sm.lobbySeats.B.name], [true, "HA-B", "Bia (Equilibrado)"]);
+        assertEq(ultimo("cb", "KICKED")[1].canReturn, true);
+        sm._assignGuestSeat("Outro", "cx", "devx");
+        assertEq(sm.lobbySeats.B.isBot, true, "o lugar está guardado para a Bia");
+        sm._assignGuestSeat("Bia", "cb", "devb");
+        assertEq([sm.lobbySeats.B.isBot, sm.lobbySeats.B.name], [false, "Bia"], "voltou ao lugar");
+        falhaVaza(sm, "B");
+        assertEq(sm.lobbySeats.B.isBot, false);
+        falhaVaza(sm, "B");
+        assertEq([sm.lobbySeats.B.isBot, ultimo("cb", "KICKED")[1].canReturn], [true, false], "à 2.ª sai de vez");
+        sm._assignGuestSeat("Bia", "cb", "devb");
+        assertEq([sm.lobbySeats.B.isBot, ultimo("cb", "ERROR")[1].fatal], [true, true]);
+        sm.destroy(true);
+      });
+
+      test("test_anfitriao_ausente_nao_fecha_a_sala", () => {
+        const { sm } = sala();
+        sm.startOnlineMatch();
+        for (let i = 0; i < 4; i++) falhaVaza(sm, "A");
+        assertEq([sm.mode, sm.lobbySeats.A.isBot, sm.lobbySeats.A.away, sm._botPlays("A")], ["ONLINE_HOST", false, true, true]);
+        sm.comeBack();
+        assertEq([sm.lobbySeats.A.away, sm._botPlays("A")], [false, false]);
+        sm.destroy(true);
+      });
+
+      test("test_4_apostas_falhadas_ficam_fora_so_nessa_ronda", () => {
+        const { sm } = sala();
+        sm.startOnlineMatch();
+        const m = sm.match;
+        sm._idle.B.bids = 3;
+        m.currentTurn = "B"; m.currentBid = 50; m.currentLeader = "A"; m.consecutivePasses = 0;
+        sm._timeUp("B");
+        assertEq([m.auctionBanned.B, m.auctionSkipped.B], [true, true]);
+        m.setAuctionSkip("B", false);
+        assertEq(m.auctionSkipped.B, true, "não pode voltar ao leilão");
+        m.currentTurn = "B";
+        let erro = "";
+        try { m.applyBid("B", 60); } catch (e) { erro = e.message; }
+        assertEq(erro, "Já não podes apostar nesta ronda.");
+        m.phase = "ROUND_END";
+        m.nextRound();
+        assertEq(m.auctionBanned.B, false);
+        sm.destroy(true);
+      });
+
+      test("test_tirar_da_mesa_nao_deixa_voltar", () => {
+        const { sm, ultimo } = sala();
+        sm.removePlayer("B");
+        assertEq([sm.lobbySeats.B.connected, sm.lobbySeats.B.isBot, !!ultimo("cb", "KICKED")], [false, false, true]);
+        sm._assignGuestSeat("Bia", "cb", "devb");
+        sm._assignGuestSeat("Bia 2", "cb2", "devb");
+        assertEq(sm.lobbySeats.B.connected, false, "nem noutro separador do mesmo browser");
+        sm._assignGuestSeat("Dino", "cd", "devd");
+        assertEq(sm.lobbySeats.B.name, "Dino");
+        sm.startOnlineMatch();
+        sm.removePlayer("C");
+        assertEq([sm.lobbySeats.C.isBot, sm.lobbySeats.C.botType], [true, "HA-B"], "a meio da partida entra um bot");
+        sm.destroy(true);
+      });
+
+      test("test_mesa_publica_so_aparece_com_lugar_livre", () => {
+        const { sm, enviados } = sala({ isPublic: true });
+        const vistos = () => enviados.filter(([t]) => t === "" || t === undefined || !/^(room|to)/.test(t)).map(([, m]) => m.type + (m.n || ""));
+        assertEq(vistos(), ["ROOM2", "GONE"], "anuncia com 2, sai da lista com 3");
+        sm.removePlayer("C");
+        assertEq(vistos().pop(), "ROOM2");
+        sm.destroy(true);
+        const privada = sala();
+        assertEq(privada.enviados.some(([, m]) => m.type === "ROOM"), false, "as privadas nunca são anunciadas");
+        privada.sm.destroy(true);
+      });
+
+      test("test_conquistas_de_platina", () => {
+        const C = window.SuecaConquistas;
+        const bot = (name, botType) => ({ name, isBot: true, botType });
+        const fim = (x) => C.fromMatch(Object.assign({ viewerSeat: "A", winners: ["A"], scores: { A: 10, B: 6, C: 1 }, roundHistory: [], mode: "LOCAL",
+          seats: { A: { name: "Eu" }, B: bot("Zaidu (Mestre)", "HA-P2-DAG"), C: bot("Trubin (Conservador)", "HA-C") } }, x));
+        assertEq(fim({}), []);
+        const pessoas = { A: { name: "Eu" }, B: { name: "Bia", isBot: false }, C: bot("Zaidu (Mestre)", "HA-P2-DAG") };
+        assertEq(fim({ mode: "ONLINE_GUEST", seats: pessoas, scores: { A: 10, B: 0, C: 0 } }), ["capote", "goleada"]);
+        assertEq(fim({ mode: "ONLINE_GUEST", seats: pessoas, scores: { A: 5, B: 0, C: 0 }, fast: true }), [], "rápida não conta");
+        assertEq(fim({ scores: { A: 10, B: 0, C: 0 } }), ["goleada"], "contra bots não é capote");
+        const faceis = { A: { name: "Eu" }, B: bot("Figo (Conservador)", "HA-C"), C: bot("Messi (Conservador)", "HA-C") };
+        assertEq(fim({ seats: faceis, winners: ["B"] }), ["vergonha"]);
+        const carecho = { A: { name: "Eu" }, B: bot("David Carecho (Mestre)", "HA-P2-DAG"), C: bot("Messi (Conservador)", "HA-C") };
+        assertEq(fim({ seats: carecho }), ["carecho"]);
+        assertEq(fim({ seats: carecho, fast: true }), ["carecho"]);
+        assertEq(fim({ seats: carecho, winners: ["C"] }), []);
+        assertEq(C.fromCareer(Array(10).fill({ won: true, fast: true, online: false, rivals: [] })), [], "vitórias rápidas não contam");
+        assertEq(C.LIST.filter((a) => a.secret).every((a) => a.tier === 4), true);
+        assertEq([new Set(B.BOT_NAME_BANK).size, B.BOT_NAME_BANK.length], [60, 60]);
+      });
+
       test("test_net_room_codes_broker_routing_e_privacidade_guest", () => {
         const N = window.SuecaNet;
         assert(N && typeof N.SessionManager === "function", "SuecaNet carregado");
