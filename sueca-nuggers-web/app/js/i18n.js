@@ -756,7 +756,31 @@
     "Acertaste o palpite! (+1)": "Prediction right! (+1)",
     "Falhaste o palpite": "Prediction missed",
     "Palpite: Cumpre": "Guess: Makes it",
-    "Palpite: Falha": "Guess: Fails"
+    "Palpite: Falha": "Guess: Fails",
+
+    "Email ou palavra-passe errados.": "Wrong email or password.",
+    "Ainda não confirmaste o email! Abre o link que recebeste na caixa de entrada.": "Email not confirmed yet! Open the link sent to your inbox.",
+    "Já existe uma conta com esse email. Carrega em 'Já tenho conta' para entrar.": "An account with this email already exists. Click 'I already have an account' to log in.",
+    "A palavra-passe precisa de pelo menos 6 caracteres.": "Password needs at least 6 characters.",
+    "Escreve um email válido (ex.: nome@gmail.com).": "Enter a valid email (e.g. name@gmail.com).",
+    "Muitas tentativas seguidas — espera uns minutos e tenta outra vez.": "Too many attempts — wait a few minutes and try again.",
+    "Criar conta na nuvem": "Create cloud account",
+    "Ligar conta à nuvem": "Link account to cloud",
+    "Nome na mesa": "Table name",
+    "(mín. 6 caracteres)": "(min. 6 chars)",
+    "☁️ Conta sincronizada com a nuvem!": "☁️ Account synced to the cloud!",
+    "☁️ Conta ligada à nuvem! Tudo sincronizado.": "☁️ Account linked to cloud! Everything synced.",
+    "☁️ Sessão iniciada na nuvem!": "☁️ Signed in to cloud account!",
+    "A sincronizar...": "Syncing...",
+    "Offline (guardado aqui)": "Offline (saved locally)",
+    "Conta na nuvem (PC + Telemóvel)": "Cloud account (PC + Mobile)",
+    "Sincronizar": "Sync now",
+    "Conta só neste dispositivo": "Local-only account",
+    "Liga à nuvem para usares a mesma conta no PC e no telemóvel sem perderes nada.": "Link to the cloud to use the same account on PC and mobile without losing anything.",
+    "Ligar à Nuvem": "Link to Cloud",
+    "Entrar numa conta local antiga": "Log in to an old local account",
+    "← Voltar para Conta na Nuvem": "← Back to Cloud Account",
+    "☁️ A tua conta na nuvem funciona no PC, telemóvel e qualquer browser: vitórias, conquistas, amigos e Frente a Frente ficam sempre sincronizados.": "☁️ Your cloud account works on PC, mobile, and any browser: wins, achievements, friends, and Head-to-Head stay automatically synced."
   };
 
   // Erros do motor que levam nomes ou números pelo meio

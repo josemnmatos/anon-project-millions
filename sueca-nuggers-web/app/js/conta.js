@@ -13,6 +13,7 @@
   const E = global.SuecaEngine;
   const C = global.SuecaConquistas;
   const F = global.SuecaAmigos;
+  const Cloud = global.SuecaCloud;
   const $ = (id) => document.getElementById(id);
 
   const ACCOUNTS_KEY = "sueca_nuggers_accounts_v1";
@@ -24,6 +25,12 @@
   const TIERS = { 1: "Bronze", 2: T("Prata"), 3: T("Ouro"), 4: T("Platina") };
 
   let creating = false; // formulário: criar conta ou entrar
+  let localForm = false; // fallback para entrar numa conta local antiga
+  let linkingLocal = false; // migrar conta local atual para a nuvem
+  let formInfo = ""; // aviso positivo (ex.: confirmar email)
+  let syncStatus = ""; // "", "syncing", "ok", "offline"
+  let syncTimer = null;
+  let syncInFlight = false;
   let filter = "tudo"; // tudo | online | treino
   let h2hFilter = "humans"; // humans | all
   let tab = "stats"; // stats | h2h | conquistas | amigos
@@ -84,7 +91,122 @@
     const acc = all[currentKey()];
     if (!acc) return false;
     change(acc);
-    return writeAll(all);
+    const ok = writeAll(all);
+    if (ok && acc.cloudId) scheduleCloudSync();
+    return ok;
+  }
+
+  function scheduleCloudSync() {
+    if (!Cloud || !Cloud.isLoggedIn()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { syncCloud({ silent: true }); }, 900);
+  }
+
+  function cloudKey(userId) {
+    return "cloud:" + userId;
+  }
+
+  function buildAccFromRemote(session, remoteRow, fallbackLocal) {
+    const p = (remoteRow && remoteRow.payload && typeof remoteRow.payload === "object") ? remoteRow.payload : {};
+    const remoteAcc = {
+      name: (remoteRow && remoteRow.display_name) || session.user.display_name || (fallbackLocal && fallbackLocal.name) || "Jogador",
+      email: session.user.email || "",
+      cloudId: session.user.id,
+      created: Number(p.created) || Date.now(),
+      matches: Array.isArray(p.matches) ? p.matches : [],
+      unlocked: p.unlocked && typeof p.unlocked === "object" ? p.unlocked : {},
+      friendCode: p.friendCode || "",
+      friends: Array.isArray(p.friends) ? p.friends : [],
+      requests: Array.isArray(p.requests) ? p.requests : [],
+      blocked: Array.isArray(p.blocked) ? p.blocked : [],
+      asked: Array.isArray(p.asked) ? p.asked : [],
+    };
+    if (!fallbackLocal) return remoteAcc;
+    const merged = mergeAccounts(remoteAcc, fallbackLocal);
+    merged.cloudId = session.user.id;
+    merged.email = session.user.email || "";
+    merged.name = (remoteRow && remoteRow.display_name) || fallbackLocal.name || session.user.display_name;
+    delete merged.salt;
+    delete merged.hash;
+    delete merged.iterations;
+    return merged;
+  }
+
+  async function syncCloud(opts) {
+    const o = opts || {};
+    if (!Cloud || !Cloud.isLoggedIn() || syncInFlight) return false;
+    const session = Cloud.session();
+    if (!session) return false;
+    syncInFlight = true;
+    syncStatus = "syncing";
+    if (!$("modal-conta").classList.contains("hidden") && current() && !linkingLocal) render();
+    try {
+      const key = cloudKey(session.user.id);
+      const all = readAll();
+      const localAcc = all[key] || (currentKey() === key ? current() : null);
+      const remoteRow = await Cloud.pullAccount();
+      const merged = buildAccFromRemote(session, remoteRow, localAcc);
+      all[key] = merged;
+      writeAll(all);
+      await Cloud.pushAccount(merged.name, merged);
+      syncStatus = "ok";
+      if (o.manual) U.showToast(T("☁️ Conta sincronizada com a nuvem!"));
+      renderButton();
+      if (!$("modal-conta").classList.contains("hidden") && !linkingLocal) render();
+      return true;
+    } catch (_) {
+      syncStatus = "offline";
+      if (o.manual) U.showToast(T("Sem ligação à nuvem agora — os dados ficam guardados localmente e sincronizam depois."), true);
+      if (!$("modal-conta").classList.contains("hidden") && !linkingLocal) render();
+      return false;
+    } finally {
+      syncInFlight = false;
+    }
+  }
+
+  async function submitCloud(name, email, password) {
+    if (!Cloud) throw new Error(T("Sincronização na nuvem indisponível."));
+    const prevLocal = linkingLocal ? current() : null;
+    let session = null;
+    if (creating) {
+      const res = await Cloud.signUp(name, email, password);
+      if (res.needsConfirmation) {
+        creating = false;
+        formInfo = T("📩 Conta criada! Abre o teu email e carrega no link de confirmação — depois entra aqui com o teu email e palavra-passe.");
+        return { needsConfirmation: true, email: res.email };
+      }
+      session = res.session;
+    } else {
+      session = await Cloud.signIn(email, password);
+    }
+
+    const key = cloudKey(session.user.id);
+    const all = readAll();
+    const existingCloudLocal = all[key] || null;
+    let seedLocal = prevLocal || existingCloudLocal;
+    if (prevLocal && existingCloudLocal) {
+      seedLocal = mergeAccounts(existingCloudLocal, prevLocal);
+    }
+
+    let remoteRow = null;
+    try { remoteRow = await Cloud.pullAccount(); } catch (_) {}
+    const merged = buildAccFromRemote(session, remoteRow, seedLocal);
+    if (creating && name && name.trim().length >= 3) merged.name = name.trim().slice(0, 18);
+
+    all[key] = merged;
+    if (!writeAll(all)) throw new Error(T("O browser não deixou guardar a conta."));
+    keepData();
+    try { await Cloud.pushAccount(merged.name, merged); } catch (_) {}
+    linkingLocal = false;
+    localForm = false;
+    formInfo = "";
+    syncStatus = "ok";
+    setCurrent(key);
+    const input = $("input-player-name");
+    input.value = merged.name;
+    try { localStorage.setItem("sueca_nuggers_name", input.value); } catch (_) {}
+    U.showToast(prevLocal ? T("☁️ Conta ligada à nuvem! Tudo sincronizado.") : T("☁️ Sessão iniciada na nuvem!"));
+    return { needsConfirmation: false };
   }
 
   function setCurrent(key) {
@@ -163,10 +285,12 @@
     try {
       const data = JSON.parse(text);
       const a = data.app === "sueca-nuggers" && data.account;
-      if (!a || !/^[\p{L}\p{N}_. -]{3,18}$/u.test(a.name) || !/^[0-9a-f]{32}$/.test(a.salt) || !/^[0-9a-f]{64}$/.test(a.hash) ||
-          !(Number.isInteger(a.iterations) && a.iterations >= 1000 && a.iterations <= 2000000)) return null;
+      const isCloudCopy = !!(a && a.cloudId);
+      if (!a || !/^[\p{L}\p{N}_. -]{3,18}$/u.test(a.name)) return null;
+      if (!isCloudCopy && (!/^[0-9a-f]{32}$/.test(a.salt) || !/^[0-9a-f]{64}$/.test(a.hash) ||
+          !(Number.isInteger(a.iterations) && a.iterations >= 1000 && a.iterations <= 2000000))) return null;
       const out = {
-        name: a.name, salt: a.salt, hash: a.hash, iterations: a.iterations, created: num(a.created),
+        name: a.name, created: num(a.created),
         matches: arr(a.matches).filter((m) => typeof m.id === "string").slice(-MAX_MATCHES).map((m) => ({
           id: m.id, at: num(m.at), online: !!m.online, fast: !!m.fast, won: !!m.won, score: num(m.score),
           rivals: arr(m.rivals).slice(0, 2).map((r) => ({ name: str(r.name, 60), score: num(r.score) })),
@@ -178,6 +302,7 @@
         blocked: (Array.isArray(a.blocked) ? a.blocked : []).filter(F.validCode),
         asked: (Array.isArray(a.asked) ? a.asked : []).filter(F.validToken).slice(-50),
       };
+      if (!isCloudCopy) { out.salt = a.salt; out.hash = a.hash; out.iterations = a.iterations; }
       for (const c of C.LIST) if (a.unlocked && Number.isFinite(a.unlocked[c.id])) out.unlocked[c.id] = a.unlocked[c.id];
       if (F.validCode(a.friendCode)) out.friendCode = a.friendCode;
       return out;
@@ -319,8 +444,10 @@
       lucky: mine.filter((r) => r.tipo === "Lucky" && r.ganhou).length,
     });
     if (acc.matches.length > MAX_MATCHES) acc.matches.shift();
+    const savedOk = writeAll(all);
+    if (savedOk && acc.cloudId) scheduleCloudSync();
     pending.push({
-      text: writeAll(all)
+      text: savedOk
         ? T("Partida guardada, ") + acc.name + T(". Vitórias: ") + summary(acc.matches).rate + "%"
         : T("Sem espaço para guardar a partida."),
     });
@@ -370,20 +497,58 @@
     friends.textContent = T("Amigos") + (requests ? " (" + requests + (requests === 1 ? T(" pedido)") : T(" pedidos)")) : online ? " (" + online + " online)" : "");
   }
 
-  function renderForm(error) {
-    $("conta-title").textContent = creating ? T("Criar conta") : T("Entrar na conta");
+  function hasLegacyLocalAccounts() {
+    const all = readAll();
+    return Object.keys(all).some((k) => k.startsWith("u:") && all[k] && all[k].hash);
+  }
+
+  function renderForm(error, prefillEmail) {
+    const curLocal = linkingLocal ? current() : null;
+    if (localForm && !linkingLocal) {
+      $("conta-title").textContent = T("Conta local (antiga)");
+      $("conta-body").innerHTML =
+        '<form id="conta-form" class="conta-form" data-kind="local">' +
+          T('<label class="field-label" for="conta-user">Nome de utilizador</label>') +
+          '<input id="conta-user" type="text" maxlength="18" autocomplete="username" autocapitalize="none" required />' +
+          T('<label class="field-label" for="conta-pass">Palavra-passe</label>') +
+          '<input id="conta-pass" type="password" maxlength="60" autocomplete="current-password" required />' +
+          '<p class="conta-error" role="alert">' + U.escapeHtml(error || "") + "</p>" +
+          T('<button type="submit" class="btn-primary btn-lg">Entrar na conta local</button>') +
+          T('<button type="button" class="btn-ghost" id="btn-conta-cloud-mode">← Voltar para Conta na Nuvem</button>') +
+        "</form>";
+      return;
+    }
+
+    const defaultName = curLocal ? curLocal.name : ($("input-player-name") ? $("input-player-name").value.trim() : "");
+    $("conta-title").textContent = linkingLocal
+      ? T("Ligar conta à nuvem")
+      : creating
+      ? T("Criar conta na nuvem")
+      : T("Entrar na conta");
+
     $("conta-body").innerHTML =
-      '<form id="conta-form" class="conta-form">' +
-        T('<label class="field-label" for="conta-user">Nome de utilizador</label>') +
-        '<input id="conta-user" type="text" maxlength="18" autocomplete="username" autocapitalize="none" required />' +
-        T('<label class="field-label" for="conta-pass">Palavra-passe</label>') +
-        '<input id="conta-pass" type="password" maxlength="60" autocomplete="' + (creating ? "new-password" : "current-password") + '" required />' +
+      (linkingLocal
+        ? '<p class="cloud-info-box">☁️ ' + T("As tuas partidas, conquistas e amigos locais vão ser guardados na nuvem para usares no PC e no telemóvel!") + "</p>"
+        : "") +
+      (formInfo ? '<p class="cloud-info-box ok">' + U.escapeHtml(formInfo) + "</p>" : "") +
+      '<form id="conta-form" class="conta-form" data-kind="cloud">' +
+        (creating
+          ? T('<label class="field-label" for="conta-user">Nome na mesa</label>') +
+            '<input id="conta-user" type="text" maxlength="18" autocomplete="nickname" value="' + U.escapeHtml(defaultName) + '" required />'
+          : "") +
+        T('<label class="field-label" for="conta-email">Email</label>') +
+        '<input id="conta-email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" placeholder="ex: nome@gmail.com" value="' + U.escapeHtml(prefillEmail || "") + '" required />' +
+        T('<label class="field-label" for="conta-pass">Palavra-passe') + (creating ? T(" (mín. 6 caracteres)") : "") + "</label>" +
+        '<input id="conta-pass" type="password" maxlength="72" autocomplete="' + (creating ? "new-password" : "current-password") + '" required />' +
         '<p class="conta-error" role="alert">' + U.escapeHtml(error || "") + "</p>" +
-        '<button type="submit" class="btn-primary btn-lg">' + (creating ? T("Criar conta") : T("Entrar na conta")) + "</button>" +
+        '<button type="submit" class="btn-primary btn-lg">' + (creating ? T("Criar conta na nuvem") : T("Entrar na conta")) + "</button>" +
         '<button type="button" class="btn-ghost" id="btn-conta-switch">' + (creating ? T("Já tenho conta") : T("Criar uma conta nova")) + "</button>" +
-        T('<button type="button" class="btn-ghost" id="btn-copy-load">Carregar uma cópia da conta</button>') +
+        (linkingLocal
+          ? T('<button type="button" class="btn-ghost" id="btn-cancel-link">Cancelar</button>')
+          : T('<button type="button" class="btn-ghost" id="btn-copy-load">Carregar uma cópia da conta</button>') +
+            (hasLegacyLocalAccounts() ? T('<button type="button" class="btn-ghost" id="btn-conta-local-mode">Entrar numa conta local antiga</button>') : "")) +
       "</form>" +
-      T('<p class="conta-note">Cada conta fica só no browser e no endereço onde foi criada. Para a levares para outro sítio, guarda uma cópia lá e carrega-a aqui. Não uses uma palavra-passe que uses noutros sítios.</p>');
+      T('<p class="conta-note">☁️ A tua conta na nuvem funciona no PC, telemóvel e qualquer browser: vitórias, conquistas, amigos e Frente a Frente ficam sempre sincronizados.</p>');
   }
 
   function statBox(value, label) {
@@ -639,7 +804,19 @@
     }
     $("conta-title").textContent = acc.name;
     const pages = { stats: statsHtml, h2h: h2hHtml, conquistas: conquistasHtml, amigos: amigosHtml };
+    const cloudBanner = acc.cloudId
+      ? '<div class="cloud-status-bar">' +
+          '<span>☁️ <strong>' +
+            (syncStatus === "syncing" ? T("A sincronizar...") : syncStatus === "offline" ? T("Offline (guardado aqui)") : T("Conta na nuvem (PC + Telemóvel)")) +
+          "</strong>" + (acc.email ? " · <small>" + U.escapeHtml(acc.email) + "</small>" : "") + "</span>" +
+          '<button type="button" class="btn-ghost btn-sm" id="btn-cloud-sync">' + T("Sincronizar") + "</button>" +
+        "</div>"
+      : '<div class="cloud-migrate-bar">' +
+          '<div><strong>☁️ ' + T("Conta só neste dispositivo") + "</strong><small>" + T("Liga à nuvem para usares a mesma conta no PC e no telemóvel sem perderes nada.") + "</small></div>" +
+          '<button type="button" class="btn-primary btn-sm" id="btn-cloud-link">' + T("Ligar à Nuvem") + "</button>" +
+        "</div>";
     $("conta-body").innerHTML =
+      cloudBanner +
       '<div class="opt-row conta-filter conta-tabs">' +
         [["stats", T("Vitórias")], ["h2h", T("Frente a Frente")], ["conquistas", T("Conquistas")], ["amigos", T("Amigos")]].map(([id, label]) =>
           '<button type="button" class="opt-btn' + (tab === id ? " active" : "") + '" aria-pressed="' + (tab === id) + '" data-tab="' + id + '"><span>' + label + "</span></button>"
@@ -652,13 +829,14 @@
       T('<button type="button" class="btn-ghost" id="btn-conta-delete">Apagar conta</button></div>');
   }
 
-  function render(error) {
+  function render(error, prefillEmail) {
     const acc = current();
-    if (acc) renderProfile(acc);
-    else renderForm(error);
+    if (acc && !linkingLocal) renderProfile(acc);
+    else renderForm(error, prefillEmail);
   }
 
   function close() {
+    linkingLocal = false;
     $("modal-conta").classList.add("hidden");
   }
 
@@ -672,14 +850,21 @@
       notify: (text) => { if (!U.atTable()) U.showToast(text); },
     });
     renderButton();
-    if (current()) keepData();
+    if (current()) {
+      keepData();
+      if (current().cloudId && Cloud && Cloud.isLoggedIn()) syncCloud({ silent: true });
+    }
     unlock(careerIds()); // partidas de versões anteriores também contam
     announce();
     const openOn = (page) => {
       tab = page;
-      creating = Object.keys(readAll()).length === 0;
+      linkingLocal = false;
+      localForm = false;
+      formInfo = "";
+      creating = false;
       render();
       $("modal-conta").classList.remove("hidden");
+      if (current() && current().cloudId) syncCloud({ silent: true });
     };
     $("btn-home-conta").addEventListener("click", () => openOn("stats"));
     $("btn-home-amigos").addEventListener("click", () => openOn("amigos"));
@@ -740,15 +925,30 @@
         }
         return;
       }
-      const name = $("conta-user").value;
+      const kind = e.target.dataset.kind || "cloud";
       const button = e.target.querySelector("[type=submit]");
       button.disabled = true;
+      if (kind === "local") {
+        const name = $("conta-user").value;
+        try {
+          await submit(name, $("conta-pass").value);
+          localForm = false;
+          render();
+        } catch (err) {
+          render(err.message);
+          if ($("conta-user")) $("conta-user").value = name;
+        }
+        return;
+      }
+      const name = $("conta-user") ? $("conta-user").value : "";
+      const email = $("conta-email") ? $("conta-email").value : "";
+      const pass = $("conta-pass") ? $("conta-pass").value : "";
       try {
-        await submit(name, $("conta-pass").value);
-        render();
+        const res = await submitCloud(name, email, pass);
+        render("", res && res.email ? res.email : "");
       } catch (err) {
-        render(err.message);
-        $("conta-user").value = name;
+        render(err.message, email);
+        if ($("conta-user") && name) $("conta-user").value = name;
       }
     });
     body.addEventListener("click", (e) => {
@@ -768,6 +968,24 @@
         if (amigo === "remove" && !confirm(T("Tirar esta pessoa da tua lista de amigos?"))) return;
         F[amigo](code);
         refreshAmigos();
+      } else if (e.target.id === "btn-cloud-sync") {
+        syncCloud({ manual: true });
+      } else if (e.target.id === "btn-cloud-link") {
+        linkingLocal = true;
+        creating = true;
+        formInfo = "";
+        render();
+      } else if (e.target.id === "btn-cancel-link") {
+        linkingLocal = false;
+        render();
+      } else if (e.target.id === "btn-conta-local-mode") {
+        localForm = true;
+        formInfo = "";
+        render();
+      } else if (e.target.id === "btn-conta-cloud-mode") {
+        localForm = false;
+        formInfo = "";
+        render();
       } else if (e.target.id === "btn-code-copy") {
         U.copyText(F.showCode(current().friendCode), T("Código copiado!"));
       } else if (chip) {
@@ -779,16 +997,20 @@
         $("conta-file").click();
       } else if (e.target.id === "btn-conta-switch") {
         creating = !creating;
+        formInfo = "";
         render();
       } else if (e.target.id === "btn-conta-logout") {
         creating = false;
+        linkingLocal = false;
+        if (Cloud && Cloud.isLoggedIn()) Cloud.signOut();
         setCurrent("");
         render();
       } else if (e.target.id === "btn-conta-delete") {
-        if (!confirm(T("Apagar esta conta, com o histórico, as conquistas e os amigos? Não dá para voltar atrás."))) return;
+        if (!confirm(T("Apagar esta conta deste dispositivo? (Se for conta na nuvem, podes voltar a entrar com o teu email.)"))) return;
         const all = readAll();
         delete all[currentKey()];
         writeAll(all);
+        if (Cloud && Cloud.isLoggedIn()) Cloud.signOut();
         setCurrent("");
         render();
       }
