@@ -164,20 +164,15 @@
     }
   }
 
-  async function submitCloud(name, email, password) {
+  async function submitCloud(name, password) {
     if (!Cloud) throw new Error(T("Sincronização na nuvem indisponível."));
     const prevLocal = linkingLocal ? current() : null;
     let session = null;
     if (creating) {
-      const res = await Cloud.signUp(name, email, password);
-      if (res.needsConfirmation) {
-        creating = false;
-        formInfo = T("📩 Conta criada! Abre o teu email e carrega no link de confirmação — depois entra aqui com o teu email e palavra-passe.");
-        return { needsConfirmation: true, email: res.email };
-      }
+      const res = await Cloud.signUp(name, password);
       session = res.session;
     } else {
-      session = await Cloud.signIn(email, password);
+      session = await Cloud.signIn(name, password);
     }
 
     const key = cloudKey(session.user.id);
@@ -206,7 +201,6 @@
     input.value = merged.name;
     try { localStorage.setItem("sueca_nuggers_name", input.value); } catch (_) {}
     U.showToast(prevLocal ? T("☁️ Conta ligada à nuvem! Tudo sincronizado.") : T("☁️ Sessão iniciada na nuvem!"));
-    return { needsConfirmation: false };
   }
 
   function setCurrent(key) {
@@ -502,7 +496,7 @@
     return Object.keys(all).some((k) => k.startsWith("u:") && all[k] && all[k].hash);
   }
 
-  function renderForm(error, prefillEmail) {
+  function renderForm(error, prefillName) {
     const curLocal = linkingLocal ? current() : null;
     if (localForm && !linkingLocal) {
       $("conta-title").textContent = T("Conta local (antiga)");
@@ -519,7 +513,7 @@
       return;
     }
 
-    const defaultName = curLocal ? curLocal.name : ($("input-player-name") ? $("input-player-name").value.trim() : "");
+    const defaultName = prefillName || (curLocal ? curLocal.name : ($("input-player-name") ? $("input-player-name").value.trim() : ""));
     $("conta-title").textContent = linkingLocal
       ? T("Ligar conta à nuvem")
       : creating
@@ -532,12 +526,8 @@
         : "") +
       (formInfo ? '<p class="cloud-info-box ok">' + U.escapeHtml(formInfo) + "</p>" : "") +
       '<form id="conta-form" class="conta-form" data-kind="cloud">' +
-        (creating
-          ? T('<label class="field-label" for="conta-user">Nome na mesa</label>') +
-            '<input id="conta-user" type="text" maxlength="18" autocomplete="nickname" value="' + U.escapeHtml(defaultName) + '" required />'
-          : "") +
-        T('<label class="field-label" for="conta-email">Email</label>') +
-        '<input id="conta-email" type="email" maxlength="120" autocomplete="email" autocapitalize="none" placeholder="ex: nome@gmail.com" value="' + U.escapeHtml(prefillEmail || "") + '" required />' +
+        T('<label class="field-label" for="conta-user">Nome de utilizador</label>') +
+        '<input id="conta-user" type="text" maxlength="18" autocomplete="username" autocapitalize="none" value="' + U.escapeHtml(defaultName) + '" required />' +
         T('<label class="field-label" for="conta-pass">Palavra-passe') + (creating ? T(" (mín. 6 caracteres)") : "") + "</label>" +
         '<input id="conta-pass" type="password" maxlength="72" autocomplete="' + (creating ? "new-password" : "current-password") + '" required />' +
         '<p class="conta-error" role="alert">' + U.escapeHtml(error || "") + "</p>" +
@@ -808,7 +798,7 @@
       ? '<div class="cloud-status-bar">' +
           '<span>☁️ <strong>' +
             (syncStatus === "syncing" ? T("A sincronizar...") : syncStatus === "offline" ? T("Offline (guardado aqui)") : T("Conta na nuvem (PC + Telemóvel)")) +
-          "</strong>" + (acc.email ? " · <small>" + U.escapeHtml(acc.email) + "</small>" : "") + "</span>" +
+          "</strong></span>" +
           '<button type="button" class="btn-ghost btn-sm" id="btn-cloud-sync">' + T("Sincronizar") + "</button>" +
         "</div>"
       : '<div class="cloud-migrate-bar">' +
@@ -941,14 +931,12 @@
         return;
       }
       const name = $("conta-user") ? $("conta-user").value : "";
-      const email = $("conta-email") ? $("conta-email").value : "";
       const pass = $("conta-pass") ? $("conta-pass").value : "";
       try {
-        const res = await submitCloud(name, email, pass);
-        render("", res && res.email ? res.email : "");
+        await submitCloud(name, pass);
+        render();
       } catch (err) {
-        render(err.message, email);
-        if ($("conta-user") && name) $("conta-user").value = name;
+        render(err.message, name);
       }
     });
     body.addEventListener("click", (e) => {

@@ -759,6 +759,8 @@
     "Palpite: Falha": "Guess: Fails",
 
     "Email ou palavra-passe errados.": "Wrong email or password.",
+    "Nome de utilizador ou palavra-passe errados.": "Wrong username or password.",
+    "Já existe uma conta com esse nome. Carrega em 'Já tenho conta' para entrar.": "An account with that name already exists. Click 'I already have an account' to log in.",
     "Ainda não confirmaste o email! Abre o link que recebeste na caixa de entrada.": "Email not confirmed yet! Open the link sent to your inbox.",
     "Já existe uma conta com esse email. Carrega em 'Já tenho conta' para entrar.": "An account with this email already exists. Click 'I already have an account' to log in.",
     "A palavra-passe precisa de pelo menos 6 caracteres.": "Password needs at least 6 characters.",

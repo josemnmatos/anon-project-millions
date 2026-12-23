@@ -1,6 +1,6 @@
 /* Sueca Nuggers — Sincronização de Contas na Nuvem via Supabase Auth + PostgREST (RLS estrito)
+ * Login simples por Nome de Utilizador + Palavra-passe (sem precisar de email visível).
  * Sem dependências externas (usa apenas fetch nativo + chave pública publishable).
- * Cada utilizador autenticado só consegue ler e atualizar a sua própria linha em public.player_accounts.
  */
 (function (global) {
   "use strict";
@@ -11,6 +11,30 @@
   const SUPABASE_URL = "https://jyhmwaokchwrzgndzvhj.supabase.co";
   const PUBLISHABLE_KEY = "sb_publishable_ULrtK6dui67At8hnZBWOxg_249fTKCS";
   const SESSION_KEY = "sueca_nuggers_cloud_session_v1";
+
+  function canonicalName(name) {
+    return String(name || "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .toLowerCase();
+  }
+
+  async function usernameToInternalEmail(name) {
+    const clean = String(name || "").trim();
+    const canon = canonicalName(clean) || clean.toLowerCase();
+    let hashHex = "";
+    if (global.crypto && global.crypto.subtle) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("sn:" + canon));
+      hashHex = Array.from(new Uint8Array(buf).slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
+    } else {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < canon.length; i++) { h ^= canon.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+      hashHex = h.toString(16).padStart(8, "0");
+    }
+    const slug = (canonicalName(clean) || "user").slice(0, 20);
+    return "u." + slug + "." + hashHex + "@suecanuggers.app";
+  }
 
   function readSession() {
     try {
@@ -33,14 +57,13 @@
     const displayName =
       (raw.user.user_metadata && raw.user.user_metadata.display_name) ||
       fallbackName ||
-      (raw.user.email ? raw.user.email.split("@")[0] : "Jogador");
+      "Jogador";
     return {
       access_token: raw.access_token,
       refresh_token: raw.refresh_token,
       expires_at: Date.now() + expiresIn * 1000,
       user: {
         id: raw.user.id,
-        email: raw.user.email || "",
         display_name: String(displayName).slice(0, 18),
       },
     };
@@ -48,11 +71,10 @@
 
   function translateAuthError(msg) {
     const m = String(msg || "").toLowerCase();
-    if (m.includes("invalid login credentials")) return T("Email ou palavra-passe errados.");
-    if (m.includes("email not confirmed")) return T("Ainda não confirmaste o email! Abre o link que recebeste na caixa de entrada.");
-    if (m.includes("already registered") || m.includes("already exists")) return T("Já existe uma conta com esse email. Carrega em 'Já tenho conta' para entrar.");
+    if (m.includes("invalid login credentials")) return T("Nome de utilizador ou palavra-passe errados.");
+    if (m.includes("email not confirmed")) return T("Falta desligar 'Confirm email' no painel Supabase (Authentication → Providers → Email).");
+    if (m.includes("already registered") || m.includes("already exists")) return T("Já existe uma conta com esse nome. Carrega em 'Já tenho conta' para entrar.");
     if (m.includes("password should be at least") || m.includes("weak password")) return T("A palavra-passe precisa de pelo menos 6 caracteres.");
-    if (m.includes("invalid format") || m.includes("unable to validate email")) return T("Escreve um email válido (ex.: nome@gmail.com).");
     if (m.includes("rate limit") || m.includes("too many requests")) return T("Muitas tentativas seguidas — espera uns minutos e tenta outra vez.");
     return msg || T("Não foi possível ligar à nuvem. Verifica a internet e tenta novamente.");
   }
@@ -83,56 +105,52 @@
     return h;
   }
 
-  async function signUp(displayName, email, password) {
-    const cleanName = String(displayName || "").trim();
-    const cleanEmail = String(email || "").trim().toLowerCase();
+  async function signUp(username, password) {
+    const cleanName = String(username || "").trim();
     if (!/^[\p{L}\p{N}_. -]{3,18}$/u.test(cleanName)) {
       throw new Error(T("O nome precisa de 3 a 18 letras ou números."));
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      throw new Error(T("Escreve um email válido (ex.: nome@gmail.com)."));
     }
     if (String(password || "").length < 6) {
       throw new Error(T("A palavra-passe precisa de pelo menos 6 caracteres."));
     }
 
+    const internalEmail = await usernameToInternalEmail(cleanName);
     const body = await apiFetch("/auth/v1/signup", {
       method: "POST",
       headers: baseHeaders(),
       body: JSON.stringify({
-        email: cleanEmail,
+        email: internalEmail,
         password,
         data: { display_name: cleanName },
       }),
     });
 
-    // Quando "Confirm email" está desligado, o Supabase devolve logo access_token
     if (body && body.access_token && body.user) {
       const session = normalizeSession(body, cleanName);
       writeSession(session);
-      return { needsConfirmation: false, session };
+      return { session };
     }
-    // Se já existir conta com o mesmo email (identities vazio no Supabase)
     if (body && body.user && Array.isArray(body.user.identities) && body.user.identities.length === 0) {
-      throw new Error(T("Já existe uma conta com esse email. Carrega em 'Já tenho conta' para entrar."));
+      throw new Error(T("Já existe uma conta com esse nome. Carrega em 'Já tenho conta' para entrar."));
     }
-    return { needsConfirmation: true, email: cleanEmail };
+    throw new Error(T("Falta desligar 'Confirm email' no painel Supabase (Authentication → Providers → Email) para criar contas só com nome!"));
   }
 
-  async function signIn(email, password) {
-    const cleanEmail = String(email || "").trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      throw new Error(T("Escreve um email válido (ex.: nome@gmail.com)."));
+  async function signIn(username, password) {
+    const cleanName = String(username || "").trim();
+    if (!/^[\p{L}\p{N}_. -]{3,18}$/u.test(cleanName)) {
+      throw new Error(T("Escreve o teu nome de utilizador (3 a 18 caracteres)."));
     }
     if (!password) {
       throw new Error(T("Escreve a tua palavra-passe."));
     }
+    const internalEmail = await usernameToInternalEmail(cleanName);
     const body = await apiFetch("/auth/v1/token?grant_type=password", {
       method: "POST",
       headers: baseHeaders(),
-      body: JSON.stringify({ email: cleanEmail, password }),
+      body: JSON.stringify({ email: internalEmail, password }),
     });
-    const session = normalizeSession(body);
+    const session = normalizeSession(body, cleanName);
     if (!session) throw new Error(T("Não foi possível iniciar sessão."));
     writeSession(session);
     return session;
@@ -153,7 +171,6 @@
         return next;
       }
     } catch (err) {
-      // Só limpa sessão se o token foi mesmo rejeitado (400/401); em erro de rede mantém para modo offline
       if (err && (err.status === 400 || err.status === 401)) {
         writeSession(null);
       }
@@ -211,6 +228,7 @@
     const cleanName = String(displayName || session.user.display_name || "Jogador").trim().slice(0, 18);
     const body = {
       user_id: session.user.id,
+      username_key: canonicalName(cleanName),
       display_name: cleanName.length >= 3 ? cleanName : (cleanName + "___").slice(0, 3),
       payload: sanitizePayload(acc),
     };
@@ -234,5 +252,6 @@
     pullAccount,
     pushAccount,
     sanitizePayload,
+    usernameToInternalEmail,
   };
 })(window);
