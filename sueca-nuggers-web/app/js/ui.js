@@ -1965,11 +1965,7 @@
         '<p class="res-sub">' + escapeHtml(subline) + "</p>" +
         mathHtml +
         scoresHtml +
-        seriesHtml +
-        awardsHtml +
-        (isMatchEnd ? buildWinProbChartHtml(state) : "") +
-        reviewStripHtml +
-        actionsHtml +
+        (isMatchEnd ? actionsHtml + seriesHtml + awardsHtml + buildWinProbChartHtml(state) + reviewStripHtml : reviewStripHtml + actionsHtml) +
       "</div>";
 
     modal.classList.remove("hidden");
