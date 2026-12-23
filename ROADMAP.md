@@ -2,7 +2,7 @@
 
 **Última atualização:** 23 de dezembro de 2026  
 **Arquitetura do projeto:** Duas vias em paralelo — **Via A (Investigação & Motor Python)** e **Via B (Web App v28 ao vivo)**, onde os resultados da investigação informam as escolhas de regras, bots e *coaching* da app (`DEC-11`).  
-**Estado atual:** Fase 2 concluída (`Exp. 3.1` — PIMC consciente do marcador, `M4`, `modelo_tv_pimc.json`) · Pronto para arrancar a **Fase 3 (`Exp. 3.2` — Auditoria das Regras App + Otimização v2.0)**.
+**Estado atual:** Fase 3 concluída (`Exp. 3.2` — >550 000 partidas + validação ouro `PIMC-Vaza` nos 5 finalistas; recomendações v2.0 prontas para congelamento: `ms10_full` ou minimalista `ms10_menos1`) · Pronto para congelar v2.0 e avançar para a **Fase 4 (MCCFR + Destilação Humana)**.
 
 ---
 
@@ -102,7 +102,7 @@ A conclusão da Fase 1 (`Exp. 2.1–2.3`) e a chegada rápida da Web App à **v2
 | **2** | **Equilíbrio posicional** | `32,5%–34,2%` por lugar em `(0,0,0)` | **`~33,3%`** (auditar `V5a`!) | Cumprido (vigiar na app) |
 | **3** | **Jogo ativo** | "Todos Passam" `< 10%–12%` | **`0,71%`** | Cumprido |
 | **4** | **Prémio à competência (*Skill Gap*)** | Maximizar `Forte > Médio > Fraco` | **Excelente** (`+11,5–12,2 pp` só no jogo da carta, `Exp. 3.1`) | Cumprido (preservar) |
-| **5** | **Potencial de reviravolta (*Comeback Tension*)** | Equidade em `(3, 8, 8)` ≥ **`8%–12%`** | **`2,99%`** (`3,35%` reviravoltas de ≥4 pts) | **PRIORIDADE #1** |
+| **5** | **Potencial de reviravolta (*Comeback Tension*)** | Equidade em `(3, 8, 8)` ≥ **`8%–12%`** | **`12,50%`** (`ms10_full`) / **`10,00%`** (`ms10_menos1`) em `3× PIMC` *(vs. `5,42%` na App atual)* | **RESOLVIDO na Fase 3!** |
 
 ---
 
@@ -125,18 +125,19 @@ A conclusão da Fase 1 (`Exp. 2.1–2.3`) e a chegada rápida da Web App à **v2
   - [x] Dilema defensivo `4–8–9` sob `maior`: `B` inverte espontaneamente de lado (`7,8 → 18,5 pts` entregues a `A`), elevando sobrevivência de `A` de `31,7% → 67,3%` (`3× PIMC`) e duplicando a própria equidade de `B` (`4,47% → 9,50%`).
   - [x] Recalibrado [modelos/modelo_tv_pimc.json](modelos/modelo_tv_pimc.json) (`Brier -8,60%`, `BCE -8,80%` em `3× PIMC`).
 
-### Fase 3 — Auditoria das Regras da App & Seleção Científica da v2.0 (`Exp. 3.2`) — **PRÓXIMA**
-*Objetivo: Auditar as regras já vivas na App v28 (`V1a`, `V2b`, `V5a`, `V6a/b`) lado a lado com as variantes `R1–R5`, resolver o défice de Comeback Tension (KPI #5) e congelar o **Regulamento v2.0**.*
+### Fase 3 — Auditoria das Regras da App & Seleção Científica da v2.0 (`Exp. 3.2`) — **CONCLUÍDA (Aguarda aprovação final v2.0)**
+*Objetivo: Auditar as regras da App (`V1a`, `V2b`, `V5a`, `V6a/b`), testar sistematicamente `R1–R6`, resolver o défice de Comeback Tension (KPI #5) e propor o **Regulamento v2.0**.*
 
-- [ ] **Exp. 3.2a — Auditoria Rápida no DAG (Pacote App v28 + Varridela `R1–R6`, `seeds 2060–2063`):**
-  - [ ] Parametrizar `motor/sueca_ha.py` e `motor/dag_equilibrio.py` para suportar `bonus_bullseye`, `todos_passam` (`sorteio` vs `distribuidor`), `subir_trunfo`, `defesa_amortecida`, `teto_unlucky`, `min_aposta` e `meta`.
-  - [ ] Avaliar rapidamente sobre o banco `(T, v)`: (1) **v1.0 + `maior`**, (2) **Pacote App v28** (`maior` + `V2b` + `V5a` + `V6a`), e (3) variantes focadas em **KPI #5 (*Comeback Tension*)**: `V2a`, `V2c`, `V3a`, `V4a/b`, `V1b`, `V5b`.
-  - [ ] Emitir **Relatório de Feedback para a Web App** indicando o que funciona bem na v28 e o que cria distorções (ex.: viés posicional ou empates excessivos).
-- [ ] **Exp. 3.2b — Validação Final do Top 3 com PIMC Completo (`seeds 2064–2069`):**
-  - [ ] Simular o Top 3 de combinações de regras com agentes PIMC em semente virgem e pontuar todos os 5 KPIs.
-  - [ ] Congelar o **Regulamento Oficial Sueca Nuggers v2.0** e sincronizar `docs/regulamento/`, `motor/`, `app/js/engine.js` e `models-data.js` (via `motor/exportar_web.py`).
+- [x] **Exp. 3.2a — Varridela Isolada + Combinatória no DAG (`seeds 2060–2064`, >550 000 partidas):**
+  - [x] Parametrizado todo o espaço `R1–R6` em [motor/regras.py](motor/regras.py) e [motor/dag_regras.py](motor/dag_regras.py).
+  - [x] Auditadas 26 variantes isoladas (`seed=2061`): validados `distribuidor_abre` (`0,52 pp`) e `bonus_bullseye=+1`; rejeitados `min_aposta=50/55` e `troca_antes`.
+  - [x] Descoberto o **Deadlock de Prolongamento** (`30%–43%` de partidas em loop `6–50–50`) e resolvido com **`morte_subita`** (`0,0%` deadlocks, `0,0%` empates, `+0,2` rondas, `DEC-13`).
+  - [x] Otimizadas 18 combinações sem deadlock (`seed=2064`, `187 200` partidas), destacando `ms10_full` (`89,1/100`), `ms10_menos1` (`88,2/100`), `ms10_teto5` (`87,5/100`), `ms8_metade` (`87,3/100`) e `rapido5_ms` (`0,0%` empates no Modo Rápido).
+- [x] **Exp. 3.2b — Validação Ouro com `PIMC-Vaza` Completo (`seeds 2065–2067`, `1 600` partidas reais):**
+  - [x] Validados os 5 finalistas em autojogo `3× PIMC`, *Skill Gap* (`1 Mestre vs 2 HA-B`) e *stress-test* `(3, 8, 8)` ([EXPERIENCIA_REGRAS_V2.md](docs/experiencias/EXPERIENCIA_REGRAS_V2.md)): **`ms10_full`** vence em todos os KPIs (`12,5%` comeback, `55,0%` Skill Gap, `0,0%` empates, `7,2` rondas `P95=10`); **`ms10_menos1`** é a alternativa minimalista (`10,0%` comeback, `50,0%` Skill Gap, `0,0%` empates, `6,8` rondas).
+- [ ] **Decisão do autor & Congelamento Oficial v2.0:** escolher entre **`ms10_full`** (recomendado) e **`ms10_menos1`** (minimalista), publicar `docs/regulamento/Sueca_Nuggers_v2.md` e exportar `models-data.js` atualizado para a Web App.
 
-### Fase 4 — Equilíbrio de Leilão (MCCFR) e Destilação para Humanos (`Exp. 4.1`)
+### Fase 4 — Equilíbrio de Leilão (MCCFR) e Destilação para Humanos (`Exp. 4.1`) — **PRÓXIMA**
 *Objetivo: Aproximar o Equilíbrio de Nash da v2.0 (incluindo bluffs e slow-play nas 5,55% de reentradas) e transformar o resultado num guia de bolso e motor de coaching para a app.*
 
 - [ ] **Exp. 4.1a — MCCFR compacto no leilão v2.0 (`seeds 2070–2074`):**
@@ -181,6 +182,7 @@ A conclusão da Fase 1 (`Exp. 2.1–2.3`) e a chegada rápida da Web App à **v2
 | `2046`–`2049` | *Reservadas* — Margem livre da Fase 1 | Livre |
 | `2050`–`2055` | Exp. 3.1 (Fase 2) — Calibração PIMC (`2050`), duelos (`2051`), estratificados (`2052`), dilema `4–8–9` (`2053`) e recalibração `modelo_tv_pimc` (`2054`–`2055`) | Usadas |
 | `2056`–`2059` | *Reservadas* — Margem livre da Fase 2 | Livre |
-| `2060`–`2069` | *Reservadas* — Fase 3 (`Exp. 3.2` Auditoria App v28 + Otimização v2.0) | Livre |
+| `2060`–`2067` | Exp. 3.2 (Fase 3) — Banco multi-modo (`2060`), Etapa 1 (`2061`), Etapas 2/2B (`2063`–`2064`) e Validação PIMC (`2065`–`2067`) | Usadas |
+| `2068`–`2069` | *Reservadas* — Margem livre da Fase 3 (treino final dos modelos v2.0 após congelamento) | Livre |
 | `2070`–`2079` | *Reservadas* — Fase 4 (`Exp. 4.1` MCCFR e Destilação Humana) | Livre |
 | `2080`–`2089` | *Reservadas* — Fase 5 (`Exp. 5.1` Telemetria e Benchmarks Humanos) | Livre |

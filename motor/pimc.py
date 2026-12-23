@@ -57,13 +57,28 @@ def carregar_valores_dag(dados_dag):
     return out
 
 
-def equidade_estado(pts, valores_dag, desempate="maior", soma_constante=True):
+def equidade_estado(pts, valores_dag, desempate="maior", soma_constante=True, regras=None):
     """Devolve o vetor (v0, v1, v2) para qualquer marcador `pts` (terminal ou não)."""
-    term = pagamento_terminal(pts, desempate, soma_constante)
-    if term is not None:
-        return term
-    canon, ordem = canonico_com_ordem(pts)
-    vc = valores_dag[canon]
+    if regras is not None:
+        from regras import pagamento_terminal_regra
+        term = pagamento_terminal_regra(pts, regras, soma_constante)
+        if term is not None:
+            return term
+        # Em prolongamento com empate no topo >= meta, reduzir por simetria para (meta-1, meta-1, ...)
+        if regras.desempate in ("prolongamento", "morte_subita") and max(pts) >= regras.meta:
+            topo = max(pts)
+            delta = topo - (regras.meta - 1)
+            pts_eff = tuple(max(0, p - delta) for p in pts)
+            canon, ordem = canonico_com_ordem(pts_eff)
+        else:
+            canon, ordem = canonico_com_ordem(pts)
+        vc = valores_dag[canon]
+    else:
+        term = pagamento_terminal(pts, desempate, soma_constante)
+        if term is not None:
+            return term
+        canon, ordem = canonico_com_ordem(pts)
+        vc = valores_dag[canon]
     res = [0.0, 0.0, 0.0]
     for k, orig in enumerate(ordem):
         res[orig] = vc[k]
@@ -71,8 +86,35 @@ def equidade_estado(pts, valores_dag, desempate="maior", soma_constante=True):
 
 
 def payoffs_ronda(pontos, apostador_idx, aposta, valores_dag,
-                  desempate="maior", soma_constante=True, bonus_bullseye=0):
+                  desempate="maior", soma_constante=True, bonus_bullseye=0, regras=None):
     """Calcula os três vetores de equidade de partida: (u_win, u_bull, u_lose)."""
+    if regras is not None:
+        from regras import premios_ronda
+        r_atk, r_dm, r_do = premios_ronda(aposta, regras, bullseye=False)
+        r_bull, _, _ = premios_ronda(aposta, regras, bullseye=True)
+        r_def_eff = r_dm if r_dm == r_do else 0.5 * (r_dm + r_do)
+        s_win = tuple(p + (r_atk if j == apostador_idx else 0) for j, p in enumerate(pontos))
+        # Se defesa assimétrica (merito0/merito1) ou morte_subita, ponderar 50/50 sobre qual defensor é MVP
+        em_ms = (regras.desempate == "morte_subita" and max(pontos) >= regras.meta)
+        if em_ms or r_dm != r_do:
+            defs = [j for j in range(3) if j != apostador_idx]
+            r_o = 0 if em_ms else r_do
+            s_l1 = tuple(p + (0 if j == apostador_idx else (r_dm if j == defs[0] else r_o)) for j, p in enumerate(pontos))
+            s_l2 = tuple(p + (0 if j == apostador_idx else (r_dm if j == defs[1] else r_o)) for j, p in enumerate(pontos))
+            u_l1 = equidade_estado(s_l1, valores_dag, regras.desempate, soma_constante, regras=regras)
+            u_l2 = equidade_estado(s_l2, valores_dag, regras.desempate, soma_constante, regras=regras)
+            u_lose = tuple(0.5 * (u_l1[k] + u_l2[k]) for k in range(3))
+        else:
+            s_lose = tuple(p + (0 if j == apostador_idx else r_dm) for j, p in enumerate(pontos))
+            u_lose = equidade_estado(s_lose, valores_dag, regras.desempate, soma_constante, regras=regras)
+        u_win = equidade_estado(s_win, valores_dag, regras.desempate, soma_constante, regras=regras)
+        if r_bull != r_atk:
+            s_bull = tuple(p + (r_bull if j == apostador_idx else 0) for j, p in enumerate(pontos))
+            u_bull = equidade_estado(s_bull, valores_dag, regras.desempate, soma_constante, regras=regras)
+        else:
+            u_bull = u_win
+        return u_win, u_bull, u_lose
+
     r = s.premio(aposta)
     s_win = estado(pontos, apostador_idx, r, True)
     s_lose = estado(pontos, apostador_idx, r, False)
@@ -86,21 +128,44 @@ def payoffs_ronda(pontos, apostador_idx, aposta, valores_dag,
     return u_win, u_bull, u_lose
 
 
-def tabela_prob_sucesso_monte(aposta, stock_pesos):
-    """Pré-calcula `p_win[t]` para t=0..120 dada a distribuição de valores no monte.
+def tabela_prob_sucesso_monte(aposta, stock_pesos, regras=None, tr=None):
+    """Pré-calcula `p_win[t]` para t=0..120 dada a distribuição de cartas/valores no monte.
 
-    `stock_pesos`: sequência de pares `(valor_carta, peso_positivo)` para as cartas
-    candidatas ao topo do monte. Devolve tuplo de 121 probabilidades em [0, 1].
+    `stock_pesos`: sequência de pares `(valor_carta, peso)` ou triplos `(valor_carta, eh_trunfo, peso)`.
     """
-    total_w = sum(w for _, w in stock_pesos)
-    if total_w <= 0.0:
-        # Fallback seguro (não deve ocorrer)
+    if not stock_pesos:
         return tuple(1.0 if t >= aposta else 0.0 for t in range(121))
-    # Distribuição acumulada sobre os 6 valores possíveis (0, 2, 3, 4, 10, 11)
-    by_val = {}
-    for v, w in stock_pesos:
-        by_val[v] = by_val.get(v, 0.0) + w
+    unlucky_modo = regras.unlucky_modo if regras is not None else "integral"
+    # Normalizar para (v, pen_unlucky, w)
+    itens = []
+    total_w = 0.0
+    for item in stock_pesos:
+        if len(item) == 3:
+            v, eh_tr, w = item
+        else:
+            v, w = item
+            eh_tr = False
+        if unlucky_modo == "integral":
+            pen = v
+        elif unlucky_modo == "teto5":
+            pen = min(v, 5)
+        elif unlucky_modo == "metade":
+            pen = v // 2
+        elif unlucky_modo == "nao_trunfo":
+            pen = 0 if eh_tr else v
+        else:
+            pen = 0
+        itens.append((v, pen, w))
+        total_w += w
+    if total_w <= 0.0:
+        return tuple(1.0 if t >= aposta else 0.0 for t in range(121))
     inv_w = 1.0 / total_w
+    by_lucky = {}
+    by_pen = {}
+    for v, pen, w in itens:
+        by_lucky[v] = by_lucky.get(v, 0.0) + w
+        by_pen[pen] = by_pen.get(pen, 0.0) + w
+
     probs = [0.0] * 121
     for t in range(121):
         if t == aposta or t >= aposta + 11:
@@ -109,28 +174,18 @@ def tabela_prob_sucesso_monte(aposta, stock_pesos):
             probs[t] = 0.0
         elif t < aposta:
             need = aposta - t
-            probs[t] = sum(w for v, w in by_val.items() if v >= need) * inv_w
+            probs[t] = sum(w for v, w in by_lucky.items() if v >= need) * inv_w
         else:
-            max_v = t - aposta
-            probs[t] = sum(w for v, w in by_val.items() if v <= max_v) * inv_w
+            max_p = t - aposta
+            probs[t] = sum(w for p, w in by_pen.items() if p <= max_p) * inv_w
     return tuple(probs)
 
 
 def pesos_monte_estimados(fora, tr, eh_apostador, n_trocas):
-    """Constrói `(valor, peso)` para o topo do monte a partir das cartas fora das mãos.
-
-    - Se somos o apostador, conhecemos exatamente os nossos descartes, logo `fora` é
-      o monte restante puro (peso uniforme 1.0).
-    - Se somos defensor e o apostador trocou `k > 0` cartas, `fora` junta os `k`
-      descartes ocultos com as `10 - k` cartas do monte. Como o apostador raramente
-      descarta trunfos, Ases ou Setes, ponderamos ligeiramente menos as cartas
-      típicas de descarte para aproximar a composição real do monte intocado.
-    """
+    """Constrói `(valor, eh_trunfo, peso)` para o topo do monte a partir das cartas fora das mãos."""
     if eh_apostador or n_trocas <= 0 or len(fora) <= n_trocas:
-        return tuple((_VALOR_CARTA[c], 1.0) for c in fora)
+        return tuple((_VALOR_CARTA[c], _NAIPE_CARTA[c] == tr, 1.0) for c in fora)
 
-    # Estimar probabilidade de cada carta em `fora` ser descarte (não estar no monte)
-    # Pesos relativos de descarte coerentes com Exp. 2.3 (média de descarte ~0.74 pts/carta)
     disc_w = []
     for c in fora:
         v = _VALOR_CARTA[c]
@@ -143,12 +198,11 @@ def pesos_monte_estimados(fora, tr, eh_apostador, n_trocas):
         disc_w.append(w)
     sum_dw = sum(disc_w)
     if sum_dw <= 0.0:
-        return tuple((_VALOR_CARTA[c], 1.0) for c in fora)
-    # Probabilidade aproximada de NÃO ter sido descartada (ficar no monte)
+        return tuple((_VALOR_CARTA[c], _NAIPE_CARTA[c] == tr, 1.0) for c in fora)
     out = []
     for c, dw in zip(fora, disc_w):
         p_disc = min(0.88, n_trocas * dw / sum_dw)
-        out.append((_VALOR_CARTA[c], max(0.05, 1.0 - p_disc)))
+        out.append((_VALOR_CARTA[c], _NAIPE_CARTA[c] == tr, max(0.05, 1.0 - p_disc)))
     return tuple(out)
 
 
@@ -715,20 +769,22 @@ class AgentePIMC:
         usar_pimc_trunfo=True,
         max_candidatos_troca=6,
         seed=2050,
+        regras=None,
     ):
         self.valores_dag = (
             carregar_valores_dag(valores_dag)
             if isinstance(valores_dag, dict) and "valores" in valores_dag
             else valores_dag
         )
-        self.desempate = desempate
+        self.regras = regras
+        self.desempate = regras.desempate if regras is not None else desempate
         self.soma_constante = bool(soma_constante)
         self.k_vaza = int(k_vaza)
         self.k_fim = int(k_fim)
         self.k_troca = int(k_troca)
         self.profundidade_exata = int(profundidade_exata)
         self.profundidade_rollout = int(profundidade_rollout)
-        self.bonus_bullseye = int(bonus_bullseye)
+        self.bonus_bullseye = int(regras.bonus_bullseye if regras is not None else bonus_bullseye)
         self.usar_pimc_troca = bool(usar_pimc_troca)
         self.usar_pimc_trunfo = bool(usar_pimc_trunfo)
         self.max_candidatos_troca = int(max_candidatos_troca)
@@ -740,6 +796,7 @@ class AgentePIMC:
             desempate=desempate,
             soma_constante=self.soma_constante,
             bonus_bullseye=self.bonus_bullseye,
+            regras=self.regras,
         )
         # Cada jogador é pro-apostador se ganhar vale estritamente mais que perder
         # (em empate exato de utilidade, o apostador ainda prefere ganhar e defensores perder)
@@ -914,7 +971,7 @@ class AgentePIMC:
         for _ in range(n_mundos):
             m1, m2, fora = amostrar_mundo(incertas, falhas_idx, eu_idx, precisa, self.rng)
             pesos_m = pesos_monte_estimados(fora, vista.tr, eh_apostador, vista.trocas)
-            p_win_tab = tabela_prob_sucesso_monte(vista.aposta, pesos_m)
+            p_win_tab = tabela_prob_sucesso_monte(vista.aposta, pesos_m, regras=self.regras, tr=vista.tr)
             u_tab_2c = (
                 self._u_tab_bullseye(vista.aposta, a_idx, u_win, u_bull, u_lose, p_win_tab)
                 if bull_2colig else None

@@ -18,6 +18,7 @@ Registo cronológico e estruturado de todas as experiências computacionais do p
 | **Exp. 2.2** | **Fase 1 (`M3`):** Preditor paramétrico $P(T, v)$ (`HA-P2` / `HA-P2-DAG`) | Fase 1 | `2042–2044` | 60k treino + 15k val + 43 200 duelos + 57 600 mistas + 8 000 autojogo | [experiencia_tv.py](../experiencias/experiencia_tv.py) | [modelo_tv_hap2.json](../modelos/modelo_tv_hap2.json), [resultados_hap2.json](../resultados/exp2_2_tv_hap2/resultados_hap2.json) | [EXPERIENCIA_TV_HAP2.md](experiencias/EXPERIENCIA_TV_HAP2.md) |
 | **Exp. 2.3** | **Fase 1 (Artigo v2):** Anatomia de partidas em equilíbrio e 7 estilos | Fase 1 | `2045` | 12 000 autojogo + 33 600 estilos (`44 244` + `58 630` rondas) | [experiencia_anatomia.py](../experiencias/experiencia_anatomia.py) | [resultados_anatomia.json](../resultados/exp2_3_anatomia/resultados_anatomia.json) | [Artigo v2](../artigos/artigo_v2/sueca_nuggers_v2.pdf) |
 | **Exp. 3.1** | **Fase 2 (`M4`):** PIMC consciente do marcador no jogo da carta | Fase 2 | `2050–2055` | 1 260 partidas + 3 750 estratificados + 900 dilema `4–8–9` + 2 700 recalib. | [experiencia_pimc.py](../experiencias/experiencia_pimc.py) | [resultados_pimc.json](../resultados/exp3_1_pimc/resultados_pimc.json), [modelo_tv_pimc.json](../modelos/modelo_tv_pimc.json) | [EXPERIENCIA_PIMC.md](experiencias/EXPERIENCIA_PIMC.md) |
+| **Exp. 3.2** | **Fase 3:** Otimização científica de regras (`R1–R6` → v2.0) | Fase 3 | `2060–2067` | 26 isoladas + 36 combinações (>550k partidas) + 1 600 partidas `PIMC-Vaza` | [experiencia_regras.py](../experiencias/experiencia_regras.py), [experiencia_regras_pimc.py](../experiencias/experiencia_regras_pimc.py) | `resultados/exp3_2_regras/resultados_etapa*.json` | [EXPERIENCIA_REGRAS_V2.md](experiencias/EXPERIENCIA_REGRAS_V2.md) |
 
 ---
 
@@ -142,3 +143,17 @@ Registo cronológico e estruturado de todas as experiências computacionais do p
   * **Coligação emergente no dilema `4–8–9` (`maior`):** `B = PIMC` mais do que duplica os pontos entregues a `A` (`7,81 → 18,50 pts`), eleva o cumprimento de `A` de **`31,7% → 62,3%`** (**`67,3%`** sob `3× PIMC`) e **mais do que duplica a própria equidade de `B`** (`4,47% → 9,50%`).
   * **Recalibração `modelo_tv_pimc.json`:** reduz Brier em **`-8,60%`** (`0,1762 → 0,1610`) e BCE em **`-8,80%`** (`0,5315 → 0,4847`) em `3× PIMC`, revelando que jogadores fortes extraem `+5,36 pts` adicionais das trocas e `+3,49 pts` das honras em trunfo.
 * **Desbloqueou:** Fase 3 (`Exp. 3.2` — Auditoria formal das regras da App v28 e otimização científica da Sueca Nuggers v2.0 com especial foco em *Comeback Tension* KPI #5).
+
+---
+
+### Exp. 3.2 (Fase 3) — Otimização Científica do Regulamento (Seleção da Sueca Nuggers v2.0)
+* **Pergunta:** Qual a combinação de regras (`R1–R6`) que maximiza em simultâneo equilíbrio posicional, amplitude do leilão, ritmo sem empates, *Skill Gap* e *Comeback Tension* (KPI #5), mantendo a simplicidade jogável à mesa?
+* **Setup:** Sementes `2060–2067` ([EXPERIENCIA_REGRAS_V2.md](experiencias/EXPERIENCIA_REGRAS_V2.md)). Funil em 3 etapas: banco multi-modo de 8 000 baralhos (`2060`); Etapa 1 com 26 alavancas isoladas + `app_v29` (`176 800` partidas, `2061`); Etapa 2/2B com 36 combinações (`374 400` partidas, `2063–2064`); Etapa 3 de validação ouro com `1 600` partidas completas em `PIMC-Vaza` nos 5 finalistas (`2065–2067`).
+* **Resultados-chave:**
+  * **Teorema do Deadlock de Prolongamento (`DEC-13`):** prolongamento simples cria deadlocks (`6–10–10 → 6–50–50`) em `30%–43%` das partidas. Resolvido de forma elegante com **`morte_subita`** (na ronda de desempate, só o defensor com mais pontos nas vazas pontua se o apostador falhar): **`0,0%` deadlocks**, **`0,0%` empates** (`38,8% → 0,0%`) com apenas `+0,2` rondas médias (`P95 = 10–12`).
+  * **Auditoria da App v29:** `distribuidor_abre` foi a regra mais justa de todas (`0,52 pp` spread) e `bonus_bullseye = +1` deu ganho limpo; já `min_aposta = 50/55` e `troca_antes` foram rejeitados (esmagam *Comeback* e *Skill Gap*).
+  * **Campeões validados com `PIMC-Vaza` completo:**
+    * **`ms10_full`** (`App v29 + morte_subita + defesa ceil(r/2) + De Mão +1 + Unlucky teto 5`): **#1 global (`89,1/100`)**, `0,0%` empates, `7,2` rondas (`P95 = 10`), **`12,50%`** *Comeback* em `(3, 8, 8)` (`2,3×` a App!), **`55,0%`** *Skill Gap* do Mestre (`+16,2 pp` acima da App!).
+    * **`ms10_menos1`** (alternativa minimalista — só `morte_subita` + defesa `max(1, r-1)`): **`88,2/100`**, `0,0%` empates, `6,8` rondas (`P95 = 10`), **`10,00%`** *Comeback* em `(3, 8, 8)`, **`50,0%`** *Skill Gap*.
+  * **Modo Rápido (`meta=5`):** `morte_subita` reduz os empates de **`49,2% → 0,0%`** em `3,6` rondas (`P95 = 6`).
+* **Desbloqueou:** Decisão final do autor sobre o congelamento oficial da **Sueca Nuggers v2.0** (`ms10_full` vs. `ms10_menos1`) e arranque da **Fase 4** (MCCFR + Destilação Humana sobre a v2.0).

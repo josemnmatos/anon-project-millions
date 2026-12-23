@@ -1,0 +1,351 @@
+{
+  "experiencia": "3.2-etapa3-validacao-pimc",
+  "seeds": {
+    "autojogo": 2065,
+    "skill": 2066,
+    "comeback": 2067
+  },
+  "duracao_total_s": 546.99,
+  "finalistas": [
+    {
+      "nome": "app_v29",
+      "regras": {
+        "nome": "app_v29",
+        "meta": 10,
+        "desempate": "maior",
+        "defesa_premio": "igual",
+        "bonus_bullseye": 1,
+        "bonus_de_mao": 0,
+        "unlucky_modo": "integral",
+        "min_aposta": 45,
+        "aposta_max": 120,
+        "ordem_troca": "trunfo_antes",
+        "todos_passam": "distribuidor_abre",
+        "subir_trunfo": true,
+        "max_acumula": 2
+      },
+      "duracao_s": 85.7,
+      "autojogo_3x_pimc": {
+        "partidas": 80,
+        "rondas": 457,
+        "rondas_media": 5.71,
+        "rondas_mediana": 6.0,
+        "rondas_p95": 8,
+        "empates_pct": 38.75,
+        "finais_apertados_pct": 72.5,
+        "reviravolta_3pts_pct": 28.75,
+        "reviravolta_4pts_pct": 12.5,
+        "esc12_pct": 45.73,
+        "esc34_pct": 50.55,
+        "esc5p_pct": 3.72,
+        "sucesso_solo_pct": 44.2,
+        "bullseye_pct": 1.97,
+        "inversao_carta_pct": 12.47,
+        "todos_passam_pct": 0.0,
+        "de_mao_pct": 1.53,
+        "subiu_trunfo_pct": 0.88,
+        "pos_abertura_pct": [
+          27.5,
+          36.88,
+          35.62
+        ]
+      },
+      "skill_mestre_vs_2hab": {
+        "n_deals": 40,
+        "partidas": 120,
+        "equidade_mestre_pct": 38.75,
+        "ic95_pct": [
+          30.83,
+          47.08
+        ],
+        "delta_vs_33_pp": 5.42
+      },
+      "comeback_stress_3x_pimc": {
+        "marcador_inicial": [
+          3,
+          8,
+          8
+        ],
+        "partidas": 120,
+        "equidade_atrasado_pct": 5.42,
+        "ic95_pct": [
+          2.08,
+          9.58
+        ],
+        "rondas_restantes_media": 1.97
+      }
+    },
+    {
+      "nome": "ms10_teto5",
+      "regras": {
+        "nome": "ms10_teto5",
+        "meta": 10,
+        "desempate": "morte_subita",
+        "defesa_premio": "igual",
+        "bonus_bullseye": 1,
+        "bonus_de_mao": 0,
+        "unlucky_modo": "teto5",
+        "min_aposta": 45,
+        "aposta_max": 120,
+        "ordem_troca": "trunfo_antes",
+        "todos_passam": "distribuidor_abre",
+        "subir_trunfo": true,
+        "max_acumula": 2
+      },
+      "duracao_s": 102.7,
+      "autojogo_3x_pimc": {
+        "partidas": 80,
+        "rondas": 476,
+        "rondas_media": 5.95,
+        "rondas_mediana": 6.0,
+        "rondas_p95": 10,
+        "empates_pct": 0.0,
+        "finais_apertados_pct": 31.25,
+        "reviravolta_3pts_pct": 20.0,
+        "reviravolta_4pts_pct": 10.0,
+        "esc12_pct": 40.34,
+        "esc34_pct": 54.2,
+        "esc5p_pct": 5.46,
+        "sucesso_solo_pct": 42.86,
+        "bullseye_pct": 2.73,
+        "inversao_carta_pct": 9.24,
+        "todos_passam_pct": 0.0,
+        "de_mao_pct": 1.89,
+        "subiu_trunfo_pct": 1.47,
+        "pos_abertura_pct": [
+          23.75,
+          41.25,
+          35.0
+        ]
+      },
+      "skill_mestre_vs_2hab": {
+        "n_deals": 40,
+        "partidas": 120,
+        "equidade_mestre_pct": 42.5,
+        "ic95_pct": [
+          35.83,
+          50.0
+        ],
+        "delta_vs_33_pp": 9.17
+      },
+      "comeback_stress_3x_pimc": {
+        "marcador_inicial": [
+          3,
+          8,
+          8
+        ],
+        "partidas": 120,
+        "equidade_atrasado_pct": 11.67,
+        "ic95_pct": [
+          6.67,
+          18.33
+        ],
+        "rondas_restantes_media": 2.83
+      }
+    },
+    {
+      "nome": "ms10_menos1",
+      "regras": {
+        "nome": "ms10_menos1",
+        "meta": 10,
+        "desempate": "morte_subita",
+        "defesa_premio": "menos1",
+        "bonus_bullseye": 1,
+        "bonus_de_mao": 0,
+        "unlucky_modo": "integral",
+        "min_aposta": 45,
+        "aposta_max": 120,
+        "ordem_troca": "trunfo_antes",
+        "todos_passam": "distribuidor_abre",
+        "subir_trunfo": true,
+        "max_acumula": 2
+      },
+      "duracao_s": 115.3,
+      "autojogo_3x_pimc": {
+        "partidas": 80,
+        "rondas": 543,
+        "rondas_media": 6.79,
+        "rondas_mediana": 6.0,
+        "rondas_p95": 10,
+        "empates_pct": 0.0,
+        "finais_apertados_pct": 53.75,
+        "reviravolta_3pts_pct": 22.5,
+        "reviravolta_4pts_pct": 12.5,
+        "esc12_pct": 30.76,
+        "esc34_pct": 62.8,
+        "esc5p_pct": 6.45,
+        "sucesso_solo_pct": 37.75,
+        "bullseye_pct": 1.47,
+        "inversao_carta_pct": 10.13,
+        "todos_passam_pct": 0.0,
+        "de_mao_pct": 1.66,
+        "subiu_trunfo_pct": 1.47,
+        "pos_abertura_pct": [
+          27.5,
+          41.25,
+          31.25
+        ]
+      },
+      "skill_mestre_vs_2hab": {
+        "n_deals": 40,
+        "partidas": 120,
+        "equidade_mestre_pct": 50.0,
+        "ic95_pct": [
+          41.67,
+          58.33
+        ],
+        "delta_vs_33_pp": 16.67
+      },
+      "comeback_stress_3x_pimc": {
+        "marcador_inicial": [
+          3,
+          8,
+          8
+        ],
+        "partidas": 120,
+        "equidade_atrasado_pct": 10.0,
+        "ic95_pct": [
+          5.0,
+          15.0
+        ],
+        "rondas_restantes_media": 2.89
+      }
+    },
+    {
+      "nome": "ms10_full",
+      "regras": {
+        "nome": "ms10_full",
+        "meta": 10,
+        "desempate": "morte_subita",
+        "defesa_premio": "metade",
+        "bonus_bullseye": 1,
+        "bonus_de_mao": 1,
+        "unlucky_modo": "teto5",
+        "min_aposta": 45,
+        "aposta_max": 120,
+        "ordem_troca": "trunfo_antes",
+        "todos_passam": "distribuidor_abre",
+        "subir_trunfo": true,
+        "max_acumula": 2
+      },
+      "duracao_s": 140.4,
+      "autojogo_3x_pimc": {
+        "partidas": 80,
+        "rondas": 578,
+        "rondas_media": 7.22,
+        "rondas_mediana": 7.0,
+        "rondas_p95": 10,
+        "empates_pct": 0.0,
+        "finais_apertados_pct": 51.25,
+        "reviravolta_3pts_pct": 26.25,
+        "reviravolta_4pts_pct": 20.0,
+        "esc12_pct": 31.14,
+        "esc34_pct": 62.8,
+        "esc5p_pct": 6.06,
+        "sucesso_solo_pct": 36.68,
+        "bullseye_pct": 2.42,
+        "inversao_carta_pct": 9.0,
+        "todos_passam_pct": 0.0,
+        "de_mao_pct": 1.38,
+        "subiu_trunfo_pct": 1.9,
+        "pos_abertura_pct": [
+          28.75,
+          32.5,
+          38.75
+        ]
+      },
+      "skill_mestre_vs_2hab": {
+        "n_deals": 40,
+        "partidas": 120,
+        "equidade_mestre_pct": 55.0,
+        "ic95_pct": [
+          46.67,
+          63.33
+        ],
+        "delta_vs_33_pp": 21.67
+      },
+      "comeback_stress_3x_pimc": {
+        "marcador_inicial": [
+          3,
+          8,
+          8
+        ],
+        "partidas": 120,
+        "equidade_atrasado_pct": 12.5,
+        "ic95_pct": [
+          6.67,
+          18.33
+        ],
+        "rondas_restantes_media": 2.88
+      }
+    },
+    {
+      "nome": "ms8_metade",
+      "regras": {
+        "nome": "ms8_metade",
+        "meta": 8,
+        "desempate": "morte_subita",
+        "defesa_premio": "metade",
+        "bonus_bullseye": 1,
+        "bonus_de_mao": 0,
+        "unlucky_modo": "integral",
+        "min_aposta": 45,
+        "aposta_max": 120,
+        "ordem_troca": "trunfo_antes",
+        "todos_passam": "distribuidor_abre",
+        "subir_trunfo": true,
+        "max_acumula": 2
+      },
+      "duracao_s": 102.5,
+      "autojogo_3x_pimc": {
+        "partidas": 80,
+        "rondas": 462,
+        "rondas_media": 5.78,
+        "rondas_mediana": 5.5,
+        "rondas_p95": 8,
+        "empates_pct": 0.0,
+        "finais_apertados_pct": 63.75,
+        "reviravolta_3pts_pct": 21.25,
+        "reviravolta_4pts_pct": 10.0,
+        "esc12_pct": 29.44,
+        "esc34_pct": 65.15,
+        "esc5p_pct": 5.41,
+        "sucesso_solo_pct": 32.47,
+        "bullseye_pct": 0.65,
+        "inversao_carta_pct": 9.09,
+        "todos_passam_pct": 0.0,
+        "de_mao_pct": 1.3,
+        "subiu_trunfo_pct": 1.08,
+        "pos_abertura_pct": [
+          31.25,
+          32.5,
+          36.25
+        ]
+      },
+      "skill_mestre_vs_2hab": {
+        "n_deals": 40,
+        "partidas": 120,
+        "equidade_mestre_pct": 51.67,
+        "ic95_pct": [
+          42.5,
+          60.83
+        ],
+        "delta_vs_33_pp": 18.33
+      },
+      "comeback_stress_3x_pimc": {
+        "marcador_inicial": [
+          2,
+          6,
+          6
+        ],
+        "partidas": 120,
+        "equidade_atrasado_pct": 12.5,
+        "ic95_pct": [
+          6.67,
+          18.33
+        ],
+        "rondas_restantes_media": 2.62
+      }
+    }
+  ]
+}

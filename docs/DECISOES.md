@@ -89,6 +89,16 @@ Documento de registo de decisões técnicas, metodológicas e de *game design* (
   3. Recalibrar o preditor paramétrico em [modelos/modelo_tv_pimc.json](../modelos/modelo_tv_pimc.json) (`Brier -8,60%`, `BCE -8,80%` sob `3× PIMC`).
 * **Evidência:** `+11,50 pp` (`maior`) e `+12,17 pp` (`todos`) em partidas completas com licitação fixa, `+15,5 pp` em contratos `B=65` sob `3× PIMC`, e inversão espontânea de coligação no dilema `4–8–9` (`31,7% → 67,3%` sobrevivência de `A`; equidade de `B` duplicada `4,47% → 9,50%`).
 
+## DEC-13 · Morte Súbita sem deadlock (`morte_subita`) e finalistas Sueca Nuggers v2.0
+* **Data / Origem:** Fase 3 · Exp. 3.2 ([motor/regras.py](../motor/regras.py), [EXPERIENCIA_REGRAS_V2.md](experiencias/EXPERIENCIA_REGRAS_V2.md))
+* **Estado:** Concluída (aguarda aprovação final do autor entre `ms10_full` e `ms10_menos1`)
+* **Contexto:** Ao testar o prolongamento simples (`V1b`) em empate no topo $\ge 10$, a inspeção da cauda de duração revelou um deadlock matemático em `30%–43%` das partidas (`6–10–10 → 6–11–11 → 6–50–50`) porque o jogador atrasado falha repetidamente e alimenta ambos os líderes por igual.
+* **Decisão:**
+  1. Rejeitar prolongamento simétrico, `min_aposta >= 50` (esmaga *Comeback* e dispara *Todos Passam*) e `ordem_troca = troca_antes` (corta *Skill Gap* em um terço).
+  2. Validar e manter da Web App: `distribuidor_abre` (`0,52 pp` spread posicional — mais justo de todas as variantes), `bonus_bullseye = +1` e `subir_trunfo` (`máx. 120`).
+  3. Introduzir **`morte_subita`** (na ronda de desempate em igualdade $\ge$ meta, se o apostador falhar, só o defensor com mais pontos nas vazas pontua): elimina `100%` dos empates (`38,8% → 0,0%`) com **`0,0%` deadlocks** e apenas `+0,2` rondas médias (e corrige os `49,2%` de empates do Modo Rápido `meta=5`).
+  4. Propor dois finalistas validados com `PIMC-Vaza` completo: **`ms10_full`** (campeão global: `morte_subita + defesa ceil(r/2) + Unlucky teto 5 + De Mão +1`, `12,5%` *Comeback* em `(3,8,8)`, `55,0%` *Skill Gap*) e **`ms10_menos1`** (alternativa minimalista: `morte_subita + defesa max(1, r-1)`, `10,0%` *Comeback*, `50,0%` *Skill Gap*).
+
 ---
 
 ## Decisões em Aberto (a resolver nas Fases 2–5)

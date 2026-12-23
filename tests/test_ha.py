@@ -584,6 +584,55 @@ class TestHA(unittest.TestCase):
         r2 = s.simular(2, 501, ["HA-B", "HA-B", "HA-B"], desempate="maior", politicas_jogo={"HA-B": ag2})
         self.assertEqual(r1, r2)
 
+    def test_regras_jogo_eixos_r1_a_r6(self):
+        import regras as rg
+
+        # R1: prolongamento continua em empate exato >= meta, termina em vantagem estrita
+        r_prol = rg.RegrasJogo(nome="prol", desempate="prolongamento")
+        self.assertEqual(rg.vencedores_regra(dict(A=4, B=10, C=10), r_prol), "")
+        self.assertEqual(rg.vencedores_regra(dict(A=4, B=10, C=11), r_prol), "C")
+        self.assertIsNone(rg.pagamento_terminal_regra((4, 10, 10), r_prol))
+        self.assertEqual(rg.pagamento_terminal_regra((4, 10, 11), r_prol), (0.0, 0.0, 1.0))
+
+        # R2: defesa amortecida, mérito defensivo, Bullseye +1 e De Mão +1
+        for modo, esp_m, esp_o in (
+            ("igual", 4, 4), ("menos1", 3, 3), ("metade", 2, 2),
+            ("teto2", 2, 2), ("fixo1", 1, 1), ("merito0", 4, 3), ("merito1", 4, 3),
+        ):
+            rr = rg.RegrasJogo(defesa_premio=modo, bonus_bullseye=1, bonus_de_mao=1)
+            self.assertEqual(rg.premios_ronda(75, rr, bullseye=False, de_mao=False), (4, esp_m, esp_o))
+            self.assertEqual(rg.premios_ronda(75, rr, bullseye=True, de_mao=True), (6, esp_m, esp_o))
+        self.assertEqual(rg.premios_ronda(45, rg.RegrasJogo(defesa_premio="merito0")), (1, 1, 0))
+        self.assertEqual(rg.premios_ronda(45, rg.RegrasJogo(defesa_premio="merito1")), (1, 1, 1))
+        # Morte súbita quebra empates no topo dando pontos só ao defensor MVP
+        r_ms = rg.RegrasJogo(nome="ms", desempate="morte_subita")
+        pts_ms = rg.marcar_regra(dict(A=6, B=10, C=10), "A", 45, False, r_ms, mvp_def="B", em_morte_subita=True)
+        self.assertEqual(pts_ms, dict(A=6, B=11, C=10))
+        self.assertEqual(rg.vencedores_regra(pts_ms, r_ms), "B")
+
+        # R3: Unlucky Card (teto5, metade, nao_trunfo, sem_unlucky) mantendo Lucky integral
+        r_t5 = rg.RegrasJogo(unlucky_modo="teto5")
+        self.assertEqual(rg.resolver_regra(65, 70, "AO", "C", r_t5), ("Unlucky", 65, True))  # 70 - min(11,5) = 65
+        self.assertEqual(rg.resolver_regra(65, 54, "AO", "C", r_t5), ("Lucky", 65, True))    # Lucky intacta (+11)
+        r_nt = rg.RegrasJogo(unlucky_modo="nao_trunfo")
+        self.assertEqual(rg.resolver_regra(65, 66, "AC", "C", r_nt), ("Unlucky", 66, True))  # trunfo não subtrai
+        self.assertEqual(rg.resolver_regra(65, 66, "AO", "C", r_nt), ("Unlucky", 55, False)) # não-trunfo subtrai
+        r_su = rg.RegrasJogo(unlucky_modo="sem_unlucky")
+        self.assertEqual(rg.resolver_regra(65, 66, "AO", "C", r_su), ("Unlucky", 66, True))
+
+        # R4/R5/R6: partidas completas sob REGRAS_APP_V29, troca_antes e acumula
+        for reg in (
+            rg.REGRAS_V1_MAIOR,
+            rg.REGRAS_APP_V29,
+            rg.RegrasJogo(nome="v4a", ordem_troca="troca_antes", min_aposta=50),
+            rg.RegrasJogo(nome="v5b", todos_passam="acumula", desempate="prolongamento"),
+        ):
+            vs, rs = rg.partida_regras(321, 1, dict.fromkeys("ABC", "HA-B"), reg)
+            self.assertTrue(vs)
+            self.assertGreater(len(rs), 0)
+            if reg.desempate == "prolongamento":
+                self.assertEqual(len(vs), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
