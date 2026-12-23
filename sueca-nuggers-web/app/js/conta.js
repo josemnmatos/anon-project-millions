@@ -320,7 +320,10 @@
     const friends = new Map();
     for (const f of main.friends || []) if (!mine.includes(f.code)) friends.set(f.code, Object.assign({}, f));
     for (const f of other.friends || []) {
-      if (!mine.includes(f.code) && !friends.has(f.code)) friends.set(f.code, Object.assign({}, f, { ok: f.ok && sameCode }));
+      if (mine.includes(f.code)) continue;
+      const cur = friends.get(f.code);
+      if (cur) cur.seen = Math.max(cur.seen || 0, f.seen || 0);
+      else friends.set(f.code, Object.assign({}, f, { ok: f.ok && sameCode }));
     }
     const requests = new Map();
     for (const r of (a.requests || []).concat(b.requests || [])) if (!friends.has(r.code) && !mine.includes(r.code)) requests.set(r.code, r);
@@ -855,6 +858,7 @@
       render();
       $("modal-conta").classList.remove("hidden");
       if (current() && current().cloudId) syncCloud({ silent: true });
+      if (page === "amigos" && F.refreshLastSeen) F.refreshLastSeen(true);
     };
     $("btn-home-conta").addEventListener("click", () => openOn("stats"));
     $("btn-home-amigos").addEventListener("click", () => openOn("amigos"));
@@ -948,6 +952,7 @@
         tab = page.dataset.tab;
         render();
         body.scrollTop = 0;
+        if (tab === "amigos" && F.refreshLastSeen) F.refreshLastSeen(true);
       } else if (h2hBtn) {
         h2hFilter = h2hBtn.dataset.h2h;
         render();

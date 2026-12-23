@@ -31,6 +31,8 @@
   let sentAdd = {}; // código -> hora do último pedido
   let timers = [];
   let lastActivity = "";
+  let lastCloudBeat = 0;
+  let lastCloudFetch = 0;
 
   // --- Códigos e cifra ---
 
@@ -133,6 +135,10 @@
     const was = isOnline(code);
     if (msg.t === "OFF") {
       if (seen[code]) delete seen[code][msg.sid];
+      api.update((acc) => {
+        const f = acc.friends.find((x) => x.code === code);
+        if (f) f.seen = Date.now();
+      });
     } else if (msg.t === "ON") {
       seen[code] = seen[code] || {};
       seen[code][msg.sid] = { at: Date.now(), activity: String(msg.activity || "").slice(0, 40) };
@@ -271,6 +277,44 @@
     me = null;
   }
 
+  async function beatCloud(force, keepalive) {
+    const Cloud = global.SuecaCloud;
+    if (!Cloud || !me || !me.code) return;
+    const now = Date.now();
+    if (!force && now - lastCloudBeat < 45000) return;
+    lastCloudBeat = now;
+    await Cloud.heartbeatPresence(me.code, keepalive);
+  }
+
+  async function refreshLastSeen(force) {
+    const Cloud = global.SuecaCloud;
+    const acc = api && api.get ? api.get() : null;
+    if (!Cloud || !acc) return;
+    const now = Date.now();
+    if (!force && now - lastCloudFetch < 30000) return;
+    lastCloudFetch = now;
+    const codes = (acc.friends || []).filter((f) => f.ok && f.code).map((f) => f.code);
+    if (!codes.length) return;
+    const map = await Cloud.fetchFriendsLastSeen(codes);
+    let changed = false;
+    for (const f of acc.friends || []) {
+      const ms = map[f.code];
+      if (ms && ms > (f.seen || 0) + 15000) {
+        changed = true;
+        break;
+      }
+    }
+    if (changed) {
+      api.update((a) => {
+        for (const f of a.friends || []) {
+          const ms = map[f.code];
+          if (ms && ms > (f.seen || 0)) f.seen = ms;
+        }
+      });
+      api.onChange();
+    }
+  }
+
   /** Liga a conta atual. Só há ligação depois de a pessoa abrir a página Amigos pela primeira vez (é aí que nasce o código). */
   async function start() {
     stop();
@@ -283,7 +327,10 @@
     for (const f of acc.friends || []) topics.set((await derive(f.code)).presence, f.code);
     if (token !== run) return;
     for (const broker of N.BROKERS.slice(0, 2)) connect(broker, token);
-    timers.push(setInterval(announce, HEARTBEAT_MS));
+    beatCloud(true, false);
+    refreshLastSeen(true);
+    timers.push(setInterval(() => { announce(); beatCloud(false, false); }, HEARTBEAT_MS));
+    timers.push(setInterval(() => { refreshLastSeen(false); }, 60000));
     timers.push(setInterval(() => {
       if (api.activity() !== lastActivity) announce();
       api.onChange(); // apaga quem deixou de dar sinal
@@ -389,6 +436,7 @@
     api = callbacks;
     global.addEventListener("pagehide", () => {
       if (!me) return;
+      beatCloud(true, true);
       for (const l of links) l.client.publish(me.keys.presence, l.off);
     });
     global.addEventListener("pageshow", (e) => { if (e.persisted) start(); });
@@ -396,7 +444,7 @@
   }
 
   global.SuecaAmigos = {
-    init, start, stop, add, accept, refuse, remove, invite, newCode, showCode, validCode, validToken, isOnline, activityOf, ask, receive, tagFor,
+    init, start, stop, add, accept, refuse, remove, invite, newCode, showCode, validCode, validToken, isOnline, activityOf, ask, receive, tagFor, refreshLastSeen,
     connected: () => links.some((l) => l.client.connected),
   };
 })(window);

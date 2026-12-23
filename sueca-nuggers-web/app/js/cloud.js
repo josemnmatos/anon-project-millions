@@ -242,6 +242,72 @@
     return true;
   }
 
+  async function friendCodeHash(code) {
+    const clean = String(code || "").trim().toUpperCase();
+    if (!clean) return "";
+    if (global.crypto && global.crypto.subtle) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("seen|" + clean));
+      return Array.from(new Uint8Array(buf).slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    return "";
+  }
+
+  async function heartbeatPresence(friendCode, keepalive) {
+    if (!friendCode) return false;
+    const session = keepalive ? readSession() : await getValidSession();
+    if (!session) return false;
+    const hash = await friendCodeHash(friendCode);
+    if (!hash) return false;
+    try {
+      await fetch(SUPABASE_URL + "/rest/v1/friend_presence?on_conflict=code_hash", {
+        method: "POST",
+        keepalive: !!keepalive,
+        headers: Object.assign(baseHeaders(session.access_token), {
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        }),
+        body: JSON.stringify({
+          code_hash: hash,
+          user_id: session.user.id,
+          last_seen_at: new Date().toISOString(),
+        }),
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function fetchFriendsLastSeen(codes) {
+    const list = (Array.isArray(codes) ? codes : []).filter(Boolean).slice(0, 50);
+    if (!list.length) return {};
+    const hashToCode = new Map();
+    const hashes = [];
+    for (const code of list) {
+      const h = await friendCodeHash(code);
+      if (h) {
+        hashToCode.set(h, code);
+        hashes.push(h);
+      }
+    }
+    if (!hashes.length) return {};
+    try {
+      const session = await getValidSession();
+      const rows = await apiFetch(
+        "/rest/v1/friend_presence?select=code_hash,last_seen_at&code_hash=in.(" + hashes.join(",") + ")",
+        { method: "GET", headers: baseHeaders(session ? session.access_token : null) }
+      );
+      const out = {};
+      for (const row of Array.isArray(rows) ? rows : []) {
+        const code = hashToCode.get(row.code_hash);
+        const ms = Date.parse(row.last_seen_at);
+        if (code && Number.isFinite(ms)) out[code] = ms;
+      }
+      return out;
+    } catch (_) {
+      return {};
+    }
+  }
+
   global.SuecaCloud = {
     url: SUPABASE_URL,
     session: readSession,
@@ -253,5 +319,7 @@
     pushAccount,
     sanitizePayload,
     usernameToInternalEmail,
+    heartbeatPresence,
+    fetchFriendsLastSeen,
   };
 })(window);
