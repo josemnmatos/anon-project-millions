@@ -1,0 +1,233 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=16.5mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,graphicx,booktabs,amsmath,xcolor,array}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=azul,
+  urlcolor=azul,
+  pdftitle={Sueca Nuggers (Artigo 4): Desenho científico das regras v2.0 — 62 variantes, Morte Súbita e validação com PIMC}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3.8pt}
+\setlength{\abovecaptionskip}{3.5pt}
+\setlength{\belowcaptionskip}{2pt}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\arraystretch}{1.15}
+
+\definecolor{azul}{HTML}{205C77}
+\definecolor{fundo}{HTML}{F4F8FA}
+\definecolor{cinza}{HTML}{4A5965}
+
+\newcommand{\seca}[1]{\vspace{4pt}\section{#1}}
+\newcommand{\subseca}[1]{\vspace{2pt}\subsection*{#1}}
+\newcommand{\smallcap}[1]{\par\smallskip{\small\color{cinza} #1}\par}
+
+\newcommand{\caixa}[2]{%
+  \par\smallskip
+  \noindent\colorbox{fundo}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{2pt}
+      {\color{azul}\textbf{#1}}\par\smallskip
+      #2
+      \vspace{2pt}
+    }%
+  }%
+  \par\smallskip
+}
+
+\begin{document}
+
+{\small\color{azul}\textsc{Artigo de investigação · Fase 3 (Otimização Científica das Regras — Sueca Nuggers v2.0)}}\par
+\vspace{5pt}
+{\LARGE\bfseries Sueca Nuggers v2.0: como testar 62 variantes de regras para desenhar um jogo mais justo e emocionante}\par
+{\large De mais de 550\,000 partidas simuladas à descoberta da Morte Súbita e à validação final com \texttt{PIMC}}\par
+\vspace{4pt}
+{\color{azul}\rule{\linewidth}{0.9pt}}
+
+\textbf{Resumo.}
+Depois de resolvermos o leilão (Fase~1, Artigo~v2) e o jogo da carta consciente do marcador (Fase~2, Artigo~v3), chegámos à pergunta mais importante de todo o projeto: \textbf{quais devem ser as regras oficiais da Sueca Nuggers~v2.0?} Embora o jogo base já fosse equilibrado e divertido, a investigação anterior deixou dois problemas concretos em aberto: mais de \textbf{30\% das partidas} terminavam em empate (e quase \textbf{50\%} no Modo Rápido da Web App), e um jogador que ficasse 5 pontos atrás perto do fim (como em \mbox{3--8--8}) tinha apenas \textbf{5,4\%} de hipótese de dar a volta.
+
+Neste artigo explicamos todas as regras que testámos, como as avaliámos sem viés e o que aconteceu em mais de \textbf{550\,000 partidas simuladas} e \textbf{1\,600 partidas completas com \texttt{PIMC}}. Começámos por testar \textbf{26 alavancas isoladas} cobrindo seis eixos de regras (fim de partida, prémio da defesa, \emph{Unlucky Card}, ordem da troca, aposta mínima e mecânicas da Web App). Validámos rapidamente o que a Web App acertou — o distribuidor abrir e assumir 45 é a regra mais justa de todas ($0{,}52$ pp de diferença entre lugares) e o bónus \emph{Bullseye} $+1$ melhora o jogo sem custos — e descartámos ideias que pareciam boas no papel mas falharam nos dados (subir o mínimo para 50/55 ou trocar antes de escolher o trunfo).
+
+Encontrámos também uma surpresa matemática decisiva: exigir simplesmente rondas extra de prolongamento em caso de empate cria um \textbf{impasse infinito (\emph{deadlock})} em $30\%$ a $43\%$ das partidas (\mbox{6--10--10} $\to$ \mbox{6--50--50}). Resolvemo-lo com uma regra de uma frase — a \textbf{Morte Súbita} — que reduz os empates para \textbf{0,0\%} com zero impasses e apenas $+0{,}2$ rondas em média. Na validação final com \texttt{PIMC}, duas propostas claras destacam-se acima da App atual: a campeã \textbf{\texttt{ms10\_full}} (Morte Súbita + defesa $\lceil r/2\rceil$ + teto $-5$ na \emph{Unlucky Card} + «De Mão» $+1$) e a alternativa minimalista \textbf{\texttt{ms10\_menos1}} (apenas Morte Súbita + defesa $r-1$), ambas duplicando a tensão de reviravolta ($5{,}4\% \to 10{,}0\%$--$12{,}5\%$) e triplicando o prémio à competência ($38{,}8\% \to 50{,}0\%$--$55{,}0\%$).
+
+\textbf{Palavras-chave:} Sueca Nuggers, desenho de jogos, otimização de regras, Morte Súbita, justiça posicional, tensão de reviravolta, \texttt{PIMC}.
+
+% ============================================================================
+\seca{O objetivo e os cinco critérios de um grande jogo}
+% ============================================================================
+
+Mudar regras «a olho» é perigoso: uma alteração que parece emocionante pode secretamente dar vantagem a quem fala primeiro, transformar o jogo numa lotaria ou fazer partidas arrastarem-se durante 40 minutos. Por isso, antes de alterar uma única linha do regulamento, definimos \textbf{cinco critérios objetivos (KPIs)} para medir cada variante candidata:
+
+\caixa{Os 5 KPIs de qualidade de jogo (pontuados de 0 a 100 — 20 pontos por critério)}{%
+\small
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+  \item \textbf{Amplitude do leilão (KPI~1):} contratos bem distribuídos — cerca de $70\%$--$80\%$ nos escalões base (1--2), $15\%$--$25\%$ nos intermédios (3--4) e $2\%$--$6\%$ nos escalões épicos (5+).
+  \item \textbf{Justiça posicional (KPI~2):} nenhuma cadeira da mesa pode ter vantagem injusta no arranque (\mbox{0--0--0}); a diferença entre o melhor e o pior lugar deve ficar abaixo de \textbf{1,5 pontos percentuais}.
+  \item \textbf{Ritmo limpo e sem empates (KPI~3):} menos de $10\%$ de rondas «todos passam», duração confortável (\textbf{6 a 10 rondas}, com percentil 95 $\le 15$ rondas — sem partidas intermináveis!) e o mínimo possível de empates.
+  \item \textbf{Prémio à competência — \emph{Skill Gap} (KPI~4):} um jogador forte tem de vencer claramente jogadores médios e fracos; a sorte da carta final não pode apagar o mérito técnico.
+  \item \textbf{Tensão de reviravolta — \emph{Comeback Tension} (KPI~5):} um jogador muito atrasado, como em \mbox{3--8--8}, deve conservar ainda \textbf{8\% a 12\%} de probabilidade real de dar a volta, mantendo a mesa viva até à última ronda.
+\end{enumerate}}
+
+% ============================================================================
+\seca{Como testámos: um funil científico em três etapas}
+% ============================================================================
+
+Para explorar todo o espaço de possibilidades com rigor — sem confundir um bot descalibrado com uma regra má —, construímos um motor de regras totalmente parametrizado (\texttt{motor/regras.py}) e um \textbf{funil em três etapas} (sementes virgens 2060--2067):
+
+\begin{enumerate}
+  \item \textbf{Etapa~1 — 26 alavancas isoladas (176\,800 partidas, sementes 2060--2061):} gerámos primeiro um banco reutilizável de 8\,000 baralhos completos cobrindo três modos de jogo (normal, «De Mão» com 0 trocas, e troca antes do trunfo). Para \emph{cada} regra candidata, o nosso algoritmo resolve primeiro o \textbf{equilíbrio exato do marcador (DAG)} adaptado especificamente a essa regra — garantindo que os agentes jogam de forma ótima sob as regras novas! — e simula 5\,000 partidas de equilíbrio mais 1\,800 partidas de \emph{Skill Gap}.
+  \item \textbf{Etapa~2 e 2B — 36 combinações sinérgicas (374\,400 partidas, sementes 2063--2064):} combinámos as melhores alavancas da Etapa~1 com 8\,000 partidas de equilíbrio e 2\,400 partidas de \emph{Skill Gap} por variante (10\,400 partidas cada), vigiando explicitamente a cauda de duração (\texttt{P95} e percentagem de impasses).
+  \item \textbf{Etapa~3 — Validação ouro com \texttt{PIMC-Vaza} completo (1\,600 partidas reais, sementes 2065--2067):} pegámos na App atual e nos 4 melhores finalistas e jogámo-los com \textbf{simulação completa das 10 vazas} usando o agente \texttt{PIMC-Vaza} da Fase~2 (com \texttt{modelo\_tv\_pimc.json} + DAG próprio da regra): 80 partidas de autojogo forte, 120 partidas de \emph{Skill Gap} real (1~Mestre contra 2~jogadores médios \texttt{HA-B}) e 120 partidas de \emph{stress-test} começando diretamente em \mbox{3--8--8} (ou \mbox{2--6--6} para meta~8).
+\end{enumerate}
+
+% ============================================================================
+\seca{Todas as regras que testámos (Etapa 1 — 26 variantes isoladas)}
+% ============================================================================
+
+Testámos sistematicamente \textbf{seis eixos de regras} — mudando apenas uma peça de cada vez face à referência \texttt{v1\_maior} — mais o pacote completo atualmente ao vivo na Web App (\texttt{app\_v29}). A Tabela~1 resume todos os eixos e o veredito imediato dos dados (Figura~\ref{fig:etapa1}).
+
+\noindent\begin{minipage}{\linewidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.18\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}@{}}
+\toprule
+Eixo & Variantes testadas & Ideia em teste & Efeito nos dados & Veredito \\
+\midrule
+\textbf{R1} & \texttt{todos}, \texttt{maior}, \texttt{prolongamento} & Fim de partida e empates no topo $\ge 10$. & \texttt{prolongamento} cria impasse infinito em $30\%$--$43\%$ das partidas! & Substituir por \textbf{Morte Súbita} \\
+\textbf{R2a} & Defesa \texttt{menos1}, \texttt{metade}, \texttt{teto2}, \texttt{fixo1} & Reduzir o prémio da defesa ($r$ vs.\ $2r$) para incentivar apostas altas e reviravoltas. & \texttt{metade} ($81{,}3$) e \texttt{menos1} ($77{,}8$) sobem \emph{Skill} e reviravoltas ($+45\%$--$58\%$); \texttt{fixo1} exagera ($52\%$ em esc.\ 3--4). & \textbf{Aprovado} (\texttt{metade} / \texttt{menos1}) \\
+\textbf{R2b} & \emph{Bullseye} $+1$ e $+2$ & Bónus extra no marcador ao acertar $T = B$. & $+1$ melhora tudo ($78{,}7$, spread $1{,}06$ pp); $+2$ reduz ligeiramente \emph{Skill}. & \textbf{Manter $+1$} (da App) \\
+\textbf{R2c} & «De Mão» $+1$ & 0 trocas no monte dá $+1$ se cumprir. & Dispara \emph{Skill Gap} em $+5{,}0$ pp ($14{,}3 \to 19{,}3$) e reduz empates. & \textbf{Forte candidato} \\
+\textbf{R3} & \emph{Unlucky} \texttt{teto5}, \texttt{metade}, \texttt{nao\_trunfo}, \texttt{sem} & Suavizar a penalização máxima de $-11$ quando $T > B$ (mantendo \emph{Lucky} integral). & \texttt{teto5} ($78{,}7$) e \texttt{metade} ($78{,}8$) preservam $\sim 10\%$ de drama e sobem reviravoltas; remover mata o drama ($7{,}5\%$). & \textbf{Aprovado} (\texttt{teto5}) \\
+\textbf{R4} & Mínimo 50/55; troca antes do trunfo & Subir o piso do leilão ou comprar 3 cartas antes de anunciar trunfo. & Mín.\ 50/55 dispara «todos passam» ($8{,}7\%$ / $26{,}8\%$) e mata reviravoltas; troca antes corta \emph{Skill} ($14{,}3 \to 9{,}7$ pp). & \textbf{Rejeitado} (manter 45 e trunfo antes) \\
+\textbf{R5} & \texttt{distribuidor\_abre}, \texttt{ultimo\_assume}, \texttt{acumula} & Quem abre o leilão e o que acontece se todos passarem. & \texttt{distribuidor\_abre} (App) tem spread de \textbf{0,52 pp} — o mais justo de todas as 26 variantes! & \textbf{Manter da App} \\
+\textbf{R6} & Subir no trunfo (máx.\ 120); meta 5, 8, 12 & Mecânicas da Web App e duração da partida. & Subir no trunfo é limpo; meta~8 acelera ($6{,}0$ r) mas aumenta empates; Rápido~5 tem \textbf{49,2\%} de empates. & \textbf{Manter subir}; corrigir Rápido \\
+\bottomrule
+\end{tabular}
+\smallcap{Tabela 1: Resumo das 26 variantes isoladas testadas na Etapa~1 (semente 2061 · 5\,000 partidas de equilíbrio + 1\,800 partidas de \emph{Skill Gap} por variante = 176\,800 partidas no total).}
+\end{minipage}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.99\linewidth]{figuras/fig1_etapa1_alavancas.pdf}
+  \caption{\textbf{Etapa 1 (semente 2061 · 176\,800 partidas).} \textbf{a)} Pontuação composta (0--100) das principais alavancas isoladas face à referência \texttt{v1\_maior} ($78{,}3$). \textbf{b)} Efeito direto no prémio à competência (\emph{Skill Gap}): «De Mão» e defesa amortecida premiam quem joga melhor, enquanto trocar antes do trunfo e partidas curtas de 5 pontos diluem o mérito.}
+  \label{fig:etapa1}
+\end{figure}
+
+Dois ensinamentos práticos da Etapa~1 merecem destaque imediato:
+\begin{itemize}
+  \item \textbf{A intuição humana nem sempre acerta — ainda bem que simulámos!} Duas ideias muito populares no papel (\emph{subir a aposta mínima para 50} e \emph{ver as 3 cartas do monte antes de escolher o trunfo}) revelaram-se prejudiciais: a primeira estrangula as reviravoltas e gera quase $9\%$ de rondas forçadas; a segunda rouba um terço da perícia do leilão porque reduz a importância de ler bem a mão inicial.
+  \item \textbf{A Web App acertou na maioria das suas evoluções orgânicas:} fazer o distribuidor abrir o leilão e assumir 45 se todos passarem não só dispensa sorteios arbitrários como foi a regra \textbf{posicionalmente mais justa} de todo o estudo ($0{,}52$ pp de spread entre cadeiras). O bónus \emph{Bullseye} $+1$ também passou com distinção. O único ponto fraco claro da App é o excesso de empates ($31{,}5\%$ no modo normal e $49{,}2\%$ no Modo Rápido) e a baixa tensão de reviravolta.
+\end{itemize}
+
+% ============================================================================
+\seca{A surpresa matemática: o deadlock do prolongamento e a Morte Súbita}
+% ============================================================================
+
+Quando testámos exigir vantagem estrita no topo (\texttt{prolongamento}: em \mbox{6--10--10} joga-se mais uma ronda até alguém liderar sozinho), os números médios iniciais pareceram mágicos. Contudo, ao inspecionarmos a \textbf{cauda da distribuição de duração} (\texttt{P95} e máximo de rondas), descobrimos uma armadilha matemática grave (Figura~\ref{fig:deadlock}):
+
+\caixa{O Teorema do Deadlock de Prolongamento}{%
+Se dois jogadores estiverem empatados no topo (ex.: \mbox{6--10--10}) e a regra continuar a dar o mesmo prémio aos dois defensores, o jogador atrasado (6) fica preso num ciclo suicida: se deixar um líder ganhar a ronda, perde de imediato; por isso aposta em desespero e falha repetidamente. Cada derrota entrega $+r$ a \emph{ambos} os líderes em simultâneo (\mbox{6--10--10} $\to$ \mbox{6--11--11} $\to$ \mbox{6--12--12} $\to$ \mbox{6--50--50})! Nas simulações, \textbf{30\% a 43\% das partidas ficaram presas em prolongamento interminável} (\texttt{P95} $\ge 50$ rondas).}
+
+\subseca{A solução limpa de uma frase: Morte Súbita (\texttt{morte\_subita})}
+A causa do impasse sugere imediatamente a cura: \textbf{durante o jogo normal até aos 10 pontos nada muda}. Apenas se dois jogadores terminarem empatados no topo ($\ge 10$), joga-se uma ronda de \textbf{Morte Súbita}:
+\begin{quote}
+  \emph{«Em ronda de Morte Súbita, se o apostador falhar, \textbf{apenas o defensor que tiver ganho mais pontos nas 10 vazas} recebe o prémio da ronda.»}
+\end{quote}
+Como os dois líderes já não podem subir empatados quando o apostador falha, o empate quebra-se de imediato! Testámos também aplicar esta divisão por mérito em \emph{todas} as rondas da partida (\texttt{merito0} / \texttt{merito1}), mas os dados provaram que reservar a regra apenas para a Morte Súbita é muito mais limpo, mais simples de explicar e produz melhor \emph{Comeback Tension} e maior \emph{Skill Gap}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.99\linewidth]{figuras/fig2_deadlock_vs_morte_subita.pdf}
+  \caption{\textbf{Descoberta do impasse no prolongamento simples vs.\ Morte Súbita.} \textbf{a)} O prolongamento simples explode para \texttt{P95 = 50+} rondas; a Morte Súbita acrescenta apenas $+0{,}2$ rondas em média (\texttt{P95 = 12}) com \textbf{0,0\% de impasses}. \textbf{b)} Os empates caem de $47{,}6\%$ (v1.0), $31{,}5\%$ (App atual) e $49{,}2\%$ (Modo Rápido) para \textbf{0,0\% em todos os modos}.}
+  \label{fig:deadlock}
+\end{figure}
+
+% ============================================================================
+\seca{Combinações sem deadlock (Etapa 2B) e validação final com PIMC (Etapa 3)}
+% ============================================================================
+
+\subseca{5.1. Etapa 2B — 18 combinações livres de deadlock (187\,200 partidas, semente 2064)}
+Com o prolongamento corrigido pela Morte Súbita e com o controlo rigoroso de cauda (\texttt{P95} e \texttt{DL\%}) ativo em todas as corridas, testámos 18 combinações das melhores alavancas (Figura~\ref{fig:etapa2b}). \textbf{Todas as 18 variantes tiveram 0,0\% de impasses e \texttt{P95} $\le 13$ rondas!}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.99\linewidth]{figuras/fig3_etapa2b_pareto.pdf}
+  \caption{\textbf{Etapa 2B (semente 2064 · 18 variantes $\times$ 10\,400 partidas = 187\,200 partidas).} \textbf{a)} Fronteira de Pareto entre prémio à competência (\emph{Skill Gap}) e pontuação composta nos 5 KPIs: os finalistas com Morte Súbita dominam completamente a referência \texttt{v1\_maior} e a \texttt{App v29}. \textbf{b)} Ganho KPI a KPI face à App atual: pontuação máxima em justiça posicional, ritmo sem empates e \emph{Skill Gap}.}
+  \label{fig:etapa2b}
+\end{figure}
+
+Quatro finalistas destacaram-se claramente na fronteira de Pareto — além de uma melhoria instantânea para o Modo Rápido da Web App (\texttt{rapido5\_ms}: meta~5 com Morte Súbita, \textbf{0,0\% de empates} em $3{,}6$ rondas, \texttt{P95 = 6}, spread posicional de apenas $0{,}25$ pp):
+\begin{itemize}
+  \item \textbf{\texttt{ms10\_full} (89,1/100 — \#1 global):} App~v29 + Morte Súbita + defesa $\lceil r/2\rceil$ + teto $-5$ na \emph{Unlucky Card} + «De Mão» $+1$.
+  \item \textbf{\texttt{ms10\_menos1} (88,2/100 — \#2 global, minimalista):} App~v29 + apenas 2 alterações: Morte Súbita + defesa $\max(1, r-1)$.
+  \item \textbf{\texttt{ms10\_teto5} (87,5/100 — minimalista alternativa):} App~v29 + Morte Súbita + teto $-5$ na \emph{Unlucky Card} (mantendo defesa igual).
+  \item \textbf{\texttt{ms8\_metade} (87,3/100 — versão mais curta a 8 pontos):} meta~8 + Morte Súbita + defesa $\lceil r/2\rceil$ + App~v29 ($7{,}1$ rondas, \texttt{P95 = 10}).
+\end{itemize}
+
+\subseca{5.2. Etapa 3 — A prova real: 1\,600 partidas completas com \texttt{PIMC-Vaza} (sementes 2065--2067)}
+Na Etapa~3 retirámos todas as aproximações: jogámos os 4 finalistas lado a lado contra a \texttt{app\_v29} atual com simulação integral das 10 vazas usando o agente \texttt{PIMC-Vaza} consciente do marcador (Tabela~2 e Figura~\ref{fig:etapa3}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.99\linewidth]{figuras/fig4_etapa3_pimc_finalistas.pdf}
+  \caption{\textbf{Etapa 3 — Validação ouro com \texttt{PIMC-Vaza} completo (sementes 2065--2067 · 1\,600 partidas reais).} \textbf{a)} Equidade de 1~Mestre (\texttt{DAG + PIMC-Vaza}) contra 2~jogadores médios (\texttt{HA-B + HA}): \texttt{ms10\_full} ($55{,}0\%$) e \texttt{ms10\_menos1} ($50{,}0\%$) triplicam a quadruplicam o diferencial de perícia face à App atual ($38{,}8\%$). \textbf{b)} \emph{Stress-test} direto em \mbox{3--8--8} (ou \mbox{2--6--6}): a App atual falha a meta ($5{,}4\%$), enquanto os quatro finalistas atingem em cheio a faixa verde de $8\%$--$12\%$!}
+  \label{fig:etapa3}
+\end{figure}
+
+\noindent\begin{minipage}{\linewidth}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Finalista (\texttt{PIMC-Vaza}) & Score 2B & Pos$\Delta$ (8k) & Rnd / P95 & Emp. & \emph{Bull.} & \textbf{Skill (Mestre)} & \textbf{Comeback \mbox{3--8--8}} \\
+\midrule
+\texttt{app\_v29} \textit{(App atual)} & $77{,}1$ & $1{,}90$ pp & $5{,}7$ / 8 & $38{,}8\%$ & $2{,}0\%$ & $38{,}8\%$ $[30{,}8;\; 47{,}1]$ & $5{,}4\%$ $[2{,}1;\; 9{,}6]$ \\
+\texttt{ms10\_teto5} \textit{(Minimal A)} & $87{,}5$ & \textbf{0,87 pp} & $6{,}0$ / 10 & \textbf{0,0\%} & \textbf{2,7\%} & $42{,}5\%$ $[35{,}8;\; 50{,}0]$ & \textbf{11,7\%} $[6{,}7;\; 18{,}3]$ \\
+\texttt{ms10\_menos1} \textit{(Minimal B $\star$)} & $88{,}2$ & $1{,}22$ pp & $6{,}8$ / 10 & \textbf{0,0\%} & $1{,}5\%$ & \textbf{50,0\%} $[41{,}7;\; 58{,}3]$ & \textbf{10,0\%} $[5{,}0;\; 15{,}0]$ \\
+\textbf{\texttt{ms10\_full}} \textit{(Campeã C $\star\star\star$)} & \textbf{89,1} & $1{,}31$ pp & \textbf{7,2 / 10} & \textbf{0,0\%} & \textbf{2,4\%} & \textbf{55,0\%} $[46{,}7;\; 63{,}3]$ & \textbf{12,5\%} $[6{,}7;\; 18{,}3]$ \\
+\texttt{ms8\_metade} \textit{(8 pts D)} & $87{,}3$ & $1{,}28$ pp & $5{,}8$ / 8 & \textbf{0,0\%} & $0{,}7\%$ & $51{,}7\%$ $[42{,}5;\; 60{,}8]$ & \textbf{12,5\%} $[6{,}7;\; 18{,}3]$ \\
+\bottomrule
+\end{tabular}
+\smallcap{Tabela 2: Comparação dos 5 finalistas sob jogo forte \texttt{PIMC-Vaza} (sementes 2065--2067: 80 partidas de autojogo + 120 partidas \emph{Skill Gap} + 120 partidas de \emph{Comeback} em \mbox{3--8--8} [ou \mbox{2--6--6} em meta~8] por regra). Sob \texttt{ms10\_full}, $20{,}0\%$ das partidas reais têm reviravolta de $\ge 4$ pontos e $51{,}3\%$ terminam com margem $\le 2$ pontos.}
+\end{minipage}
+
+\medskip
+A validação com \texttt{PIMC} confirmou de forma esmagadora o valor de testar com jogo da carta forte: quando os três jogadores sabem defender, caçar o \emph{Bullseye} e mudar de lado no dilema \mbox{4--8--9}, a tensão de reviravolta em \mbox{3--8--8} sobe para \textbf{10,0\% a 12,5\%} nos finalistas — \textbf{mais do dobro da App atual ($5{,}4\%$)} — enquanto o prémio à competência dispara para \textbf{50,0\% a 55,0\%} contra apenas $38{,}8\%$ na App atual!
+
+% ============================================================================
+\seca{Conclusão: duas opções prontas para a Sueca Nuggers v2.0}
+% ============================================================================
+
+O estudo fecha a Fase~3 deixando em cima da mesa \textbf{duas especificações prontas a adotar} (ambas mantendo tudo o que os dados provaram estar certo na App atual: meta~10, mínimo~45, trunfo antes da troca, distribuidor abre e assume~45, \emph{Bullseye} $+1$ e subir no trunfo):
+
+\caixa{Opção A (Recomendada · Máxima Profundidade e Equilíbrio) — \texttt{ms10\_full}}{%
+Acrescenta \textbf{4 ajustes limpos} à Web App atual:
+\begin{enumerate}
+  \item \textbf{Morte Súbita no empate a $\ge 10$:} se empatarem no topo, joga-se ronda extra onde, falhando o apostador, só pontua o defensor com mais pontos nas vazas (\textbf{0\% empates}, \textbf{0\% deadlocks}).
+  \item \textbf{Defesa amortecida $\lceil r/2\rceil$:} apostador ganha $r$; se falhar, cada defensor recebe $1, 1, 2, 2, 3, 3, 4, 4$ (em vez de $1$ a $8$), incentivando apostas de 65--85 sem sufocar quem está atrás.
+  \item \textbf{Teto $-5$ na \emph{Unlucky Card}:} a \emph{Lucky Card} mantém-se integral ($+11$), mas a \emph{Unlucky Card} subtrai no máximo 5 pontos ($\min(v, 5)$) — preserva $9\%$--$10\%$ de drama final sem exigir $B+11$ para jogar seguro.
+  \item \textbf{Bónus «De Mão» ($+1$):} cumprir sem trocar cartas no monte vale $+1$ ponto extra.
+\end{enumerate}
+\textbf{Balanço validado em \texttt{PIMC}:} \#1 global ($89{,}1/100$), $7{,}2$ rondas médias (\texttt{P95 = 10}), $0\%$ empates, $2{,}4\%$ \emph{Bullseyes}, \textbf{12,5\%} de reviravolta em \mbox{3--8--8} ($20\%$ de reviravoltas $\ge 4$ pts) e \textbf{55,0\%} de equidade para o jogador Mestre.}
+
+\caixa{Opção B (Alternativa Ultraminimalista · Apenas 2 Regras Novas) — \texttt{ms10\_menos1}}{%
+Mantém a \emph{Unlucky Card} integral ($-11$) e dispensa o bónus «De Mão», mudando \textbf{apenas duas regras} na App atual:
+\begin{enumerate}
+  \item \textbf{Morte Súbita no empate a $\ge 10$} (igual à Opção~A).
+  \item \textbf{Defesa $r - 1$ (mínimo 1):} se o apostador falhar no escalão $r$, cada defensor recebe $\max(1, r-1)$ ($1, 1, 2, 3, 4, 5, 6, 7$) — conta imediata de cabeça à mesa.
+\end{enumerate}
+\textbf{Balanço validado em \texttt{PIMC}:} \#2 global ($88{,}2/100$), $6{,}8$ rondas médias (\texttt{P95 = 10}), $0\%$ empates, \textbf{10,0\%} de reviravolta em \mbox{3--8--8}, \textbf{50,0\%} de equidade para o Mestre e $53{,}8\%$ de finais decididos por $\le 2$ pontos.}
+
+\subseca{Recomendação imediata para o Modo Rápido e próximo passo}
+Independentemente da escolha entre Opção~A e Opção~B para o modo clássico, \textbf{ativar a Morte Súbita no Modo Rápido (5 pontos)} é uma melhoria imediata e sem custos: corta os empates de \textbf{49,2\% para 0,0\%} mantendo partidas relâmpago de $3{,}6$ rondas (\texttt{P95 = 6}). Assim que o regulamento v2.0 for oficialmente congelado, a \textbf{Fase~4} resolverá o equilíbrio final de leilão (MCCFR com \emph{bluffs} e \emph{slow-play}), exportará novos pesos calibrados para os bots da Web App (\texttt{models-data.js}) e destilará um guia estratégico de bolso para jogadores humanos.
+
+\end{document}

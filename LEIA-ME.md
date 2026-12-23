@@ -61,7 +61,8 @@ sueca-n/
 ├── artigos/                      # Artigos científicos e figuras
 │   ├── artigo_v1_short_paper/    # Short paper v1 (5 pp., Exp. 1.0–1.3)
 │   ├── artigo_v2/                # Artigo v2 completo (Exp. 1.4, Fase 0, Fase 1 e Anatomia)
-│   └── artigo_v3_pimc/           # Artigo v3 (7 pp., Fase 2: PIMC, escalões altos, Bullseye +1 e 4–8–9)
+│   ├── artigo_v3_pimc/           # Artigo v3 (7 pp., Fase 2: PIMC, escalões altos, Bullseye +1 e 4–8–9)
+│   └── artigo_v4_regras_v2/      # Artigo v4 (Fase 3: 62 variantes, Morte Súbita e validação PIMC v2.0)
 └── sueca-nuggers-web/            # ★ Via B: Web App v28 (Online MQTT/WSS, Supabase, PWA, Bots)
     ├── app/                      # Ficheiros estáticos prontos a alojar (Vercel / Netlify / Cloudflare)
     ├── verify.html               # Suite de testes JS no browser (37 testes)
@@ -151,3 +152,5 @@ Para a tabela completa com sementes, amostras, ICs e conclusões detalhadas, con
 | **Exp. 2.1 (Fase 1)** | Soma constante + DAG retroativo (`HA-DAG`) | `MAE` cai `8,7×–19,3×`; zera `115` em `8–8–9` (`96,5% → 0,0%`); vence **10/10** duelos vs. `HA-P` | [docs/experiencias/EXPERIENCIA_DAG.md](docs/experiencias/EXPERIENCIA_DAG.md) |
 | **Exp. 2.2 (Fase 1)** | Preditor paramétrico $P(T, v)$ (`HA-P2` / `HA-P2-DAG`) | 24 coef. + hipergeométrica exata; vence **12/12** duelos; novo recorde vs. `B+C` (`41,80%` / `41,18%`); `115` cai para `0,277%` | [docs/experiencias/EXPERIENCIA_TV_HAP2.md](docs/experiencias/EXPERIENCIA_TV_HAP2.md) |
 | **Exp. 2.3 (Fase 1)** | Anatomia de partidas e 7 estilos (seed 2045) | Duração `7,37` rondas (`maior`), `12,26%` de inversões pela última carta, `76,5%` de trocas de 3 cartas úteis e colapso dos estilos fixos contra `2× HA-P2-DAG` | [artigos/artigo_v2/sueca_nuggers_v2.pdf](artigos/artigo_v2/sueca_nuggers_v2.pdf) |
+| **Exp. 3.1 (Fase 2)** | `PIMC` consciente do marcador + solver exato (seeds 2050–2055) | `PIMC-Vaza` sobe cumprimento nos escalões `65–85` (`+7,4` a `+16,8 pp`), reduz erros críticos no dilema `4–8–9` e gera `modelo_tv_pimc.json` | [artigos/artigo_v3_pimc/sueca_nuggers_v3_pimc.pdf](artigos/artigo_v3_pimc/sueca_nuggers_v3_pimc.pdf) |
+| **Exp. 3.2 (Fase 3)** | Otimização científica de regras v2.0 (62 variantes, >550k + 1 600 `PIMC`) | Descoberta do deadlock de prolongamento e da **Morte Súbita** (`0,0%` empates/impasses); `ms10_full` (`89,1`) e `ms10_menos1` (`88,2`) dobram reviravoltas (`10–12,5%`) e elevam `Skill` (`50–55%`) | [artigos/artigo_v4_regras_v2/sueca_nuggers_v4_regras.pdf](artigos/artigo_v4_regras_v2/sueca_nuggers_v4_regras.pdf) |
