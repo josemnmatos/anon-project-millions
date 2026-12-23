@@ -366,6 +366,18 @@
       });
     }
 
+    // Preferência guardada do Avaliador de jogadas (só no Modo Treino)
+    const revSel = $("select-practice-review");
+    if (revSel) {
+      try {
+        const savedRev = localStorage.getItem("sueca_nuggers_practice_review");
+        if (savedRev === "on" || savedRev === "off") revSel.value = savedRev;
+      } catch (_) {}
+      revSel.addEventListener("change", () => {
+        try { localStorage.setItem("sueca_nuggers_practice_review", revSel.value); } catch (_) {}
+      });
+    }
+
     // Iniciar Practice Mode
     $("btn-start-practice").addEventListener("click", () => {
       const name = $("input-player-name").value.trim() || T("Tu");
@@ -379,6 +391,7 @@
         showPoints: $("select-practice-points").value === "visible",
         turnSeconds: Number($("select-practice-time").value),
         fast: $("select-practice-pace").value === "fast",
+        review: revSel ? revSel.value === "on" : false,
       });
     });
 
@@ -516,6 +529,13 @@
       if (e.target === $("modal-rules")) $("modal-rules").classList.add("hidden");
     });
 
+    if ($("btn-close-review")) {
+      $("btn-close-review").addEventListener("click", () => $("modal-review").classList.add("hidden"));
+      $("modal-review").addEventListener("click", (e) => {
+        if (e.target === $("modal-review")) $("modal-review").classList.add("hidden");
+      });
+    }
+
     $("btn-last-trick").addEventListener("click", openLastTrickModal);
     $("btn-close-last-trick").addEventListener("click", () => $("modal-last-trick").classList.add("hidden"));
     $("modal-last-trick").addEventListener("click", (e) => {
@@ -576,7 +596,7 @@
     UI.lastResolutionKey = null;
     UI.dealtRound = null;
     A.setMood("normal");
-    for (const id of ["modal-round-end", "modal-last-trick", "modal-sheet"]) $(id).classList.add("hidden");
+    for (const id of ["modal-round-end", "modal-last-trick", "modal-sheet", "modal-review"]) $(id).classList.add("hidden");
     renderResumePanel();
     showScreen("home");
   }
@@ -1520,12 +1540,50 @@
       "</div>";
 
     const canAdvance = state.mode === "LOCAL" || state.mode === "ONLINE_HOST";
+    const reviewOn = state.mode === "LOCAL" && !!state.reviewEnabled && !!global.SuecaReview;
+    const matchReview = reviewOn ? global.SuecaReview.analyzeMatch(UI.session.getRoundLogs(), "A") : null;
+    const latestReview = matchReview && matchReview.latest ? matchReview.latest : null;
+
+    let reviewStripHtml = "";
+    if (latestReview) {
+      const c = latestReview.counts;
+      const errCount = c.inaccuracy + c.mistake + c.blunder;
+      const tallyParts = [];
+      if (c.brilliant > 0) tallyParts.push('<span class="rv-chip g-brilliant">💎 ' + c.brilliant + "</span>");
+      if (c.best > 0) tallyParts.push('<span class="rv-chip g-best">✅ ' + c.best + "</span>");
+      if (c.good > 0) tallyParts.push('<span class="rv-chip g-good">👍 ' + c.good + "</span>");
+      if (c.inaccuracy > 0) tallyParts.push('<span class="rv-chip g-inaccuracy">⁉️ ' + c.inaccuracy + "</span>");
+      if (c.mistake > 0) tallyParts.push('<span class="rv-chip g-mistake">⚠️ ' + c.mistake + "</span>");
+      if (c.blunder > 0) tallyParts.push('<span class="rv-chip g-blunder">❌ ' + c.blunder + "</span>");
+
+      reviewStripHtml =
+        '<div class="review-strip">' +
+          '<div class="review-strip-top">' +
+            '<div class="review-strip-score ' + latestReview.perfBadge.cls + '">' +
+              "<span>" + T("Performance") + "</span>" +
+              "<strong>" + latestReview.performanceScore + "<small>/100</small></strong>" +
+            "</div>" +
+            '<div class="review-strip-meta">' +
+              "<div><strong>" + T(latestReview.handProfile.tier) + "</strong> (" + T("força") + " " + latestReview.handProfile.note + ") · " + T("Precisão") + " <b>" + latestReview.decisionAccuracy + "%</b></div>" +
+              '<div class="review-strip-avg">' + T("Média na partida:") + " <strong>" + matchReview.avgPerformance + "/100</strong>" +
+                (errCount > 0 ? " · " + errCount + " " + (errCount === 1 ? T("ponto a melhorar") : T("pontos a melhorar")) : " · " + T("Sem erros graves!")) +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+          (tallyParts.length ? '<div class="review-strip-tally">' + tallyParts.join("") + "</div>" : "") +
+        "</div>";
+    }
+
+    const reviewBtnHtml = latestReview
+      ? '<button type="button" class="btn-secondary" id="btn-open-review">' + (isMatchEnd ? T("Rever Partida e Jogadas") : T("Rever Ronda")) + "</button>"
+      : "";
     const talkHtml = T('<button type="button" class="btn-ghost" id="btn-res-talk">Mandar uma fala</button>');
     let actionsHtml = "";
     if (isMatchEnd) {
       actionsHtml =
         '<div class="res-actions">' +
           (canAdvance ? T('<button type="button" class="btn-primary btn-lg" id="btn-rematch">Jogar Nova Partida</button>') : T('<p class="pane-intro">A aguardar nova partida do anfitrião...</p>')) +
+          reviewBtnHtml +
           (canAdvance ? T('<button type="button" class="btn-secondary" id="btn-download-jsonl">Guardar Registo (.jsonl)</button>') : "") +
           T('<button type="button" class="btn-ghost" id="btn-res-home">Voltar ao Menu</button>') +
           talkHtml +
@@ -1536,6 +1594,7 @@
           (canAdvance
             ? T('<button type="button" class="btn-primary btn-lg" id="btn-next-round">Próxima Ronda →</button>')
             : T('<p class="pane-intro">A aguardar que o anfitrião inicie a próxima ronda...</p>')) +
+          reviewBtnHtml +
           talkHtml +
         "</div>";
     }
@@ -1584,6 +1643,7 @@
         '<p class="res-sub">' + escapeHtml(subline) + "</p>" +
         mathHtml +
         scoresHtml +
+        reviewStripHtml +
         actionsHtml +
       "</div>";
 
@@ -1763,6 +1823,13 @@
     const homeBtn = $("btn-res-home");
     if (homeBtn) homeBtn.addEventListener("click", leaveToHome);
 
+    const reviewBtn = $("btn-open-review");
+    if (reviewBtn && matchReview) {
+      reviewBtn.addEventListener("click", () => {
+        openReviewModal(matchReview, matchReview.rounds.length - 1);
+      });
+    }
+
     const dlBtn = $("btn-download-jsonl");
     if (dlBtn) {
       dlBtn.addEventListener("click", () => {
@@ -1777,6 +1844,120 @@
         showToast(T("Registo .jsonl descarregado!"));
       });
     }
+  }
+
+  // --- Modal de Revisão da Ronda (estilo Chess.com — Modo Treino) ---
+
+  function openReviewModal(matchRev, roundIdx) {
+    const modal = $("modal-review");
+    if (!modal || !matchRev || !matchRev.rounds.length) return;
+    let activeIdx = Math.max(0, Math.min(matchRev.rounds.length - 1, roundIdx || 0));
+    let onlyKey = false;
+
+    const render = () => {
+      const r = matchRev.rounds[activeIdx];
+      $("review-modal-title").textContent = T("Revisão — Ronda ") + r.roundNumber;
+
+      // Separadores por ronda (com a nota de performance de cada uma)
+      const tabsEl = $("review-round-tabs");
+      if (matchRev.rounds.length > 1) {
+        tabsEl.classList.remove("hidden");
+        tabsEl.innerHTML = matchRev.rounds.map((item, idx) =>
+          '<button type="button" class="chip-btn review-rtab' + (idx === activeIdx ? " active" : "") + '" data-ridx="' + idx + '">' +
+            "R" + item.roundNumber + " · " + item.performanceScore +
+          "</button>"
+        ).join("");
+        tabsEl.querySelectorAll(".review-rtab").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeIdx = Number(btn.dataset.ridx);
+            render();
+          });
+        });
+      } else {
+        tabsEl.classList.add("hidden");
+        tabsEl.innerHTML = "";
+      }
+
+      const hp = r.handProfile;
+      const handCardsHtml = hp.hand.map((c) => {
+        const s = E.SUIT_INFO[c[1]];
+        const cls = "rv-card-tag suit-" + c[1] + (c[1] === hp.bestSuit ? " best-suit" : "");
+        return '<span class="' + cls + '">' + c[0] + s.symbol + "</span>";
+      }).join("");
+
+      const gradeOrder = ["brilliant", "best", "good", "inaccuracy", "mistake", "blunder"];
+      const gradeBarHtml = gradeOrder.map((gid) => {
+        const g = global.SuecaReview.GRADES[gid];
+        return (
+          '<div class="rv-grade-stat ' + g.cls + (r.counts[gid] === 0 ? " zero" : "") + '">' +
+            "<span>" + g.icon + " " + g.label + "</span>" +
+            "<strong>" + r.counts[gid] + "</strong>" +
+          "</div>"
+        );
+      }).join("");
+
+      const filtered = onlyKey ? r.decisions.filter((d) => d.isKey) : r.decisions;
+      const listHtml = filtered.length > 0
+        ? filtered.map((d) =>
+            '<article class="rv-move ' + d.grade.cls + '">' +
+              '<div class="rv-move-head">' +
+                '<span class="rv-phase">' + escapeHtml(d.phaseLabel) + "</span>" +
+                '<span class="rv-grade-pill ' + d.grade.cls + '">' + d.grade.icon + " " + d.grade.label + "</span>" +
+                '<span class="rv-loss">' + escapeHtml(d.lossLabel) + "</span>" +
+              "</div>" +
+              '<div class="rv-move-compare">' +
+                "<span>" + T("Jogaste:") + " <strong>" + escapeHtml(d.played) + "</strong></span>" +
+                (d.played !== d.best ? '<span class="rv-best">' + T("Melhor:") + " <strong>" + escapeHtml(d.best) + "</strong></span>" : "") +
+              "</div>" +
+              '<p class="rv-move-why">' + escapeHtml(d.explanation) + "</p>" +
+            "</article>"
+          ).join("")
+        : '<p class="conta-note" style="text-align:center">' + T("Sem erros ou momentos críticos nesta ronda — jogaste limpíssimo!") + "</p>";
+
+      const adjSign = r.handAdjBonus > 0 ? "+" + r.handAdjBonus : String(r.handAdjBonus);
+
+      $("review-body").innerHTML =
+        '<div class="rv-hero">' +
+          '<div class="rv-kpi-grid">' +
+            '<div class="rv-kpi main ' + r.perfBadge.cls + '">' +
+              "<span>" + T("Performance") + "</span>" +
+              "<strong>" + r.performanceScore + "<small>/100</small></strong>" +
+              "<em>" + T(r.perfBadge.label) + "</em>" +
+            "</div>" +
+            '<div class="rv-kpi">' +
+              "<span>" + T("Média Partida") + "</span>" +
+              "<strong>" + matchRev.avgPerformance + "<small>/100</small></strong>" +
+              "<em>" + matchRev.rounds.length + " " + (matchRev.rounds.length === 1 ? T("ronda") : T("rondas")) + "</em>" +
+            "</div>" +
+            '<div class="rv-kpi">' +
+              "<span>" + T("Precisão") + "</span>" +
+              "<strong>" + r.decisionAccuracy + "%</strong>" +
+              "<em>" + T("Bónus da mão:") + " " + adjSign + "</em>" +
+            "</div>" +
+          "</div>" +
+          '<div class="rv-hand-box">' +
+            '<div class="rv-hand-top">' +
+              '<span class="rv-hand-tier ' + hp.tierCls + '">' + T(hp.tier) + " (" + T("força") + " " + hp.note + ")</span>" +
+              '<span class="rv-hand-exp">' + T("Esperado nas vazas:") + " ~" + hp.expectedPts + " pts</span>" +
+            "</div>" +
+            '<div class="rv-hand-cards">' + handCardsHtml + "</div>" +
+            '<div class="rv-hand-tags">' + hp.tags.map((x) => "<span>" + escapeHtml(x) + "</span>").join("") + "</div>" +
+            '<p class="rv-hand-note">' + escapeHtml(r.handDeltaNote) + "</p>" +
+          "</div>" +
+          '<div class="rv-grade-bar">' + gradeBarHtml + "</div>" +
+        "</div>" +
+        '<div class="rv-filter-row">' +
+          '<button type="button" class="chip-btn' + (!onlyKey ? " active" : "") + '" id="rv-filter-all">' + T("Todas as jogadas") + " (" + r.decisions.length + ")</button>" +
+          '<button type="button" class="chip-btn' + (onlyKey ? " active" : "") + '" id="rv-filter-key">' + T("Erros e destaques") + " (" + r.decisions.filter((d) => d.isKey).length + ")</button>" +
+        "</div>" +
+        '<div class="rv-moves-list">' + listHtml + "</div>";
+
+      $("rv-filter-all").addEventListener("click", () => { onlyKey = false; render(); });
+      $("rv-filter-key").addEventListener("click", () => { onlyKey = true; render(); });
+    };
+
+    render();
+    modal.classList.remove("hidden");
   }
 
   // --- Emotes ---

@@ -605,6 +605,7 @@
       fast,
       isPublic: !!opts.isPublic,
       turnSeconds: fast ? FAST.card : opts.turnSeconds || 0,
+      review: !!opts.review,
     };
   }
 
@@ -820,6 +821,7 @@
       view.canStart = true;
       view.fast = !!this.lobbyConfig.fast;
       view.turnSeconds = this.lobbyConfig.turnSeconds || 0;
+      view.reviewEnabled = this.mode === "LOCAL" && !!this.lobbyConfig.review;
       // Tempo que falta, e não a hora: os relógios dos aparelhos podem não estar certos
       view.turnLeft = this._turnKey ? Math.max(0, this._turnEndsAt - Date.now()) : null;
       view.timeout = this._timeout;
@@ -1971,6 +1973,10 @@
 
     exportJSONL() {
       return this.match ? this.match.exportJSONL() : "";
+    }
+
+    getRoundLogs() {
+      return this.match ? this.match.roundLogs.slice() : [];
     }
   }
 

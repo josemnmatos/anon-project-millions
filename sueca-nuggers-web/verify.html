@@ -19,6 +19,7 @@
   <script src="app/js/models-data.js"></script>
   <script src="app/js/engine.js"></script>
   <script src="app/js/bots.js"></script>
+  <script src="app/js/review.js"></script>
   <script src="app/js/conquistas.js"></script>
   <script src="app/js/net.js"></script>
   <script>
@@ -623,6 +624,55 @@
         assertEq(viewB.mode, "ONLINE_GUEST");
         assertEq("clientId" in viewB.seats.A, false, "clientId nunca é exposto no estado");
         assertEq("clientId" in viewB.seats.B, false, "clientId nunca é exposto no estado");
+        // Avaliador nunca ativo em salas online
+        sm.lobbyConfig.review = true;
+        sm.match = new E.MatchController({ seats: sm._publicSeats() });
+        sm.match.startMatch();
+        assertEq(sm._buildHostOrLocalView("A").reviewEnabled, false, "review desligado em online");
+      });
+
+      test("test_revisao_ronda_e_performance_ajustada_a_mao", () => {
+        const R = window.SuecaReview;
+        assert(!!R, "SuecaReview carregado");
+        // Simular uma partida inteira com HA-P2-DAG em A e verificar que a revisão produz precisão alta (~90-100%)
+        const seats = {
+          A: { name: "A", isBot: true, botType: "HA-P2-DAG" },
+          B: { name: "B", isBot: true, botType: "HA-DAG" },
+          C: { name: "C", isBot: true, botType: "HA-B" },
+        };
+        const mc = new E.MatchController({ desempate: "maior", showPoints: false, seats });
+        mc.startMatch();
+        let guard = 0;
+        while (mc.phase !== "MATCH_END" && guard++ < 2500) {
+          const s = mc.currentTurn;
+          if (mc.phase === "AUCTION") mc.applyBid(s, B.decideBid(seats[s].botType, mc.getBotAuctionVista(s), "maior"));
+          else if (mc.phase === "TRUMP") {
+            const sobe = B.decideRaise(seats[s].botType, mc.getBotAuctionVista(s), "maior", mc.aposta, mc.getRaiseOptions());
+            mc.applyTrump(s, B.decideTrump(seats[s].botType, mc.hands[s]), sobe);
+          } else if (mc.phase === "EXCHANGE") mc.applyExchange(s, B.decideExchange(seats[s].botType, mc.hands[s], mc.trump));
+          else if (mc.phase === "PLAY") mc.applyPlay(s, B.decidePlay(seats[s].botType, mc.getBotPlayVista(s)));
+          else if (mc.phase === "TRICK_END") mc.advanceAfterTrick();
+          else if (mc.phase === "ROUND_END") mc.nextRound();
+        }
+        const mRev = R.analyzeMatch(mc.roundLogs, "A");
+        assertEq(mRev.rounds.length, mc.roundLogs.length, "todas as rondas analisadas");
+        assert(mRev.avgAccuracy >= 90, "HA-P2-DAG tem precisão >= 90% (got " + mRev.avgAccuracy + ")");
+        assert(mRev.avgPerformance >= 0 && mRev.avgPerformance <= 100, "performance média em 0..100");
+        for (const r of mRev.rounds) {
+          assert(r.performanceScore >= 0 && r.performanceScore <= 100, "performance ronda em 0..100");
+          assert(r.handProfile.hand.length === 10, "mão inicial com 10 cartas");
+          assert(r.decisions.length > 0, "pelo menos 1 decisão avaliada");
+        }
+
+        // Testar deteção de gafe (sobrelicitar 85 com mão fraca)
+        const weakHand = ["2C", "3C", "4E", "5E", "6O", "2O", "3P", "4P", "5P", "QP"];
+        const badAuction = B.analisarLeilao(
+          { eu: "A", mao: weakHand, pontos: [0, 0, 0], atual: null, lider: null, passagens: 0, posicao: 0, historico: [] },
+          "maior",
+          85
+        );
+        assertEq(badAuction.bestAction, null, "passar é ótimo com mão fraca");
+        assert(badAuction.equityLoss * 100 > 10, "apostar 85 com mão fraca perde > 10 pp de equidade");
       });
 
       const sumEl = document.getElementById("summary");
