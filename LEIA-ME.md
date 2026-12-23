@@ -55,7 +55,8 @@ sueca-n/
 │   └── experiencias/             # Relatórios detalhados (Exp. 1.2, 1.3, 1.4 e Fase 0)
 ├── artigos/                      # Artigos científicos e figuras
 │   ├── artigo_v1_short_paper/    # Short paper v1 (5 pp., Exp. 1.0–1.3)
-│   └── artigo_v2/                # Artigo v2 completo (Exp. 1.4, Fase 0, Fase 1 e Anatomia)
+│   ├── artigo_v2/                # Artigo v2 completo (Exp. 1.4, Fase 0, Fase 1 e Anatomia)
+│   └── artigo_v3_pimc/           # Artigo v3 (7 pp., Fase 2: PIMC, escalões altos, Bullseye +1 e 4–8–9)
 └── sueca-nuggers-web/            # ★ Via B: Web App v28 (Online MQTT/WSS, Supabase, PWA, Bots)
     ├── app/                      # Ficheiros estáticos prontos a alojar (Vercel / Netlify / Cloudflare)
     ├── verify.html               # Suite de testes JS no browser (37 testes)

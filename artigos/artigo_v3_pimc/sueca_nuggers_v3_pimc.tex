@@ -1,0 +1,244 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=17.2mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,graphicx,booktabs,amsmath,xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=azul,
+  urlcolor=azul,
+  pdftitle={Sueca Nuggers (Artigo 3): Jogar as cartas com olho no marcador — PIMC, contratos altos, Bullseye e alianças de fim de jogo}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3.8pt}
+\setlength{\abovecaptionskip}{3.5pt}
+\setlength{\belowcaptionskip}{2pt}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\arraystretch}{1.15}
+
+\definecolor{azul}{HTML}{205C77}
+\definecolor{fundo}{HTML}{F4F8FA}
+\definecolor{cinza}{HTML}{4A5965}
+
+\newcommand{\seca}[1]{\vspace{4pt}\section{#1}}
+\newcommand{\subseca}[1]{\vspace{2pt}\subsection*{#1}}
+\newcommand{\smallcap}[1]{\par\smallskip{\small\color{cinza} #1}\par}
+
+\newcommand{\caixa}[2]{%
+  \par\smallskip
+  \noindent\colorbox{fundo}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{2pt}
+      {\color{azul}\textbf{#1}}\par\smallskip
+      #2
+      \vspace{2pt}
+    }%
+  }%
+  \par\smallskip
+}
+
+\begin{document}
+
+{\small\color{azul}\textsc{Artigo de investigação · Seguimento do Artigo v2 (Fase 2 — Jogo da Carta e PIMC)}}\par
+\vspace{5pt}
+{\LARGE\bfseries Sueca Nuggers: jogar as cartas com olho no marcador}\par
+{\large O que muda quando um jogador conta cartas, caça o \emph{Bullseye} e sabe mudar de lado no fim de jogo}\par
+\vspace{4pt}
+{\color{azul}\rule{\linewidth}{0.9pt}}
+
+\textbf{Resumo.}
+No artigo anterior resolvemos o \textbf{leilão} da Sueca Nuggers: construímos um jogador capaz de avaliar a sua mão, ler o marcador e evitar guerras suicidas de apostas (\texttt{HA-P2-DAG}). Contudo, todos os jogadores desse estudo ainda jogavam as 10 vazas com as mesmas regras heurísticas fixas (\texttt{HA}), que nunca olham para o marcador nem ajustam o risco à altura da aposta.
+
+Neste seguimento respondemos a quatro perguntas práticas sobre o jogo real: \textbf{(1)} quanto pesa jogar bem as cartas quando todos licitam da mesma forma? \textbf{(2)} os contratos altos (65 a 85 pontos) falham por culpa das regras ou por mau jogo das cartas? \textbf{(3)} o que acontece quando a Web App oferece um bónus de $+1$ ponto no \emph{Bullseye} exato? e \textbf{(4)} o que deve fazer um defensor num final tenso como \mbox{4--8--9}, em que afundar o apostador entrega a partida ao líder?
+
+Para o descobrir, substituímos o jogo de vazas heurístico por um novo algoritmo simples e consciente do marcador (\textbf{PIMC}, \emph{Perfect Information Monte Carlo}) com resolução exata das últimas 3 vazas e cálculo analítico da última carta do monte. Os resultados são claros: jogar bem as cartas vale \textbf{$+11{,}5$ a $+12{,}2$ pontos percentuais} de vitória em partidas completas (mantendo o leilão idêntico); contratos de 65 pontos sobem \textbf{$+15{,}5$ pontos percentuais} mesmo contra duas defesas fortes; o bónus de $+1$ no \emph{Bullseye} quase duplica os acertos exatos ($1{,}7\% \to 3{,}1\%$); e no dilema \mbox{4--8--9} o defensor com 8 pontos descobre sozinho que deve \textbf{mudar de lado e alimentar o apostador}, mais do que duplicando a sua própria hipótese de vencer a partida ($4{,}5\% \to 9{,}5\%$). Traduzimos no final todas estas descobertas em seis lições diretas para humanos e para a versão~2.0 do regulamento.
+
+\textbf{Palavras-chave:} Sueca Nuggers, jogo da carta, PIMC, resolução de fim de jogo, \emph{Bullseye}, coligação defensiva, estratégia prática.
+
+% ============================================================================
+\seca{O que fizemos e porquê (a peça que faltava)}
+% ============================================================================
+
+No Artigo~v2 fechámos a Fase~1 da investigação: o agente \texttt{HA-P2-DAG} passou a dominar o leilão graças ao valor exato do marcador (indução retroativa no DAG) e a um modelo transparente de 24 coeficientes para prever os pontos de vaza $T$ e a carta do topo $v$. Ainda assim, o simulador tinha um ângulo morto evidente: \textbf{assim que o leilão terminava, todos os jogadores voltavam a jogar as 10 vazas em piloto automático (\texttt{HA})}.
+
+Essa simplificação deixava três questões centrais sem resposta — tanto para quem quer melhorar à mesa como para decidir as regras finais da Sueca Nuggers~v2.0 e da Web App:
+\begin{enumerate}
+  \item \textbf{O jogo decide-se no leilão ou nas vazas?} Sabíamos que o leilão vale muito, mas nunca tínhamos medido quanto ganha um jogador que joga melhor as 10 vazas com \emph{exatamente as mesmas apostas}.
+  \item \textbf{Os contratos altos (65--85) são impossíveis ou estavam mal jogados?} No Artigo~v2, apostas de 75--84 cumpriam apenas $22{,}7\%$ das vezes. Era fundamental saber se isso resultava de uma regra punitiva ou de o \texttt{HA} jogar igual quer tenha apostado 45 quer tenha apostado 85.
+  \item \textbf{O que fazem jogadores fortes nas situações mais memoráveis do jogo?} Em particular, como jogam as últimas 3 vazas sabendo quais os Ases e Setes ainda por sair (para cravar o \emph{Bullseye} ou fugir à \emph{Unlucky Card}), qual o efeito do bónus \textbf{\emph{Bullseye} $+1$} já testado na Web App, e como reage um defensor preso num final como \mbox{4--8--9} sob a regra \texttt{maior}.
+\end{enumerate}
+
+\caixa{Ligação à Web App e filosofia de investigação}{%
+A investigação e a Web App correm agora em duas vias paralelas: a investigação aprofunda a matemática, a simulação e a teoria do jogo, e os resultados informam as decisões de regras, bots e dicas estratégicas da app. Por isso, além da regra base v1.0, testámos já o impacto tático do bónus \emph{Bullseye} $+1$ que está ativo na app.}
+
+% ============================================================================
+\seca{Como funciona o novo jogador (PIMC explicado de forma simples)}
+% ============================================================================
+
+Para jogar bem as 10 vazas sem nunca fazer batota — respeitando a regra permanente de privacidade (o agente só vê a sua mão, os seus descartes, as cartas já jogadas na mesa e o marcador público) — construímos o agente \texttt{PIMC} (\emph{Perfect Information Monte Carlo}), implementado em menos de 500 linhas de Python puro sem bibliotecas externas.
+
+\caixa{Em português corrente: o que faz o \texttt{PIMC} antes de jogar cada carta?}{%
+\begin{enumerate}
+  \item \textbf{Imagina 24 a 32 baralhos possíveis:} distribui ao acaso as cartas ainda desconhecidas pelas mãos dos outros dois jogadores e pelo monte, respeitando sempre todas as \emph{falhas de naipe} já observadas (se um rival não assistiu a Espadas, nunca lhe dá Espadas).
+  \item \textbf{Simula cada carta legal que pode jogar:} nas primeiras 7 vazas faz uma continuação rápida até ao fim da ronda; nas \textbf{últimas 3 vazas} (quando restam apenas 9 cartas nas três mãos), resolve o resto da ronda \textbf{de forma matematicamente exata} (algoritmo \emph{alpha-beta}), prevendo as melhores respostas de todos os jogadores.
+  \item \textbf{Calcula o monte sem sorteio ruidoso:} em vez de virar uma única carta aleatória do monte, calcula a probabilidade exata de cumprir sobre \emph{todas} as cartas que ainda podem estar no topo (capturando logo se todos os Ases e Setes já saíram!).
+  \item \textbf{Joga para ganhar a partida, não só a vaza:} converte o resultado da ronda na \textbf{equidade de vitória da partida} $V^*(s')$ (vinda do DAG do Artigo~v2) e escolhe a carta com maior probabilidade média de vencer a partida inteira.
+\end{enumerate}}
+
+\subseca{Duas descobertas técnicas da calibração (semente 2050)}
+Antes de correr as experiências principais, testámos várias afinações do \texttt{PIMC} em 1\,440 partidas paralelas e chegámos a duas conclusões elegantes:
+\begin{itemize}
+  \item \textbf{Resolver exatamente as últimas 3 vazas bate resolver as últimas 4:} o \texttt{PIMC} com cálculo exato nas últimas 3 vazas (\texttt{d=3}) atingiu $48{,}5\%$ de equidade sendo $35\%$ mais rápido do que \texttt{d=4} ($46{,}9\%$). O motivo é clássico em jogos de cartas com informação oculta (\emph{strategy fusion}): com 4 vazas por jogar, assumir que o adversário «vê» a nossa mão em cada mundo imaginado gera jogadas demasiado paranoicas; nas últimas 3 vazas, com quase todos os trunfos e falhas revelados, o cálculo exato brilha.
+  \item \textbf{Trocas determinísticas batem trocas por simulação curta:} manter a escolha determinística de descartes do \texttt{HA} (\texttt{PIMC-Vaza}) superou simulações de descartes com 32 mundos ($44{,}8\%$ vs.\ $42{,}2\%$) e correu $22\%$ mais depressa. Antes de sair a 1.ª carta há demasiada incerteza para simulações curtas melhorarem a regra de troca; quase todo o ganho está mesmo no jogo das 10 vazas.
+\end{itemize}
+
+\subseca{Como estruturámos a experiência (Experiência 3.1, sementes 2051--2055)}
+Seguindo o protocolo de distribuições emparelhadas e sementes disjuntas do projeto, dividimos o estudo em quatro blocos limpos:
+\begin{itemize}
+  \item \textbf{Bloco A (semente 2051 — 1\,260 partidas completas):} confrontos diretos entre \texttt{PIMC} e \texttt{HA} com \textbf{exatamente o mesmo leilão (\texttt{HA-P2-DAG})} para todos os jogadores, medindo o ganho puro das vazas.
+  \item \textbf{Bloco B (semente 2052 — 3\,750 contratos estratificados):} 200 distribuições comuns jogadas em cada um dos 5 escalões ($45, 55, 65, 75, 85$) por \texttt{3$\times$ HA}, \texttt{PIMC} só no ataque e \texttt{3$\times$ PIMC}, mais 750 contratos com o bónus \textbf{\emph{Bullseye} $+1$} da Web App.
+  \item \textbf{Bloco C (semente 2053 — 300 rondas em \mbox{4--8--9}):} o jogador com 4 pontos joga uma aposta de 55 ($r = 2$) sob a regra \texttt{maior}. Comparamos \texttt{3$\times$ HA}, só o defensor com 8 em \texttt{PIMC}, e \texttt{3$\times$ PIMC}.
+  \item \textbf{Bloco D (sementes 2054--2055 — 2\,700 contratos \texttt{3$\times$ PIMC}):} recalibrámos o modelo de 24 coeficientes $P(T, v)$ sobre jogo forte para ver que cartas passam a valer mais (ou menos) quando toda a mesa joga bem.
+\end{itemize}
+
+% ============================================================================
+\seca{Os quatro resultados principais}
+% ============================================================================
+
+\subseca{3.1. Jogar bem as cartas vale $+11{,}5$ a $+12{,}2$ pontos percentuais sozinho}
+Mantendo o leilão congelado em \texttt{HA-P2-DAG}, substituir apenas a forma como um jogador joga as 10 vazas produziu o maior salto de desempenho de todo o projeto (Figura~\ref{fig:forca} e Tabela~1).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figuras/fig1_forca_pimc.pdf}
+  \caption{\textbf{Bloco A (semente 2051 · 1\,260 partidas emparelhadas).} \textbf{a)} Equidade de vitória em soma constante (IC~95\% bootstrap agrupado por baralho) mantendo a licitação idêntica para os três jogadores; a linha tracejada marca o equilíbrio de $33{,}3\%$. \textbf{b)} O \texttt{PIMC} vence simultaneamente quando ataca sozinho e quando defende em dupla.}
+  \label{fig:forca}
+\end{figure}
+
+\noindent\begin{minipage}{\linewidth}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Confronto (licitação fixa) & Part. & Eq.\ PIMC & IC 95\% & $\Delta$ vs.\ 33,3\% & Solo (PIMC / HA) & \emph{Bullseye} \\
+\midrule
+\texttt{1 PIMC} vs.\ \texttt{2 HA} (\texttt{todos}) & 300 & \textbf{45,50\%} & $[41{,}7;\; 49{,}7]$ & \textbf{$+12{,}17$ pp} & $71{,}4\%$ / $56{,}5\%$ & $3{,}1\%$ / $1{,}9\%$ \\
+\texttt{1 PIMC-Vaza} vs.\ \texttt{2 HA} (\texttt{maior}) & 300 & \textbf{44,83\%} & $[41{,}2;\; 48{,}7]$ & \textbf{$+11{,}50$ pp} & $56{,}4\%$ / $47{,}3\%$ & $2{,}7\%$ / $1{,}6\%$ \\
+\texttt{1 PIMC} vs.\ \texttt{2 HA} (\texttt{maior}) & 360 & \textbf{42,22\%} & $[37{,}8;\; 46{,}5]$ & \textbf{$+8{,}89$ pp} & $53{,}4\%$ / $48{,}5\%$ & $2{,}7\%$ / $1{,}7\%$ \\
+\texttt{2 PIMC} vs.\ \texttt{1 HA} (\texttt{maior}) & 300 & \textbf{37,33\%} \textit{(cada)} & $[35{,}8;\; 38{,}9]$ & \textbf{$+4{,}00$ pp} & $56{,}2\%$ / $50{,}9\%$ & $2{,}6\%$ / $1{,}6\%$ \\
+\bottomrule
+\end{tabular}
+\smallcap{Tabela 1: Confrontos emparelhados (semente 2051 · 3 rotações de lugar por distribuição). Em \texttt{2 PIMC vs.\ 1 HA}, o jogador \texttt{HA} isolado afunda para $25{,}33\%$ de equidade ($-8{,}00$ pp face ao equilíbrio) e apenas $11{,}0\%$ de vitórias isoladas.}
+\end{minipage}
+
+O ganho é maciço em ambos os papéis da mesa: na regra \texttt{todos}, o \texttt{PIMC} cumpre \textbf{$71{,}4\%$} dos seus contratos (mais $14{,}9$ pp do que o \texttt{HA}) e trava \textbf{$43{,}5\%$} das apostas adversárias (mais $7{,}2$ pp); na regra \texttt{maior}, o \texttt{PIMC-Vaza} consegue mais do dobro de vitórias isoladas ($33{,}0\%$ contra $13{,}7\%$ do \texttt{HA}) e acerta cerca de \textbf{$60\%$ mais \emph{Bullseyes}} em jogo natural. Isto confirma que a Sueca Nuggers tem uma profundidade técnica enorme nas vazas — a sorte da última carta não apaga o mérito de quem joga melhor.
+
+\subseca{3.2. Contratos de 55 a 85 estavam a ser sufocados pelo \texttt{HA} — e o \emph{Bullseye} $+1$ funciona}
+O Bloco~B deu uma resposta definitiva à dúvida sobre os escalões altos (Figura~\ref{fig:escaloes} e Tabela~2). Sob \texttt{3$\times$ HA}, o apostador obtinha literalmente a mesma média de $54{,}9$ pontos de vaza quer estivesse a jogar para 45 quer para 85. Quando os três jogadores passam a jogar com \texttt{PIMC} (\texttt{3$\times$ PIMC}, ou seja, \textbf{ataque forte contra duas defesas fortes}), o cumprimento sobe de forma estatisticamente significativa em \emph{todos} os escalões de 55 a 85.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figuras/fig2_escaloes_e_bullseye.pdf}
+  \caption{\textbf{Bloco B (semente 2052 · 200 distribuições comuns por escalão).} \textbf{a)} Mesmo quando a defesa também melhora (\texttt{3$\times$ PIMC}), o cumprimento sobe $+8{,}0$ pp em 55, $+15{,}5$ pp em 65, $+8{,}0$ pp em 75 e $+4{,}0$ pp em 85. \textbf{b)} Com o bónus de $+1$ ponto da Web App, a taxa de \emph{Bullseye} salta de $1{,}7\%$ para $3{,}1\%$ (pico de $4{,}7\%$ em $B = 65$).}
+  \label{fig:escaloes}
+\end{figure}
+
+\noindent\begin{minipage}{\linewidth}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}crrrrrrr@{}}
+\toprule
+$B$ & \texttt{3$\times$ HA} & \texttt{PIMC} atk & \texttt{3$\times$ PIMC} & $\Delta$ \texttt{3$\times$ PIMC} [IC 95\%] & \emph{Bull.}\ \texttt{HA} & \emph{Bull.}\ \texttt{+0} & \emph{Bull.}\ \texttt{+1} \\
+\midrule
+45 & $77{,}0\%$ & $81{,}0\%$ & $76{,}5\%$ & $-0{,}5$ pp $[-8{,}5;\; +6{,}5]$ & $2{,}5\%$ & $2{,}5\%$ & \textbf{3,3\%} \\
+55 & $49{,}0\%$ & $66{,}0\%$ & \textbf{57,0\%} & \textbf{$+8{,}0$ pp} $[+0{,}5;\; +16{,}0]$ & $1{,}5\%$ & $2{,}0\%$ & \textbf{3,3\%} \\
+65 & $25{,}5\%$ & $41{,}5\%$ & \textbf{41,0\%} & \textbf{$+15{,}5$ pp} $[+8{,}0;\; +23{,}0]$ & $0{,}0\%$ & $2{,}5\%$ & \textbf{4,7\%} \\
+75 & $15{,}0\%$ & $21{,}0\%$ & \textbf{23,0\%} & \textbf{$+8{,}0$ pp} $[+2{,}0;\; +14{,}0]$ & $2{,}0\%$ & $1{,}5\%$ & \textbf{2,7\%} \\
+85 & $6{,}5\%$ & $13{,}5\%$ & \textbf{10,5\%} & \textbf{$+4{,}0$ pp} $[+0{,}5;\; +8{,}0]$ & $0{,}0\%$ & $0{,}0\%$ & \textbf{1,3\%} \\
+\midrule
+\textbf{Média} & $34{,}6\%$ & $44{,}6\%$ & \textbf{41,6\%} & \textbf{$+7{,}0$ pp} & $1{,}2\%$ & $1{,}7\%$ & \textbf{3,1\%} \\
+\bottomrule
+\end{tabular}
+\smallcap{Tabela 2: Taxa de cumprimento e de \emph{Bullseye} exato nas mesmas 200 distribuições (150 no modo $+1$), atribuindo sempre o contrato ao jogador com a mão mais forte da mesa no marcador \mbox{3--3--3}.}
+\end{minipage}
+
+Dois resultados saltam à vista:
+\begin{itemize}
+  \item \textbf{Salto relativo de $+53\%$ a $+62\%$ nos contratos intermédios e altos:} em $B = 65$, cumprir passa de 1 em cada 4 rondas ($25{,}5\%$) para mais de 4 em cada 10 ($41{,}0\%$); em $B = 75$ sobe de $15{,}0\%$ para $23{,}0\%$; em $B = 85$ sobe de $6{,}5\%$ para $10{,}5\%$. Em contrapartida, em $B = 45$ a defesa forte anula o ataque forte ($77{,}0\% \to 76{,}5\%$).
+  \item \textbf{O bónus \emph{Bullseye} $+1$ da Web App cria perícia real sem distorcer o jogo:} sem bónus, o \texttt{PIMC} já procura $T = B$ para escapar à \emph{Unlucky Card} ($1{,}7\%$ contra $1{,}2\%$ do \texttt{HA}); quando o acerto exato passa a valer $+1$ ponto extra no marcador, os jogadores fortes perseguem-no deliberadamente nas últimas 3 vazas e quase duplicam a taxa para \textbf{$3{,}1\%$} ($4{,}7\%$ em $B = 65$) — frequente o suficiente para criar momentos memoráveis, raro o suficiente para não desvirtuar o jogo.
+\end{itemize}
+
+\subseca{3.3. O dilema \mbox{4--8--9}: mudar de lado na defesa duplica a hipótese de vencer}
+No Artigo~v2 identificámos um fenómeno teórico da regra \texttt{maior}: no marcador \mbox{4--8--9}, se o jogador $A$ (com 4 pontos) jogar uma aposta de 55 ($r = 2$) e falhar, a partida acaba imediatamente em \mbox{4--10--11} — dando a vitória isolada a $C$ ($100\%$) e \textbf{zero} ao defensor $B$ (que fica com 10 contra 11). Pelo contrário, se $A$ cumprir, o marcador vai a \mbox{6--8--9} e $B$ continua vivo na partida ($14{,}1\%$ de equidade).
+
+O Bloco~C testou este dilema em 300 distribuições idênticas (Figura~\ref{fig:dilema}). O resultado é um dos achados mais marcantes de toda a investigação:
+\begin{itemize}
+  \item \textbf{Com \texttt{3$\times$ HA} (cegos ao marcador):} o defensor $B$ joga contra $A$ exatamente como $C$ ($B$ cede apenas $7{,}8$ pontos às vazas de $A$, contra $7{,}7$ de $C$). Resultado: $A$ só cumpre $31{,}7\%$ das vezes, $C$ fecha a partida com $93{,}3\%$ de equidade e $B$ fica reduzido a \textbf{$4{,}47\%$}.
+  \item \textbf{Bastando $B$ jogar com \texttt{PIMC}:} sem nenhuma regra programada à mão para «ajudar o apostador», $B$ descobre matematicamente a inversão de incentivos e \textbf{mais do que duplica os pontos que entrega a $A$} ($7{,}8 \to 18{,}5$ pontos, carregando Ases e Setes nas vazas ganhas por $A$ e evitando cortar-lhe cartas). O sucesso de $A$ dispara de $31{,}7\%$ para \textbf{$62{,}3\%$} ($+30{,}7$ pp) e a própria equidade de vitória de $B$ quase duplica ($4{,}47\% \to 8{,}80\%$).
+  \item \textbf{Com \texttt{3$\times$ PIMC} (todos conscientes):} $A$ e $B$ coordenam-se espontaneamente numa \textbf{coligação temporária de 2 contra 1} contra o líder $C$. O cumprimento de $A$ sobe para \textbf{$67{,}3\%$} ($+35{,}7$ pp face ao \texttt{HA}), enquanto a probabilidade de vitória tanto de $B$ (\textbf{$9{,}50\%$}) como de $A$ (\textbf{$4{,}67\%$}) \textbf{mais do que duplica}, retirando $7{,}5$ pontos percentuais ao líder $C$ ($93{,}3\% \to 85{,}8\%$).
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figuras/fig3_dilema_489.pdf}
+  \caption{\textbf{Bloco C (semente 2053 · 300 rondas em \mbox{4--8--9}, $B = 55$, regra \texttt{maior}).} \textbf{a)} Sobrevivência do apostador $A$ (IC~95\%) e pontos médios cedidos por cada defensor às vazas de $A$. \textbf{b)} Mudar de lado duplica a probabilidade de vitória de $B$ e de $A$, travando o líder $C$.}
+  \label{fig:dilema}
+\end{figure}
+
+\subseca{3.4. O que muda no valor das cartas quando toda a mesa joga bem}
+No Bloco~D recalibrámos o modelo paramétrico de 24 coeficientes $P(T, v)$ sobre 2\,000 contratos jogados por \texttt{3$\times$ PIMC} e validámo-lo em 700 contratos novos (semente 2055). Guardado em \texttt{modelo\_tv\_pimc.json}, este modelo reduziu o erro Brier em \textbf{$-8{,}6\%$} ($0{,}1762 \to 0{,}1610$) e o \emph{log-loss} em \textbf{$-8{,}8\%$} ($0{,}5315 \to 0{,}4847$), revelando mudanças muito claras no que realmente gera pontos sob jogo forte (Figura~\ref{fig:tv}):
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figuras/fig4_recalibracao_tv.pdf}
+  \caption{\textbf{Bloco D (sementes 2054--2055 · modelo \texttt{modelo\_tv\_pimc.json}).} \textbf{a)} Como muda o contributo esperado de cada característica da mão quando os três jogadores passam de \texttt{HA} para \texttt{3$\times$ PIMC}. \textbf{b)} Redução do erro preditivo em 700 contratos \texttt{3$\times$ PIMC} fora da amostra.}
+  \label{fig:tv}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Trocar 3 cartas rende quase o dobro em mãos fortes ($+5{,}36$ pontos extra):} o ganho médio de trocar 3 cartas salta de $+6{,}23$ para \textbf{$+11{,}58$ pontos}, enquanto a penalização de variância cai para menos de metade ($\log\sigma: +0{,}305 \to +0{,}136$). Jogadores fortes sabem aproveitar muito melhor as cartas novas e reestruturar o plano de vazas.
+  \item \textbf{Controlo de trunfo e Ases laterais sobem em bloco:} honras em trunfo (Ás/7/Rei) ganham $+3{,}49$ pontos, comprimento de trunfo ganha $+3{,}18$ pontos e Ases laterais ganham $+2{,}97$ pontos — quem joga bem encaixa os seus Ases limpos em vez de os perder para cortes evitáveis.
+  \item \textbf{Passes rivais tornam-se ainda mais valiosos ($+2{,}58$ pontos):} quando os adversários anunciam fraqueza passando, um bom jogo de carta castiga a mesa de forma mais implacável.
+  \item \textbf{Falhas laterais nuas valem menos ($-1{,}95$ pontos):} contra defesas fortes que puxam trunfo cedo e protegem os seus pontos, uma falha sem trunfos sólidos já não garante cortes fáceis.
+\end{itemize}
+
+% ============================================================================
+\seca{Implicações práticas: seis lições para jogar melhor à mesa}
+% ============================================================================
+
+Toda a matemática da Fase~2 traduz-se em hábitos concretos que qualquer jogador humano pode aplicar imediatamente numa partida real (seja com baralho físico ou na Web App):
+
+\caixa{Na mesa: como jogar as 10 vazas e as últimas 3 vazas}{%
+\begin{enumerate}
+  \item \textbf{O jogo da carta pesa tanto quanto o leilão:} mesmo com apostas idênticas, quem joga melhor as 10 vazas ganha mais de $+11$ pontos percentuais de vantagem. Nunca dê uma ronda por perdida só porque o leilão ficou apertado.
+  \item \textbf{Conte os Ases e os Setes antes da 8.ª vaza:} se todos os 8 já saíram, o pior que pode vir na \emph{Unlucky Card} é um Rei (4 pontos) — logo $B + 4$ já está \textbf{100\% blindado}. Se ainda faltam Ases no monte, passar $B + 2$ é perigosíssimo: tente cravar $T = B$ (\emph{Bullseye}) ou empurrar acima de $B + 11$.
+  \item \textbf{Adapte a linha de jogo à altura da aposta:} numa aposta de 45--54, jogue seguro para blindar os pontos sem riscos desnecessários; numa aposta de 65--85, puxe trunfos cedo, proteja entradas para os Ases laterais e jogue para maximizar o teto — isso sozinho sobe o sucesso em 65 de $25\%$ para $41\%$.
+\end{enumerate}}
+
+\caixa{No marcador, na avaliação da mão e nas trocas}{%
+\begin{enumerate}\setcounter{enumi}{3}
+  \item \textbf{Em \mbox{4--8--9} (regra \texttt{maior}), mude de lado sem hesitar:} se o líder tem 9 pontos, você tem 8 e o jogador com 4 joga uma aposta de 2 pontos, \textbf{você não está a defender — está a impedir que o 9 chegue a 11}. Deixe o apostador ganhar vazas e despeje-lhe Ases e Setes: fazê-lo duplica a sua hipótese de vencer a partida!
+  \item \textbf{Valorize trunfos altos, Ases laterais e a troca de 3 cartas; desconfie de falhas secas:} contra adversários fortes que destrunfam cedo, mãos com Ás/7 de trunfo e Ases laterais cumprem de forma muito mais fiável do que falhas nuas.
+  \item \textbf{Não complique nos descartes:} trocar as 3 cartas mais fracas fora de trunfo (criando falha quando natural, sem nunca deitar fora trunfos, Ases ou Setes) é quase ótimo. Guarde a energia mental para contar cartas nas últimas 3 vazas.
+\end{enumerate}}
+
+% ============================================================================
+\seca{Implicações para o desenho de regras (v2.0) e para a Web App}
+% ============================================================================
+
+Estes resultados mudam diretamente a forma como vamos conduzir a \textbf{Fase~3 (otimização científica do regulamento Sueca Nuggers v2.0)} e o que já podemos concluir para a Web App:
+
+\begin{enumerate}
+  \item \textbf{O bónus \emph{Bullseye} $+1$ da Web App passou no primeiro teste tático:} incentiva genuinamente o planeamento nas últimas 3 vazas (quase duplicando os acertos exatos de $1{,}7\%$ para $3{,}1\%$) sem criar desequilíbrios. Entra como candidato forte na grelha oficial da Fase~3.
+  \item \textbf{O dilema defensivo da regra \texttt{maior} é uma virtude, não um defeito:} longe de ser uma falha, a coligação temporária \mbox{2 vs.\ 1} em estados como \mbox{4--8--9} dá aos jogadores atrasados um contra-jogo real e empolgante que duplica a sua sobrevivência contra o líder.
+  \item \textbf{O verdadeiro problema de \emph{game design} é agora cirúrgico:} com leilão forte (\texttt{HA-P2-DAG}) e jogo da carta forte (\texttt{PIMC}), o jogo já cumpre os objetivos de amplitude do leilão, equilíbrio posicional, jogo ativo e prémio à competência (\emph{Skill Gap}). O único indicador ainda longe da meta é a \textbf{tensão de reviravolta (\emph{Comeback Tension})} quando alguém cai 4 ou 5 pontos atrás a meio da partida (como em \mbox{3--8--8}), bem como os $32{,}6\%$ de empates exatos residuais.
+  \item \textbf{Próximo passo (Fase~3 — Experiência 3.2):} testar de forma controlada e rápida no DAG — validando depois o Top~3 com \texttt{PIMC-Vaza} — o pacote completo de regras da Web App (\texttt{maior} + \emph{Bullseye} $+1$ + distribuidor assume 45 + subida no trunfo) frente às alavancas focadas em reviravolta (defesa amortecida, bónus «de mão», teto na \emph{Unlucky Card} e prolongamento em empate exato), para finalmente congelar a \textbf{Sueca Nuggers v2.0} e exportar modelos atualizados para a Web App.
+\end{enumerate}
+
+\end{document}
