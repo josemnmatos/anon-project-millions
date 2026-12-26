@@ -2018,6 +2018,22 @@
         "</div>"
       : '<div class="fifa-overlay" id="fifa-overlay"></div>' + buildFlipSlot(res.topo, "");
 
+    const postGameChatHtml = isMatchEnd && state.mode !== "LOCAL"
+      ? '<div class="postgame-chat" id="postgame-chat">' +
+          '<div class="postgame-chat-head"><span>💬 ' + T("Chat Pós-Jogo") + '</span><small>' + T("Combinem se jogam outra!") + "</small></div>" +
+          '<ul id="postgame-chat-log" class="chat-log postgame-chat-log" aria-live="polite"></ul>' +
+          '<div class="postgame-quick-row">' +
+            '<button type="button" class="chip-btn postgame-quick-btn" data-quick-chat="' + T("Bora outra! 🔥") + '">' + T("🔥 Bora outra!") + "</button>" +
+            '<button type="button" class="chip-btn postgame-quick-btn" data-quick-chat="' + T("Só mais uma!") + '">' + T("✋ Só mais uma") + "</button>" +
+            '<button type="button" class="chip-btn postgame-quick-btn" data-quick-chat="' + T("Tenho de ir, bom jogo! 👋") + '">' + T("👋 Tenho de ir") + "</button>" +
+          "</div>" +
+          '<form id="postgame-chat-form" class="chat-form">' +
+            '<input id="postgame-chat-input" type="text" maxlength="200" autocomplete="off" placeholder="' + T("Escreve uma mensagem") + '" aria-label="' + T("Mensagem") + '" />' +
+            '<button id="postgame-chat-send" class="btn-primary" type="submit">' + T("Enviar") + "</button>" +
+          "</form>" +
+        "</div>"
+      : "";
+
     box.innerHTML =
       '<div class="pack-topbar">' +
         '<button type="button" class="pack-util-btn" id="btn-pack-mute">' + (UI.sfxMuted ? T("Sem som") : T("Som")) + "</button>" +
@@ -2052,10 +2068,13 @@
         '<p class="res-sub">' + sublineHtml + "</p>" +
         mathHtml +
         scoresHtml +
-        (isMatchEnd ? actionsHtml + seriesHtml + awardsHtml + buildWinProbChartHtml(state) + reviewStripHtml : reviewStripHtml + actionsHtml) +
+        (isMatchEnd ? actionsHtml + postGameChatHtml + seriesHtml + awardsHtml + buildWinProbChartHtml(state) + reviewStripHtml : reviewStripHtml + actionsHtml) +
       "</div>";
 
     modal.classList.remove("hidden");
+    if (postGameChatHtml && global.SuecaChat && global.SuecaChat.mountPostGame) {
+      global.SuecaChat.mountPostGame(state);
+    }
 
     const stageEl = $("pack-stage");
     const shockEl = $("pack-shockwave");
@@ -2478,6 +2497,7 @@
     state: () => UI.state,
     roundLogs: () => (UI.session ? UI.session.getRoundLogs() : []),
     profileOf: (seat) => UI.session.profiles[seat] || null,
+    profiles: () => (UI.session ? UI.session.profiles : {}),
     shareProfile: () => { if (UI.session) UI.session.shareProfile(); },
     sendFriend: (seat, body) => UI.session.sendFriend(seat, body),
     removePlayer: (seat) => UI.session.removePlayer(seat),

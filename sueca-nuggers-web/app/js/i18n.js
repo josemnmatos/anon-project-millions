@@ -816,7 +816,27 @@
     "Coral": "Coral",
     "Criador da Sueca Nuggers": "Sueca Nuggers Creator",
     "✨ Criador verificado: tag DEV dourada + cor metalizada ativa!": "✨ Verified creator: golden DEV tag + metallic sheen active!",
-    "Estilo Brawl Stars — todos na mesa e no chat veem a tua cor.": "Brawl Stars style — everyone at the table and in chat sees your colour."
+    "Estilo Brawl Stars — todos na mesa e no chat veem a tua cor.": "Brawl Stars style — everyone at the table and in chat sees your colour.",
+    "Ranking": "Leaderboard",
+    "Todos": "All",
+    "% Vitórias": "Win %",
+    "Pontos Totais": "Total Points",
+    "Atualizar": "Refresh",
+    "A carregar classificação...": "Loading leaderboard...",
+    "Entra na tua Conta na Nuvem para veres o ranking entre ti e os teus amigos!": "Sign in to your Cloud Account to see the leaderboard for you and your friends!",
+    "Ainda não há dados de amigos no ranking. Adiciona amigos na janela Conta → Amigos!": "No friend data on the leaderboard yet. Add friends in Account → Friends!",
+    "Ainda não há jogadores registados no ranking.": "No players registered on the leaderboard yet.",
+    "Dica: adiciona os teus amigos em Conta → Amigos para aparecerem aqui lado a lado contigo!": "Tip: add your friends in Account → Friends so they show up right alongside you!",
+    "Chat Pós-Jogo": "Post-Game Chat",
+    "Combinem se jogam outra!": "Decide whether to play another!",
+    "🔥 Bora outra!": "🔥 Run it back!",
+    "Bora outra! 🔥": "Run it back! 🔥",
+    "✋ Só mais uma": "✋ One more",
+    "Só mais uma!": "One more!",
+    "👋 Tenho de ir": "👋 Gotta go",
+    "Tenho de ir, bom jogo! 👋": "Gotta go, GG! 👋",
+    "Caçador de DEVs": "DEV Slayer",
+    "Ganha uma ronda a um dos criadores (DEV) numa partida online": "Win a round against one of the creators (DEV) in an online match"
   };
 
   // Erros do motor que levam nomes ou números pelo meio

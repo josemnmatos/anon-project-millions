@@ -446,7 +446,7 @@
       unlock(C.fromTrick(state));
       announce();
     } else if ((state.phase === "ROUND_END" || state.phase === "MATCH_END") && state.resolution) {
-      unlock(C.fromRound(state, Object.values(roundTricks(state).tricks)));
+      unlock(C.fromRound(state, Object.values(roundTricks(state).tricks), U.profiles ? U.profiles() : {}));
       if (state.phase === "MATCH_END") {
         recordMatch(state);
         let practiceReview = null;

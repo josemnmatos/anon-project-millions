@@ -97,6 +97,7 @@
     { id: "semtrunfo", tier: 2, name: "Sem Trunfo, Sem Problema", desc: "Cumpre uma aposta no modificador Sem Trunfo do Modo Arcade", ronda: (r) => r.won && r.noTrump },
     { id: "lockedin", tier: 3, name: "Locked In", desc: "Vence uma Noite de Sueca a ganhar todas as partidas da série", fast: true, partida: (p) => p.won && p.seriesCleanSweep },
     { id: "grandmaster", tier: 3, name: "Grandmaster", desc: "Termina uma partida no Modo Treino com Performance ≥ 92/100 e 0 Blunders", partida: (p) => !!p.practiceReview && p.practiceReview.avgPerformance >= 92 && p.practiceReview.blunders === 0 },
+    { id: "devslayer", tier: 3, name: "Caçador de DEVs", desc: "Ganha uma ronda a um dos criadores (DEV) numa partida online", ronda: (r) => r.beatDev },
   ];
 
   function readTrick(trick, me, trump) {
@@ -111,11 +112,20 @@
     };
   }
 
-  function readRound(state, tricks) {
+  function readRound(state, tricks, profiles) {
     const me = state.viewerSeat;
     const res = state.resolution;
     const read = tricks.map((t) => readTrick(t, me, state.trump));
     const mine = res.apostador === me;
+    const isOnline = !!state.mode && state.mode !== "LOCAL";
+    const iScored = (mine && res.ganhou) || (!mine && !res.ganhou);
+    const beatDev = isOnline && iScored && E.JOGADORES.some((s) => {
+      if (s === me) return false;
+      const isDevSeat = !!(profiles && profiles[s] && profiles[s].dev);
+      if (!isDevSeat) return false;
+      const devScored = (res.apostador === s && res.ganhou) || (res.apostador !== s && !res.ganhou);
+      return !devScored;
+    });
     return {
       mine, made: res.ganhou, won: mine && res.ganhou,
       bid: res.aposta, total: res.total, final: res.final, type: res.tipo,
@@ -123,6 +133,7 @@
       forced: !!state.forcedAuction,
       doubleMonte: !!res.topo2,
       noTrump: !!(state.arcadeMod && state.arcadeMod.id === "NO_TRUMP"),
+      beatDev,
       myTricks: state.tricksWon[me],
       dryBisca: state.trump ? dryBisca(tricks, me, state.trump, res.apostador) : false,
       strongCuts: read.reduce((n, v) => n + (v.cut ? v.victims.filter(strong).length : 0), 0),
@@ -197,7 +208,7 @@
   global.SuecaConquistas = {
     LIST,
     fromTrick: (state) => pick("vaza", readTrick(state.lastTrick, state.viewerSeat, state.trump)),
-    fromRound: (state, tricks) => pick("ronda", readRound(state, tricks)),
+    fromRound: (state, tricks, profiles) => pick("ronda", readRound(state, tricks, profiles)),
     fromMatch: (state, extra) => {
       const ids = pick("partida", readMatch(state, extra));
       return state.fast ? ids.filter((id) => LIST.find((a) => a.id === id).fast) : ids;

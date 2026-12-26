@@ -16,6 +16,7 @@
   let room = "";
   let sent = [];
   let unread = 0;
+  let history = [];
 
   function updateUnreadBadge() {
     const badge = $("chat-unread");
@@ -27,6 +28,13 @@
   function isTableChatOpen() {
     const m = $("modal-table-chat");
     return !!(m && !m.classList.contains("hidden"));
+  }
+
+  function isPostGameChatVisible() {
+    const log = $("postgame-chat-log");
+    const modal = $("modal-round-end");
+    const content = $("round-end-content");
+    return !!(log && modal && !modal.classList.contains("hidden") && content && content.classList.contains("reveal-done"));
   }
 
   function openTableChat() {
@@ -73,9 +81,11 @@
         room = "";
         sent = [];
         unread = 0;
+        history = [];
         updateUnreadBadge();
         if ($("chat-log")) $("chat-log").replaceChildren();
         if ($("table-chat-log")) $("table-chat-log").replaceChildren();
+        if ($("postgame-chat-log")) $("postgame-chat-log").replaceChildren();
       }
       closeTableChat();
       return;
@@ -85,9 +95,11 @@
       room = state.roomCode;
       sent = [];
       unread = 0;
+      history = [];
       updateUnreadBadge();
       if ($("chat-log")) $("chat-log").replaceChildren();
       if ($("table-chat-log")) $("table-chat-log").replaceChildren();
+      if ($("postgame-chat-log")) $("postgame-chat-log").replaceChildren();
     }
 
     const company =
@@ -97,12 +109,13 @@
     const off = !company || !ready;
     const placeholder = !company ? T("À espera de um amigo...") : ready ? T("Escreve uma mensagem") : T("Conversa indisponível");
 
-    for (const [inpId, btnId] of [["chat-input", "chat-send"], ["table-chat-input", "table-chat-send"]]) {
+    for (const [inpId, btnId] of [["chat-input", "chat-send"], ["table-chat-input", "table-chat-send"], ["postgame-chat-input", "postgame-chat-send"]]) {
       const inp = $(inpId);
       const btn = $(btnId);
       if (inp) { inp.disabled = off; inp.placeholder = placeholder; }
       if (btn) btn.disabled = off;
     }
+    document.querySelectorAll(".postgame-quick-btn").forEach((b) => { b.disabled = off; });
   }
 
   function add(state, seat, text, senderName, style) {
@@ -131,8 +144,12 @@
       ? U.renderStyledName(displayName, Object.assign({ compact: true }, resolvedStyle || {}))
       : U.escapeHtml(displayName);
 
+    history.push({ whoHtml, text, mine });
+    if (history.length > MAX_LINES) history.shift();
+
     appendLine($("chat-log"), whoHtml, text, mine);
     appendLine($("table-chat-log"), whoHtml, text, mine);
+    appendLine($("postgame-chat-log"), whoHtml, text, mine);
 
     if (mine) return;
     global.SuecaAudio.sfx.click();
@@ -142,39 +159,65 @@
       if (log && log.getBoundingClientRect().bottom > global.innerHeight) {
         U.showToast("💬 " + displayName + ": " + text);
       }
-    } else if (!isTableChatOpen()) {
+    } else if (!isTableChatOpen() && !isPostGameChatVisible()) {
       unread += 1;
       updateUnreadBadge();
       U.showToast("💬 " + displayName + ": " + text);
     }
   }
 
+  function sendText(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return false;
+    const now = Date.now();
+    sent = sent.filter((t) => now - t < WINDOW_MS);
+    if (sent.length >= LIMIT) {
+      U.showToast(T("Calma, tagarela! Espera uns segundos."), true);
+      return false;
+    }
+    const meta = {
+      nameColor: (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco",
+      dev: !!(global.SuecaConta && global.SuecaConta.isDev && global.SuecaConta.isDev()),
+    };
+    if (!U.sendChat(clean, meta)) {
+      U.showToast(T("A mensagem não foi enviada. Tenta outra vez."), true);
+      return false;
+    }
+    sent.push(now);
+    return true;
+  }
+
   function bindForm(formId, inputId) {
     const form = $(formId);
     const input = $(inputId);
-    if (!form || !input) return;
+    if (!form || !input || form.dataset.chatBound) return;
+    form.dataset.chatBound = "1";
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      const text = input.value.trim();
-      if (!text) return;
-      const now = Date.now();
-      sent = sent.filter((t) => now - t < WINDOW_MS);
-      if (sent.length >= LIMIT) {
-        U.showToast(T("Calma, tagarela! Espera uns segundos."), true);
-        return;
-      }
-      const meta = {
-        nameColor: (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco",
-        dev: !!(global.SuecaConta && global.SuecaConta.isDev && global.SuecaConta.isDev()),
-      };
-      if (!U.sendChat(text, meta)) {
-        U.showToast(T("A mensagem não foi enviada. Tenta outra vez."), true);
-        return;
-      }
-      sent.push(now);
+      if (!sendText(input.value)) return;
       input.value = "";
       input.focus();
     });
+  }
+
+  /** Monta o chat integrado no ecrã de pós-jogo (MATCH_END) das salas online. */
+  function mountPostGame(state) {
+    const log = $("postgame-chat-log");
+    if (!log) return;
+    log.replaceChildren();
+    for (const item of history) appendLine(log, item.whoHtml, item.text, item.mine);
+    log.scrollTop = log.scrollHeight;
+    bindForm("postgame-chat-form", "postgame-chat-input");
+    const box = $("postgame-chat");
+    if (box && !box.dataset.quickBound) {
+      box.dataset.quickBound = "1";
+      box.addEventListener("click", (e) => {
+        const q = e.target.closest("[data-quick-chat]");
+        if (!q || q.disabled) return;
+        sendText(q.dataset.quickChat);
+      });
+    }
+    render(state);
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -200,5 +243,5 @@
     });
   });
 
-  global.SuecaChat = { render, add, openTableChat, closeTableChat };
+  global.SuecaChat = { render, add, openTableChat, closeTableChat, mountPostGame };
 })(window);

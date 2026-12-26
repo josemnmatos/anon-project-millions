@@ -1,0 +1,211 @@
+/* Sueca Nuggers — Ranking Global e de Amigos (% de Vitórias, Pontos Totais e Vitórias All-Time).
+ * Lê a tabela pública leaderboard_stats (alimentada automaticamente por trigger no Supabase). */
+(function (global) {
+  "use strict";
+
+  const I = global.SuecaI18n;
+  const T = I ? I.T : (s) => s;
+  const U = global.SuecaUI;
+  const Cloud = global.SuecaCloud;
+  const $ = (id) => document.getElementById(id);
+
+  let scope = "all"; // "all" | "friends"
+  let metric = "wins"; // "wins" | "win_rate" | "total_points"
+  let loading = false;
+  let errorMsg = "";
+  let rows = [];
+  let reqSeq = 0;
+
+  function metricLabel(m) {
+    if (m === "win_rate") return T("% Vitórias");
+    if (m === "total_points") return T("Pontos Totais");
+    return T("Vitórias");
+  }
+
+  function formatPrimary(row, m) {
+    if (m === "win_rate") {
+      return (row.matches_played > 0 ? Number(row.win_rate || 0).toFixed(1).replace(/\.0$/, "") + "%" : "—");
+    }
+    if (m === "total_points") {
+      return String(row.total_points || 0) + " pts";
+    }
+    return String(row.wins || 0) + (I && I.en ? "W" : "V");
+  }
+
+  function medalHtml(idx) {
+    if (idx === 0) return '<span class="rank-pos top1">🥇</span>';
+    if (idx === 1) return '<span class="rank-pos top2">🥈</span>';
+    if (idx === 2) return '<span class="rank-pos top3">🥉</span>';
+    return '<span class="rank-pos">#' + (idx + 1) + "</span>";
+  }
+
+  function myCanon() {
+    const acc = global.SuecaConta && global.SuecaConta.current ? global.SuecaConta.current() : null;
+    if (!acc || !acc.name) return "";
+    return Cloud && Cloud.canonicalName ? Cloud.canonicalName(acc.name) : acc.name.toLowerCase();
+  }
+
+  function render() {
+    const body = $("ranking-body");
+    if (!body) return;
+
+    const acc = global.SuecaConta && global.SuecaConta.current ? global.SuecaConta.current() : null;
+    const meKey = myCanon();
+
+    const scopeTabs =
+      '<div class="puzzles-tabs ranking-scope-tabs">' +
+        [["all", "🌍 " + T("Todos")], ["friends", "👥 " + T("Amigos")]].map(([id, label]) =>
+          '<button type="button" class="chip-btn' + (scope === id ? " active" : "") + '" data-rk-scope="' + id + '">' + label + "</button>"
+        ).join("") +
+        '<button type="button" class="btn-ghost btn-sm ranking-refresh" id="btn-ranking-refresh" title="' + T("Atualizar") + '">↻</button>' +
+      "</div>";
+
+    const metricTabs =
+      '<div class="opt-row conta-filter ranking-metric-tabs">' +
+        [["wins", "🏆 " + T("Vitórias")], ["win_rate", "📈 " + T("% Vitórias")], ["total_points", "⭐ " + T("Pontos Totais")]].map(([id, label]) =>
+          '<button type="button" class="opt-btn' + (metric === id ? " active" : "") + '" aria-pressed="' + (metric === id) + '" data-rk-metric="' + id + '"><span>' + label + "</span></button>"
+        ).join("") +
+      "</div>";
+
+    let content = "";
+    if (scope === "friends" && (!acc || !acc.cloudId)) {
+      content =
+        '<p class="conta-note">' +
+          T("Entra na tua Conta na Nuvem para veres o ranking entre ti e os teus amigos!") +
+        "</p>";
+    } else if (loading) {
+      content = '<p class="conta-note">' + T("A carregar classificação...") + "</p>";
+    } else if (errorMsg) {
+      content = '<p class="conta-error">' + U.escapeHtml(errorMsg) + "</p>";
+    } else if (!rows.length) {
+      content =
+        '<p class="conta-note">' +
+          (scope === "friends"
+            ? T("Ainda não há dados de amigos no ranking. Adiciona amigos na janela Conta → Amigos!")
+            : T("Ainda não há jogadores registados no ranking.")) +
+        "</p>";
+    } else {
+      const listHtml = rows.map((r, idx) => {
+        const isMe = !!(meKey && r.username_key === meKey);
+        const nameHtml = U.renderStyledName
+          ? U.renderStyledName(r.display_name, { nameColor: r.name_color, dev: !!r.is_dev })
+          : U.escapeHtml(r.display_name);
+        const rateStr = r.matches_played > 0 ? Number(r.win_rate || 0).toFixed(1).replace(/\.0$/, "") + "%" : "—";
+        const subLine =
+          (r.wins || 0) + (I && I.en ? "W" : "V") + " / " + (r.matches_played || 0) + (I && I.en ? "G" : "J") +
+          " · " + rateStr + " · " + (r.total_points || 0) + " pts";
+        return (
+          '<li class="rank-row' + (isMe ? " me" : "") + (idx < 3 ? " podium" : "") + '">' +
+            medalHtml(idx) +
+            '<div class="rank-main">' +
+              '<div class="rank-name">' + nameHtml + (isMe ? ' <span class="rank-me-tag">' + T("Tu") + "</span>" : "") + "</div>" +
+              '<small class="rank-sub">' + subLine + "</small>" +
+            "</div>" +
+            '<div class="rank-val">' +
+              "<strong>" + formatPrimary(r, metric) + "</strong>" +
+              "<small>" + metricLabel(metric) + "</small>" +
+            "</div>" +
+          "</li>"
+        );
+      }).join("");
+
+      const extraHint = scope === "friends" && acc && (acc.friends || []).filter((f) => f.ok).length === 0
+        ? '<p class="conta-note">' + T("Dica: adiciona os teus amigos em Conta → Amigos para aparecerem aqui lado a lado contigo!") + "</p>"
+        : "";
+      content = '<ol class="ranking-list">' + listHtml + "</ol>" + extraHint;
+    }
+
+    body.innerHTML = scopeTabs + metricTabs + content;
+  }
+
+  async function load() {
+    if (!Cloud || !Cloud.fetchLeaderboard) {
+      errorMsg = T("Ranking indisponível.");
+      loading = false;
+      render();
+      return;
+    }
+    const acc = global.SuecaConta && global.SuecaConta.current ? global.SuecaConta.current() : null;
+    if (scope === "friends" && (!acc || !acc.cloudId)) {
+      rows = [];
+      loading = false;
+      errorMsg = "";
+      render();
+      return;
+    }
+    const seq = ++reqSeq;
+    loading = true;
+    errorMsg = "";
+    render();
+    try {
+      const friendCodes = [];
+      if (acc) {
+        if (acc.friendCode) friendCodes.push(acc.friendCode);
+        for (const f of acc.friends || []) if (f.ok && f.code) friendCodes.push(f.code);
+      }
+      const data = await Cloud.fetchLeaderboard({
+        scope,
+        metric,
+        friendCodes,
+        myUsername: acc ? acc.name : "",
+      });
+      if (seq !== reqSeq) return;
+      rows = data;
+    } catch (err) {
+      if (seq !== reqSeq) return;
+      errorMsg = (err && err.message) || T("Não foi possível carregar o ranking agora.");
+    } finally {
+      if (seq === reqSeq) {
+        loading = false;
+        render();
+      }
+    }
+  }
+
+  function open(initialScope) {
+    if (initialScope === "all" || initialScope === "friends") scope = initialScope;
+    const modal = $("modal-ranking");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    load();
+  }
+
+  function close() {
+    const modal = $("modal-ranking");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const btn = $("btn-home-ranking");
+    if (btn) btn.addEventListener("click", () => open());
+    const closeBtn = $("btn-close-ranking");
+    if (closeBtn) closeBtn.addEventListener("click", close);
+    const modal = $("modal-ranking");
+    if (modal) {
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) close();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") close();
+    });
+    const body = $("ranking-body");
+    if (body) {
+      body.addEventListener("click", (e) => {
+        const sc = e.target.closest("[data-rk-scope]");
+        const mt = e.target.closest("[data-rk-metric]");
+        if (sc) {
+          scope = sc.dataset.rkScope;
+          load();
+        } else if (mt) {
+          metric = mt.dataset.rkMetric;
+          load();
+        } else if (e.target.id === "btn-ranking-refresh") {
+          load();
+        }
+      });
+    }
+  });
+
+  global.SuecaRanking = { open, close, load };
+})(window);

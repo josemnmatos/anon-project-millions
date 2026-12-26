@@ -964,6 +964,39 @@
         sm.destroy(true);
       });
 
+      test("test_conquista_cacador_de_devs", () => {
+        const C = window.SuecaConquistas;
+        const devProfiles = { A: { dev: false }, B: { dev: true }, C: { dev: false } };
+        const base = {
+          mode: "ONLINE_GUEST", viewerSeat: "A", trump: "C", raisedFrom: null,
+          tricksWon: { A: 5, B: 3, C: 2 },
+        };
+        // 1. Apostador A cumpre contra defensor DEV B -> ganha devslayer!
+        const asBidder = C.fromRound(Object.assign({}, base, {
+          resolution: { apostador: "A", aposta: 55, total: 60, final: 60, tipo: "Unlucky", ganhou: true, exchangeCount: 1 },
+        }), [], devProfiles);
+        assert(asBidder.includes("devslayer"), "cumprir contra DEV desbloqueia Caçador de DEVs");
+
+        // 2. Defensor A derrota apostador DEV B -> ganha devslayer!
+        const asDef = C.fromRound(Object.assign({}, base, {
+          resolution: { apostador: "B", aposta: 60, total: 48, final: 50, tipo: "Lucky", ganhou: false, exchangeCount: 1 },
+        }), [], devProfiles);
+        assert(asDef.includes("devslayer"), "defender e derrubar aposta de um DEV desbloqueia Caçador de DEVs");
+
+        // 3. A e DEV B defendem juntos contra C -> ambos pontuam, NÃO é ganhar ao DEV!
+        const withDev = C.fromRound(Object.assign({}, base, {
+          resolution: { apostador: "C", aposta: 60, total: 40, final: 42, tipo: "Lucky", ganhou: false, exchangeCount: 1 },
+        }), [], devProfiles);
+        assert(!withDev.includes("devslayer"), "defender em parceria com o DEV não desbloqueia");
+
+        // 4. Modo treino offline nunca desbloqueia
+        const offline = C.fromRound(Object.assign({}, base, {
+          mode: "LOCAL",
+          resolution: { apostador: "A", aposta: 55, total: 60, final: 60, tipo: "Unlucky", ganhou: true, exchangeCount: 1 },
+        }), [], devProfiles);
+        assert(!offline.includes("devslayer"), "offline não desbloqueia Caçador de DEVs");
+      });
+
       const sumEl = document.getElementById("summary");
       sumEl.className = failed === 0 ? "pass" : "fail";
       sumEl.textContent = (failed === 0 ? "TUDO PASSOU: " : "FALHAS: ") + passed + " passaram, " + failed + " falharam.";

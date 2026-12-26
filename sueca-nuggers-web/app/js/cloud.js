@@ -313,6 +313,45 @@
     }
   }
 
+  async function fetchLeaderboard(opts) {
+    const o = opts || {};
+    const metric = o.metric === "win_rate" || o.metric === "total_points" ? o.metric : "wins";
+    const orderParam =
+      metric === "win_rate"
+        ? "win_rate.desc,matches_played.desc,wins.desc"
+        : metric === "total_points"
+        ? "total_points.desc,wins.desc,win_rate.desc"
+        : "wins.desc,win_rate.desc,total_points.desc";
+    const select = "display_name,username_key,is_dev,name_color,code_hash,matches_played,wins,total_points,win_rate,updated_at";
+    let qs = "select=" + select + "&order=" + orderParam + "&limit=100";
+
+    if (o.scope === "friends") {
+      const codes = (Array.isArray(o.friendCodes) ? o.friendCodes : []).filter(Boolean).slice(0, 60);
+      const hashes = [];
+      for (const c of codes) {
+        const h = await friendCodeHash(c);
+        if (h) hashes.push(h);
+      }
+      const myKey = o.myUsername ? canonicalName(o.myUsername) : "";
+      if (hashes.length && myKey) {
+        qs += "&or=(code_hash.in.(" + hashes.join(",") + "),username_key.eq." + encodeURIComponent(myKey) + ")";
+      } else if (hashes.length) {
+        qs += "&code_hash=in.(" + hashes.join(",") + ")";
+      } else if (myKey) {
+        qs += "&username_key=eq." + encodeURIComponent(myKey);
+      } else {
+        return [];
+      }
+    }
+
+    const session = await getValidSession();
+    const rows = await apiFetch("/rest/v1/leaderboard_stats?" + qs, {
+      method: "GET",
+      headers: baseHeaders(session ? session.access_token : null),
+    });
+    return Array.isArray(rows) ? rows : [];
+  }
+
   global.SuecaCloud = {
     url: SUPABASE_URL,
     session: readSession,
@@ -326,5 +365,8 @@
     usernameToInternalEmail,
     heartbeatPresence,
     fetchFriendsLastSeen,
+    fetchLeaderboard,
+    friendCodeHash,
+    canonicalName,
   };
 })(window);

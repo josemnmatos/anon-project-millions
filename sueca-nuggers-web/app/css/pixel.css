@@ -1385,3 +1385,129 @@ body.quake #app { animation: quake 0.4s steps(8); }
   cursor: pointer;
 }
 .home-name-badge:hover { border-color: var(--gold); }
+
+/* --- v31: Ranking (Leaderboard) + Chat Pós-Jogo Online --- */
+.ranking-scope-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ranking-refresh {
+  margin-left: auto;
+  padding: 4px 10px;
+}
+.ranking-metric-tabs {
+  margin-bottom: 12px;
+}
+.ranking-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rank-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel-deep);
+  padding: 9px 11px;
+  border-left: 4px solid rgba(255, 255, 255, 0.14);
+}
+.rank-row.podium { border-left-color: var(--gold-bright); }
+.rank-row.me {
+  background: rgba(255, 208, 64, 0.11);
+  border-left-color: #6ef0a4;
+  box-shadow: inset 0 0 0 1px rgba(110, 240, 164, 0.35);
+}
+.rank-pos {
+  min-width: 30px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 1rem;
+  color: var(--text-muted);
+}
+.rank-pos.top1, .rank-pos.top2, .rank-pos.top3 { font-size: 1.25rem; }
+.rank-main {
+  flex: 1;
+  min-width: 0;
+}
+.rank-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 1.02rem;
+}
+.rank-me-tag {
+  font-size: 0.68rem;
+  padding: 1px 5px;
+  background: #1c6b42;
+  color: #b9ffd6;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.rank-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.rank-val {
+  text-align: right;
+  flex-shrink: 0;
+}
+.rank-val strong {
+  display: block;
+  font-size: 1.15rem;
+  line-height: 1.05;
+  color: var(--gold-bright);
+}
+.rank-val small {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.postgame-chat {
+  background: var(--panel-deep);
+  border-top: 3px solid var(--gold);
+  padding: 10px 11px;
+  margin-top: 10px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.postgame-chat-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+.postgame-chat-head small {
+  font-weight: 400;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.postgame-chat-log {
+  height: 112px;
+  max-height: 112px;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 6px 8px;
+}
+.postgame-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.postgame-quick-btn {
+  padding: 3px 8px;
+  font-size: 0.78rem;
+}
