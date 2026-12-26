@@ -78,6 +78,22 @@
   const sameName = (name) => name.normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() || name;
   const findName = (all, name) => Object.keys(all).find((k) => sameName(all[k].name) === sameName(name));
 
+  // Criadores oficiais da Sueca Nuggers (apenas contas verificadas na nuvem)
+  const DEV_USERS = new Set(["vasco1332", "jicardo", "zemi"]);
+  function isDevAccount(acc) {
+    return !!(acc && acc.cloudId && DEV_USERS.has(sameName(acc.name || "")));
+  }
+  const isDev = () => isDevAccount(current());
+
+  function setNameColor(colorId) {
+    const L = global.SuecaLook;
+    if (!L || !L.validNameColor(colorId)) return;
+    update((a) => { a.nameColor = colorId; a.nameColorAt = Date.now(); });
+    renderButton();
+    if (U.refreshHomeNamePreview) U.refreshHomeNamePreview();
+    if (U.shareProfile) U.shareProfile();
+  }
+
   function currentKey() {
     try { return localStorage.getItem(SESSION_KEY) || ""; } catch (_) { return ""; }
   }
@@ -120,12 +136,26 @@
       requests: Array.isArray(p.requests) ? p.requests : [],
       blocked: Array.isArray(p.blocked) ? p.blocked : [],
       asked: Array.isArray(p.asked) ? p.asked : [],
+      nameColor: typeof p.nameColor === "string" && global.SuecaLook && global.SuecaLook.validNameColor(p.nameColor) ? p.nameColor : "",
+      nameColorAt: Number(p.nameColorAt) || 0,
     };
     if (!fallbackLocal) return remoteAcc;
     const merged = mergeAccounts(remoteAcc, fallbackLocal);
     merged.cloudId = session.user.id;
     merged.email = session.user.email || "";
     merged.name = (remoteRow && remoteRow.display_name) || fallbackLocal.name || session.user.display_name;
+    const locAt = Number(fallbackLocal.nameColorAt) || 0;
+    const remAt = Number(remoteAcc.nameColorAt) || 0;
+    if (locAt > remAt && fallbackLocal.nameColor) {
+      merged.nameColor = fallbackLocal.nameColor;
+      merged.nameColorAt = locAt;
+    } else if (remoteAcc.nameColor) {
+      merged.nameColor = remoteAcc.nameColor;
+      merged.nameColorAt = remAt;
+    } else {
+      merged.nameColor = fallbackLocal.nameColor || (global.SuecaLook ? global.SuecaLook.prefs.nameColor : "branco");
+      merged.nameColorAt = locAt;
+    }
     delete merged.salt;
     delete merged.hash;
     delete merged.iterations;
@@ -148,10 +178,15 @@
       const merged = buildAccFromRemote(session, remoteRow, localAcc);
       all[key] = merged;
       writeAll(all);
+      if (merged.nameColor && global.SuecaLook && global.SuecaLook.validNameColor(merged.nameColor) && global.SuecaLook.prefs.nameColor !== merged.nameColor) {
+        global.SuecaLook.setPref("nameColor", merged.nameColor);
+      }
       await Cloud.pushAccount(merged.name, merged);
       syncStatus = "ok";
       if (o.manual) U.showToast(T("☁️ Conta sincronizada com a nuvem!"));
       renderButton();
+      if (U.refreshHomeNamePreview) U.refreshHomeNamePreview();
+      if (U.shareProfile) U.shareProfile();
       if (!$("modal-conta").classList.contains("hidden") && !linkingLocal) render();
       return true;
     } catch (_) {
@@ -190,6 +225,9 @@
 
     all[key] = merged;
     if (!writeAll(all)) throw new Error(T("O browser não deixou guardar a conta."));
+    if (merged.nameColor && global.SuecaLook && global.SuecaLook.validNameColor(merged.nameColor)) {
+      global.SuecaLook.setPref("nameColor", merged.nameColor);
+    }
     keepData();
     try { await Cloud.pushAccount(merged.name, merged); } catch (_) {}
     linkingLocal = false;
@@ -212,6 +250,8 @@
     invited = {};
     closeInvite();
     renderButton();
+    if (U.refreshHomeNamePreview) U.refreshHomeNamePreview();
+    if (U.shareProfile) U.shareProfile();
     F.start();
     unlock(careerIds());
     announce();
@@ -494,7 +534,16 @@
 
   function renderButton() {
     const acc = current();
-    $("btn-home-conta").textContent = acc ? acc.name : T("Conta");
+    const btn = $("btn-home-conta");
+    if (acc && U.renderStyledName) {
+      btn.innerHTML = U.renderStyledName(acc.name, {
+        nameColor: (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco",
+        dev: isDevAccount(acc),
+        compact: true,
+      });
+    } else {
+      btn.textContent = acc ? acc.name : T("Conta");
+    }
     const friends = $("btn-home-amigos");
     friends.classList.toggle("hidden", !acc);
     if (!acc) return;
@@ -621,11 +670,14 @@
   /** O que os outros jogadores da mesa podem ver de mim. */
   async function getProfile(room) {
     const acc = current();
-    if (!acc) return { acc: false };
+    const nameColor = (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco";
+    if (!acc) return { acc: false, nameColor, dev: false };
     const s = summary(acc.matches);
     return {
       acc: true, got: Object.keys(acc.unlocked || {}), wins: s.wins, played: s.total,
       tag: acc.friendCode ? await F.tagFor(acc.friendCode, room) : "",
+      nameColor,
+      dev: isDevAccount(acc),
     };
   }
 
@@ -804,7 +856,14 @@
       F.start();
       acc = current();
     }
-    $("conta-title").textContent = acc.name;
+    if (U.renderStyledName) {
+      $("conta-title").innerHTML = U.renderStyledName(acc.name, {
+        nameColor: (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco",
+        dev: isDevAccount(acc),
+      });
+    } else {
+      $("conta-title").textContent = acc.name;
+    }
     const pages = { stats: statsHtml, h2h: h2hHtml, conquistas: conquistasHtml, amigos: amigosHtml };
     const cloudBanner = acc.cloudId
       ? '<div class="cloud-status-bar">' +
@@ -1019,5 +1078,5 @@
     });
   });
 
-  global.SuecaConta = { mergeAccounts, cleanCopy, computeHeadToHead, track, announce, foundSecret, renderLobbyFriends, current, conquistasList, ensureCode, getProfile, refreshAmigos };
+  global.SuecaConta = { mergeAccounts, cleanCopy, computeHeadToHead, track, announce, foundSecret, renderLobbyFriends, current, conquistasList, ensureCode, getProfile, refreshAmigos, isDev, isDevAccount, setNameColor, DEV_USERS };
 })(window);

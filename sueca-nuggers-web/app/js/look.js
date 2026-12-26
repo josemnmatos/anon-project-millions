@@ -57,6 +57,22 @@
     noite: { name: "Noite", bg: "#262c44", trump: "#4d4424", edge: "#0d1020", ink: "#e6ebfa", red: "#ff7281" },
   };
 
+  // Cores do nome estilo Brawl Stars (para os criadores DEV ficam automaticamente metalizadas!)
+  const NAME_COLORS = {
+    branco:   { name: "Clássico", hex: "#f3f5fc" },
+    amarelo:  { name: "Amarelo",  hex: "#ffd740" },
+    rosa:     { name: "Rosa",     hex: "#ff6ec7" },
+    azul:     { name: "Azul",     hex: "#4fc3ff" },
+    verde:    { name: "Verde",    hex: "#4ef28b" },
+    vermelho: { name: "Vermelho", hex: "#ff5a67" },
+    roxo:     { name: "Roxo",     hex: "#b87cff" },
+    laranja:  { name: "Laranja",  hex: "#ff9b3d" },
+    turquesa: { name: "Turquesa", hex: "#3df2e6" },
+    lima:     { name: "Lima",     hex: "#b7ff3c" },
+    coral:    { name: "Coral",    hex: "#ff7d70" },
+    dourado:  { name: "Dourado",  hex: "#ffcf54" },
+  };
+
   const DEFAULTS = {
     tableColor: "verde",
     tablePattern: "remoinho",
@@ -64,6 +80,7 @@
     backPattern: "pepita",
     paper: "creme",
     figures: "classico",
+    nameColor: "branco",
     brawl: false, // baralho secreto desbloqueado
     nugger: false, // verso e fala secretos desbloqueados
     fourColors: false,
@@ -83,6 +100,7 @@
     if (key === "backPattern") return value in BACK_PATTERNS;
     if (key === "paper") return value in PAPERS;
     if (key === "figures") return value in FIGURE_SETS;
+    if (key === "nameColor") return value in NAME_COLORS;
     if (key === "music" || key === "sfx") return typeof value === "number" && value >= 0 && value <= 1;
     return typeof value === typeof DEFAULTS[key];
   }
@@ -409,5 +427,7 @@
     BACK_PATTERNS,
     FIGURE_SETS,
     PAPERS,
+    NAME_COLORS,
+    validNameColor: (id) => typeof id === "string" && id in NAME_COLORS,
   };
 })(window);

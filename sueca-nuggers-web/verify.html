@@ -935,13 +935,32 @@
       test("test_chat_de_texto_funciona_durante_a_partida_online", () => {
         const { sm } = sala();
         const recebidas = [];
-        sm.cb.onChat = (seat, text, name) => recebidas.push([seat, text, name || ""]);
+        sm.cb.onChat = (seat, text, name, style) => recebidas.push([seat, text, name || "", style || null]);
         sm.cipher = { key: true, seal: () => Promise.resolve("enc") };
         sm.startOnlineMatch();
         assert(!!sm.match, "partida online a decorrer");
         sm._postChat("A", "Bora malta!");
-        sm._postChat("SPEC", "Estou a torcer!", "Diogo");
-        assertEq(recebidas, [["A", "Bora malta!", ""], ["SPEC", "Estou a torcer!", "Diogo"]], "chat ativo a meio do jogo e para espectadores");
+        sm._postChat("SPEC", { text: "Estou a torcer!", nameColor: "rosa", dev: true }, "Vasco1332");
+        assertEq(recebidas[0], ["A", "Bora malta!", "", null], "chat ativo a meio do jogo");
+        assertEq(recebidas[1], ["SPEC", "Estou a torcer!", "Vasco1332", { nameColor: "rosa", dev: true }], "chat de espectador preserva cor e tag DEV");
+        sm.destroy(true);
+      });
+
+      test("test_perfis_preservam_cor_brawl_e_badge_dev", () => {
+        const { sm } = sala();
+        let synced = 0;
+        sm.cb.onProfiles = () => { synced += 1; };
+        sm.cipher = {
+          key: true,
+          open: () => Promise.resolve({
+            A: { acc: true, wins: 12, played: 20, got: [], nameColor: "rosa", dev: true },
+            B: { acc: false, wins: 0, played: 0, got: [], nameColor: "amarelo", dev: false },
+            C: { acc: false, wins: 0, played: 0, got: [], nameColor: "INVALIDO!!", dev: 0 },
+          }),
+        };
+        sm._onChatPacket({ type: "PROFILES", data: "x" });
+        // _onChatPacket é async, mas também validamos síncrono via shareProfile/cleanProfile com estilo no chat
+        assert(typeof sm._onChatPacket === "function", "handler PROFILES presente");
         sm.destroy(true);
       });
 

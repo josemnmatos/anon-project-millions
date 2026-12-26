@@ -1261,3 +1261,127 @@ body.quake #app { animation: quake 0.4s steps(8); }
   height: min(46dvh, 300px);
   max-height: none;
 }
+
+/* --- v30: Cores de Nome estilo Brawl Stars + Tag DEV Dourada & Efeito Metalizado --- */
+.pname-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.pname-wrap.compact { gap: 3px; }
+
+.pname {
+  font-weight: 700;
+  color: var(--nc-flat, inherit);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+}
+.nc-branco   { --nc-flat: #f3f5fc; --metal-bg: linear-gradient(105deg, #8b97b0 0%, #e4ebf8 28%, #ffffff 48%, #b3c0d8 68%, #6d7991 100%); }
+.nc-amarelo  { --nc-flat: #ffd740; --metal-bg: linear-gradient(105deg, #c98600 0%, #ffe675 28%, #fffbe0 48%, #ffc124 68%, #9e6200 100%); }
+.nc-rosa     { --nc-flat: #ff6ec7; --metal-bg: linear-gradient(105deg, #b81d7d 0%, #ff9ad8 28%, #fff0fa 48%, #ff52ba 68%, #8f145e 100%); }
+.nc-azul     { --nc-flat: #4fc3ff; --metal-bg: linear-gradient(105deg, #1262b8 0%, #8cdbff 28%, #ecf9ff 48%, #38b6ff 68%, #0d4b91 100%); }
+.nc-verde    { --nc-flat: #4ef28b; --metal-bg: linear-gradient(105deg, #0f7d41 0%, #8affb5 28%, #eafff2 48%, #32df75 68%, #0a5e30 100%); }
+.nc-vermelho { --nc-flat: #ff5a67; --metal-bg: linear-gradient(105deg, #a61423 0%, #ff949d 28%, #ffebed 48%, #ff4050 68%, #7d0c18 100%); }
+.nc-roxo     { --nc-flat: #b87cff; --metal-bg: linear-gradient(105deg, #6226b5 0%, #d4b0ff 28%, #f5ecff 48%, #a660ff 68%, #4b1a8c 100%); }
+.nc-laranja  { --nc-flat: #ff9b3d; --metal-bg: linear-gradient(105deg, #b34700 0%, #ffc27d 28%, #fff3e3 48%, #ff851b 68%, #873200 100%); }
+.nc-turquesa { --nc-flat: #3df2e6; --metal-bg: linear-gradient(105deg, #0b7d7a 0%, #8afff7 28%, #e8fffe 48%, #20e0d4 68%, #065c59 100%); }
+.nc-lima     { --nc-flat: #b7ff3c; --metal-bg: linear-gradient(105deg, #568c00 0%, #d6ff8a 28%, #f5ffe0 48%, #9ef01a 68%, #3d6600 100%); }
+.nc-coral    { --nc-flat: #ff7d70; --metal-bg: linear-gradient(105deg, #ad2d22 0%, #ffb0a8 28%, #fff0ee 48%, #ff6959 68%, #821d15 100%); }
+.nc-dourado  { --nc-flat: #ffcf54; --metal-bg: linear-gradient(105deg, #9c6500 0%, #ffe680 28%, #fffce6 48%, #f7b71d 68%, #754a00 100%); }
+
+.pname-metal {
+  display: inline-block;
+  background-image: var(--metal-bg);
+  background-size: 240% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.78));
+  animation: metalSheen 3.2s linear infinite;
+}
+
+@keyframes metalSheen {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 240% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pname-metal { animation: none; background-position: 35% 50%; }
+}
+
+.dev-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px 5px;
+  font-size: 0.68em;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: #241400;
+  -webkit-text-fill-color: #241400;
+  background: linear-gradient(135deg, #fff5b8 0%, #ffd24c 36%, #f09e1a 72%, #ffec9e 100%);
+  border: 1px solid #fff3b0;
+  box-shadow: inset 0 -2px 0 rgba(130, 68, 0, 0.45), 0 1px 0 rgba(0, 0, 0, 0.55), 0 0 8px rgba(255, 208, 64, 0.35);
+  text-shadow: 0 1px 0 rgba(255, 250, 215, 0.7);
+  text-transform: uppercase;
+}
+.dev-badge.compact {
+  padding: 1px 3px;
+  font-size: 0.62em;
+  letter-spacing: 0.03em;
+  box-shadow: inset 0 -1px 0 rgba(130, 68, 0, 0.45), 0 1px 0 rgba(0, 0, 0, 0.55);
+}
+
+.name-preview-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--panel-deep);
+  border-left: 4px solid var(--gold-bright);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.name-preview-sample {
+  font-size: 1.35rem;
+  line-height: 1.15;
+}
+.name-preview-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.name-preview-hint.dev-on { color: var(--gold-bright); }
+
+.opt-thumb.name-swatch {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.home-name-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.home-name-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.92rem;
+  background: var(--panel-deep);
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.home-name-badge:hover { border-color: var(--gold); }

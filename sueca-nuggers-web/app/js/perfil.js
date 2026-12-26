@@ -40,7 +40,8 @@
     const state = U.state();
     const profile = U.profileOf(seat);
     const muted = U.isMuted(seat);
-    $("perfil-title").textContent = nameOf(seat);
+    if (U.styledSeat) $("perfil-title").innerHTML = U.styledSeat(state, seat);
+    else $("perfil-title").textContent = nameOf(seat);
     let html =
       '<div class="perfil-actions">' + friendHtml(profile) +
         '<button type="button" class="btn-secondary" data-act="mute" aria-pressed="' + muted + '">' + (muted ? T("Deixar de silenciar") : T("Silenciar")) + "</button>" +

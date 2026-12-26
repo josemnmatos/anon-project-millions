@@ -805,7 +805,18 @@
     "Sendo forçado a jogar no mínimo porque ninguém apostou, ainda assim falhas": "Forced to play at the minimum because everyone passed, and still fail",
     "Conversa da Mesa": "Table Chat",
     "Chat de texto da mesa": "In-game text chat",
-    "Espectador": "Spectator"
+    "Espectador": "Spectator",
+    "Nome": "Name",
+    "Cor do nome": "Name colour",
+    "Mudar cor do nome": "Change name colour",
+    "Clássico": "Classic",
+    "Amarelo": "Yellow",
+    "Turquesa": "Turquoise",
+    "Lima": "Lime",
+    "Coral": "Coral",
+    "Criador da Sueca Nuggers": "Sueca Nuggers Creator",
+    "✨ Criador verificado: tag DEV dourada + cor metalizada ativa!": "✨ Verified creator: golden DEV tag + metallic sheen active!",
+    "Estilo Brawl Stars — todos na mesa e no chat veem a tua cor.": "Brawl Stars style — everyone at the table and in chat sees your colour."
   };
 
   // Erros do motor que levam nomes ou números pelo meio

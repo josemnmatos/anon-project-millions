@@ -623,6 +623,8 @@
       played: int(p.played),
       tag: typeof p.tag === "string" && /^[0-9a-f]{32}$/.test(p.tag) ? p.tag : "",
       pub: typeof p.pub === "string" ? p.pub.slice(0, 200) : "",
+      nameColor: typeof p.nameColor === "string" && /^[a-z]{1,16}$/.test(p.nameColor) ? p.nameColor : "branco",
+      dev: !!p.dev,
     };
   }
 
@@ -1173,33 +1175,55 @@
     }
 
     /** Devolve false se não der para enviar. */
-    sendChat(text) {
+    sendChat(text, meta) {
       const clean = String(text || "").trim().slice(0, CHAT_MAX);
       if (!clean || !this.chatReady() || !this.mqtt || !this.mqtt.connected) return false;
+      const cleanMeta = meta && typeof meta === "object"
+        ? {
+            nameColor: typeof meta.nameColor === "string" && /^[a-z]{1,16}$/.test(meta.nameColor) ? meta.nameColor : "branco",
+            dev: !!meta.dev,
+          }
+        : null;
       if (this.mode === "ONLINE_HOST") {
-        this._postChat("A", clean);
+        this._postChat("A", clean, "", cleanMeta);
         return true;
       }
       if (this.mode !== "ONLINE_GUEST" || !this._joined) return false;
       const mqtt = this.mqtt;
       const topic = this._topic("host");
-      this.cipher.seal(clean).then((data) => mqtt.publish(topic, { type: "CHAT", clientId: this.clientId, data })).catch(() => {});
+      const box = cleanMeta ? { text: clean, nameColor: cleanMeta.nameColor, dev: cleanMeta.dev } : clean;
+      this.cipher.seal(box).then((data) => mqtt.publish(topic, { type: "CHAT", clientId: this.clientId, data })).catch(() => {});
       return true;
     }
 
     /** Anfitrião: mostra a mensagem e reenvia-a a toda a sala (jogadores + espectadores). */
-    _postChat(seat, raw, senderName) {
-      const text = typeof raw === "string" ? raw.trim().slice(0, CHAT_MAX) : "";
+    _postChat(seat, raw, senderName, meta) {
+      let text = "";
+      let style = meta && typeof meta === "object" ? meta : null;
+      if (typeof raw === "string") {
+        text = raw.trim().slice(0, CHAT_MAX);
+      } else if (raw && typeof raw === "object" && typeof raw.text === "string") {
+        text = raw.text.trim().slice(0, CHAT_MAX);
+        style = {
+          nameColor: typeof raw.nameColor === "string" && /^[a-z]{1,16}$/.test(raw.nameColor) ? raw.nameColor : "branco",
+          dev: !!raw.dev,
+        };
+      }
       if (!text) return;
       const rateKey = seat === "SPEC" ? "SPEC:" + (senderName || "") : seat;
       const now = Date.now();
       const recent = (this._chatTimes[rateKey] || []).filter((t) => now - t < 6000);
       if (recent.length >= 5) return;
       this._chatTimes[rateKey] = recent.concat(now);
-      if (this.cb.onChat) this.cb.onChat(seat, text, senderName || "");
+      if (this.cb.onChat) this.cb.onChat(seat, text, senderName || "", style);
       const mqtt = this.mqtt;
       const topic = this._topic("room");
-      const payload = senderName ? { seat, text, name: senderName } : { seat, text };
+      const payload = { seat, text };
+      if (senderName) payload.name = senderName;
+      if (style) {
+        payload.nameColor = style.nameColor;
+        payload.dev = !!style.dev;
+      }
       this.cipher.seal(payload).then((data) => mqtt.publish(topic, { type: "CHAT", data })).catch(() => {});
     }
 
@@ -1234,7 +1258,10 @@
           return;
         }
         if ((E.JOGADORES.includes(body.seat) || body.seat === "SPEC") && typeof body.text === "string" && this.cb.onChat) {
-          this.cb.onChat(body.seat, body.text.slice(0, CHAT_MAX), typeof body.name === "string" ? body.name.slice(0, 18) : "");
+          const style = (typeof body.nameColor === "string" || body.dev)
+            ? { nameColor: /^[a-z]{1,16}$/.test(body.nameColor || "") ? body.nameColor : "branco", dev: !!body.dev }
+            : null;
+          this.cb.onChat(body.seat, body.text.slice(0, CHAT_MAX), typeof body.name === "string" ? body.name.slice(0, 18) : "", style);
         }
       } catch (_) {}
     }

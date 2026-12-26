@@ -55,11 +55,27 @@
   function render() {
     const card = global.SuecaUI.buildCardHtml;
     const p = L.prefs;
+    const isDev = !!(global.SuecaConta && global.SuecaConta.isDev && global.SuecaConta.isDev());
+    const sampleName = ($("input-player-name") && $("input-player-name").value.trim()) || T("Jogador");
+    const styledSample = global.SuecaUI.renderStyledName
+      ? global.SuecaUI.renderStyledName(sampleName, { nameColor: p.nameColor, dev: isDev, forceSpan: true })
+      : global.SuecaUI.escapeHtml(sampleName);
+
     $("customize-preview").innerHTML =
       '<div class="pcard preview-back"></div>' +
       ["KC", "QO", "JE", "7P"].map((c) => card(c, {})).join("");
 
     $("customize-body").innerHTML =
+      T("<h4>Nome</h4>") +
+      '<div class="name-preview-card">' +
+        '<div class="name-preview-sample">' + styledSample + "</div>" +
+        '<span class="name-preview-hint' + (isDev ? " dev-on" : "") + '">' +
+          (isDev
+            ? T("✨ Criador verificado: tag DEV dourada + cor metalizada ativa!")
+            : T("Estilo Brawl Stars — todos na mesa e no chat veem a tua cor.")) +
+        "</span>" +
+      "</div>" +
+      choiceRow(T("Cor do nome"), "nameColor", L.NAME_COLORS, (id) => flat(L.NAME_COLORS[id].hex), "name-swatch") +
       T("<h4>Mesa</h4>") +
       choiceRow(T("Cor"), "tableColor", L.TABLE_COLORS, (id) => tableThumb(p.tablePattern, id)) +
       choiceRow(T("Padrão"), "tablePattern", L.TABLE_PATTERNS, (id) => tableThumb(id, p.tableColor)) +
@@ -145,6 +161,10 @@
         const { pref, value } = btn.dataset;
         L.setPref(pref, value);
         if (pref === "figures") global.SuecaUI.redrawCards();
+        if (pref === "nameColor") {
+          if (global.SuecaConta && global.SuecaConta.setNameColor) global.SuecaConta.setNameColor(value);
+          if (global.SuecaUI.refreshActiveView) global.SuecaUI.refreshActiveView();
+        }
         render();
         body.querySelector('[data-pref="' + pref + '"][data-value="' + value + '"]').focus({ preventScroll: true });
       } else if (e.target.id === "btn-test-lucky") {
@@ -168,4 +188,6 @@
       }
     });
   });
+
+  global.SuecaCustomize = { open, close };
 })(window);

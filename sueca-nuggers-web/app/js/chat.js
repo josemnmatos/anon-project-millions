@@ -46,13 +46,13 @@
     if (m) m.classList.add("hidden");
   }
 
-  function appendLine(log, whoText, text, mine) {
+  function appendLine(log, whoHtml, text, mine) {
     if (!log) return;
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     const line = document.createElement("li");
     line.className = mine ? "mine" : "";
     const who = document.createElement("strong");
-    who.textContent = whoText;
+    who.innerHTML = whoHtml;
     const what = document.createElement("span");
     what.textContent = text;
     line.append(who, what);
@@ -105,7 +105,7 @@
     }
   }
 
-  function add(state, seat, text, senderName) {
+  function add(state, seat, text, senderName, style) {
     if (!state || state.mode === "LOCAL") return;
     if (seat !== "SPEC" && (!state.seats[seat] || U.isMuted(seat))) return;
     const mine = seat !== "SPEC" ? seat === state.viewerSeat : (state.isSpectator && senderName && $("input-player-name") && senderName === $("input-player-name").value.trim());
@@ -116,8 +116,23 @@
         ? (senderName || T("Espectador")) + " (👀)"
         : state.seats[seat].name;
 
-    appendLine($("chat-log"), displayName, text, mine);
-    appendLine($("table-chat-log"), displayName, text, mine);
+    let resolvedStyle = style;
+    if (!resolvedStyle) {
+      if (mine) {
+        resolvedStyle = {
+          nameColor: (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco",
+          dev: !!(global.SuecaConta && global.SuecaConta.isDev && global.SuecaConta.isDev()),
+        };
+      } else if (seat !== "SPEC" && U.seatStyle) {
+        resolvedStyle = U.seatStyle(state, seat);
+      }
+    }
+    const whoHtml = U.renderStyledName
+      ? U.renderStyledName(displayName, Object.assign({ compact: true }, resolvedStyle || {}))
+      : U.escapeHtml(displayName);
+
+    appendLine($("chat-log"), whoHtml, text, mine);
+    appendLine($("table-chat-log"), whoHtml, text, mine);
 
     if (mine) return;
     global.SuecaAudio.sfx.click();
@@ -148,7 +163,11 @@
         U.showToast(T("Calma, tagarela! Espera uns segundos."), true);
         return;
       }
-      if (!U.sendChat(text)) {
+      const meta = {
+        nameColor: (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco",
+        dev: !!(global.SuecaConta && global.SuecaConta.isDev && global.SuecaConta.isDev()),
+      };
+      if (!U.sendChat(text, meta)) {
         U.showToast(T("A mensagem não foi enviada. Tenta outra vez."), true);
         return;
       }

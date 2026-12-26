@@ -199,7 +199,7 @@
   }
 
   function sanitizePayload(acc) {
-    return {
+    const out = {
       created: Number(acc.created) || Date.now(),
       matches: Array.isArray(acc.matches) ? acc.matches.slice(-2000) : [],
       unlocked: acc.unlocked && typeof acc.unlocked === "object" ? acc.unlocked : {},
@@ -209,6 +209,11 @@
       blocked: Array.isArray(acc.blocked) ? acc.blocked.slice(-200) : [],
       asked: Array.isArray(acc.asked) ? acc.asked.slice(-50) : [],
     };
+    if (typeof acc.nameColor === "string" && /^[a-z]{1,16}$/.test(acc.nameColor)) {
+      out.nameColor = acc.nameColor;
+      out.nameColorAt = Number(acc.nameColorAt) || 0;
+    }
+    return out;
   }
 
   async function pullAccount() {
