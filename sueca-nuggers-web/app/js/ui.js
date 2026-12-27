@@ -1061,7 +1061,8 @@
   function renderOpponent(container, state, seat) {
     const cfg = state.seats[seat];
     const isTurn = state.currentTurn === seat;
-    container.className = "opponent-card" + (isTurn ? " active-turn" : "");
+    const isApostador = state.apostador === seat;
+    container.className = "opponent-card" + (isTurn ? " active-turn" : "") + (isApostador ? " is-apostador" : "");
 
     const dealerHtml = state.dealer === seat ? T('<span class="dealer-badge" title="Dealer: começa o leilão e joga a 45 se ninguém apostar">D</span>') : "";
     let roleHtml = "";
@@ -1469,7 +1470,9 @@
     const emoteHtml = emote ? '<span class="emote-float" style="position:static">' + escapeHtml(emote.text) + "</span>" : "";
 
     const myStyle = seatStyle(state, me);
-    $("my-meta-row").innerHTML =
+    const myRow = $("my-meta-row");
+    myRow.classList.toggle("is-apostador", state.apostador === me);
+    myRow.innerHTML =
       '<div class="my-name-group">' + dealerHtml + "<strong>" + styledSeat(state, me) + "</strong>" + titleTagHtml(myStyle.title) + roleHtml + turnHtml + emoteHtml + "</div>" +
       discardsHtml;
   }
