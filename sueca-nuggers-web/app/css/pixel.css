@@ -442,9 +442,9 @@ body.quake #app { animation: quake 0.4s steps(8); }
   background: var(--panel-deep);
 }
 .stakes-intro.done { opacity: 0; pointer-events: none; transition: opacity 0.2s; }
-.stakes-duel { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.stakes-duel { display: grid; grid-template-columns: 1fr 1fr; align-items: end; width: 100%; }
 .stakes-side { min-width: 0; padding: 0 6px; text-align: center; opacity: 0; }
-.stakes-side span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; color: var(--text-muted); }
+.stakes-side > span { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 1.45em; overflow: hidden; white-space: nowrap; font-size: 1rem; color: var(--text-muted); }
 .stakes-side strong { display: block; font-size: clamp(5rem, 17vw, 6.6rem); line-height: 0.95; color: #5cb8ff; text-shadow: 0 6px 0 rgba(0, 0, 0, 0.5); }
 .stakes-side.bid strong { color: var(--gold-bright); }
 .stakes-diff { font-size: 2rem; line-height: 1; padding: 6px 14px; color: #fff; background: #1f8a4c; opacity: 0; }
@@ -572,7 +572,7 @@ body.quake #app { animation: quake 0.4s steps(8); }
 #modal-round-end .stakes-intro { background: none; gap: calc(var(--u) * 4); }
 #modal-round-end .pack-stage.intro-active :is(.flip-stage, .dual-flip-row, .bullseye-emblem) { visibility: hidden; }
 #modal-round-end .stakes-duel { width: min(100%, calc(var(--u) * 110)); }
-#modal-round-end .stakes-side span { font-size: max(1.1rem, calc(var(--u) * 4.6)); }
+#modal-round-end .stakes-side > span { font-size: max(1.1rem, calc(var(--u) * 4.6)); }
 #modal-round-end .stakes-side strong { font-size: min(calc(var(--u) * 34), 27vw); }
 #modal-round-end .stakes-diff { font-size: calc(var(--u) * 8); }
 
@@ -1264,12 +1264,13 @@ body.quake #app { animation: quake 0.4s steps(8); }
 
 /* --- v30: Cores de Nome estilo Brawl Stars + Tag DEV Dourada & Efeito Metalizado --- */
 .pname-wrap {
-  display: inline-flex;
+  display: inline-flex !important;
   align-items: center;
   gap: 5px;
   max-width: 100%;
   min-width: 0;
   vertical-align: middle;
+  white-space: nowrap;
 }
 .pname-wrap.compact { gap: 3px; }
 
@@ -1292,7 +1293,7 @@ body.quake #app { animation: quake 0.4s steps(8); }
 .nc-dourado  { --nc-flat: #ffcf54; --metal-bg: linear-gradient(105deg, #9c6500 0%, #ffe680 28%, #fffce6 48%, #f7b71d 68%, #754a00 100%); }
 
 .pname-metal {
-  display: inline-block;
+  display: inline-block !important;
   background-image: var(--metal-bg);
   background-size: 240% 100%;
   background-position: 0% 50%;
@@ -1315,10 +1316,11 @@ body.quake #app { animation: quake 0.4s steps(8); }
 }
 
 .dev-badge {
-  display: inline-flex;
+  display: inline-flex !important;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  width: auto !important;
   padding: 2px 5px;
   font-size: 0.68em;
   font-weight: 800;
