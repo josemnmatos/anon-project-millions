@@ -10,19 +10,36 @@
   const $ = (id) => document.getElementById(id);
 
   let scope = "all"; // "all" | "friends"
-  let metric = "wins"; // "wins" | "win_rate" | "total_points"
+  let metric = "elo_online"; // "elo_online" | "elo_practice" | "wins" | "win_rate" | "total_points"
   let loading = false;
   let errorMsg = "";
   let rows = [];
   let reqSeq = 0;
 
   function metricLabel(m) {
+    if (m === "elo_online") return T("ELO Online");
+    if (m === "elo_practice") return T("ELO Treino");
     if (m === "win_rate") return T("% Vitórias");
     if (m === "total_points") return T("Pontos Totais");
     return T("Vitórias");
   }
 
+  function tierOf(elo) {
+    if (global.SuecaConta && global.SuecaConta.tierForElo) return global.SuecaConta.tierForElo(elo);
+    return { icon: "🥉", name: "Bronze", color: "#d98b4c" };
+  }
+
   function formatPrimary(row, m) {
+    if (m === "elo_online") {
+      const v = Number.isFinite(row.elo_online) ? row.elo_online : 1000;
+      const tr = tierOf(v);
+      return '<span style="color:' + tr.color + '">' + tr.icon + " " + v + "</span>";
+    }
+    if (m === "elo_practice") {
+      const v = Number.isFinite(row.elo_practice) ? row.elo_practice : 1000;
+      const tr = tierOf(v);
+      return '<span style="color:' + tr.color + '">' + tr.icon + " " + v + "</span>";
+    }
     if (m === "win_rate") {
       return (row.matches_played > 0 ? Number(row.win_rate || 0).toFixed(1).replace(/\.0$/, "") + "%" : "—");
     }
@@ -62,7 +79,13 @@
 
     const metricTabs =
       '<div class="opt-row conta-filter ranking-metric-tabs">' +
-        [["wins", "🏆 " + T("Vitórias")], ["win_rate", "📈 " + T("% Vitórias")], ["total_points", "⭐ " + T("Pontos Totais")]].map(([id, label]) =>
+        [
+          ["elo_online", "⚡ " + T("ELO Online")],
+          ["elo_practice", "🤖 " + T("ELO Treino")],
+          ["wins", "🏆 " + T("Vitórias")],
+          ["win_rate", "📈 " + T("% Vitórias")],
+          ["total_points", "⭐ " + T("Pontos Totais")],
+        ].map(([id, label]) =>
           '<button type="button" class="opt-btn' + (metric === id ? " active" : "") + '" aria-pressed="' + (metric === id) + '" data-rk-metric="' + id + '"><span>' + label + "</span></button>"
         ).join("") +
       "</div>";
@@ -90,20 +113,26 @@
         const nameHtml = U.renderStyledName
           ? U.renderStyledName(r.display_name, { nameColor: r.name_color, dev: !!r.is_dev })
           : U.escapeHtml(r.display_name);
+        const titleHtml = r.title && U.titleTagHtml ? " " + U.titleTagHtml(r.title) : "";
         const rateStr = r.matches_played > 0 ? Number(r.win_rate || 0).toFixed(1).replace(/\.0$/, "") + "%" : "—";
         const subLine =
           (r.wins || 0) + (I && I.en ? "W" : "V") + " / " + (r.matches_played || 0) + (I && I.en ? "G" : "J") +
           " · " + rateStr + " · " + (r.total_points || 0) + " pts";
+        const activeTier = metric === "elo_online"
+          ? tierOf(r.elo_online)
+          : metric === "elo_practice"
+          ? tierOf(r.elo_practice)
+          : null;
         return (
           '<li class="rank-row' + (isMe ? " me" : "") + (idx < 3 ? " podium" : "") + '">' +
             medalHtml(idx) +
             '<div class="rank-main">' +
-              '<div class="rank-name">' + nameHtml + (isMe ? ' <span class="rank-me-tag">' + T("Tu") + "</span>" : "") + "</div>" +
+              '<div class="rank-name">' + nameHtml + titleHtml + (isMe ? ' <span class="rank-me-tag">' + T("Tu") + "</span>" : "") + "</div>" +
               '<small class="rank-sub">' + subLine + "</small>" +
             "</div>" +
             '<div class="rank-val">' +
               "<strong>" + formatPrimary(r, metric) + "</strong>" +
-              "<small>" + metricLabel(metric) + "</small>" +
+              "<small>" + (activeTier ? T(activeTier.name) : metricLabel(metric)) + "</small>" +
             "</div>" +
           "</li>"
         );

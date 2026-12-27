@@ -213,6 +213,16 @@
       out.nameColor = acc.nameColor;
       out.nameColorAt = Number(acc.nameColorAt) || 0;
     }
+    if (typeof acc.title === "string") {
+      out.title = acc.title.trim().slice(0, 28);
+      out.titleAt = Number(acc.titleAt) || 0;
+    }
+    if (Number.isFinite(acc.eloOnline)) {
+      out.eloOnline = Math.max(100, Math.min(4000, Math.round(acc.eloOnline)));
+    }
+    if (Number.isFinite(acc.eloPractice)) {
+      out.eloPractice = Math.max(100, Math.min(4000, Math.round(acc.eloPractice)));
+    }
     return out;
   }
 
@@ -315,14 +325,21 @@
 
   async function fetchLeaderboard(opts) {
     const o = opts || {};
-    const metric = o.metric === "win_rate" || o.metric === "total_points" ? o.metric : "wins";
+    const metric =
+      o.metric === "elo_online" || o.metric === "elo_practice" || o.metric === "win_rate" || o.metric === "total_points"
+        ? o.metric
+        : "wins";
     const orderParam =
-      metric === "win_rate"
+      metric === "elo_online"
+        ? "elo_online.desc,wins.desc,win_rate.desc"
+        : metric === "elo_practice"
+        ? "elo_practice.desc,wins.desc,win_rate.desc"
+        : metric === "win_rate"
         ? "win_rate.desc,matches_played.desc,wins.desc"
         : metric === "total_points"
         ? "total_points.desc,wins.desc,win_rate.desc"
         : "wins.desc,win_rate.desc,total_points.desc";
-    const select = "display_name,username_key,is_dev,name_color,code_hash,matches_played,wins,total_points,win_rate,updated_at";
+    const select = "display_name,username_key,is_dev,name_color,title,code_hash,matches_played,wins,total_points,win_rate,elo_online,elo_practice,updated_at";
     let qs = "select=" + select + "&order=" + orderParam + "&limit=100";
 
     if (o.scope === "friends") {

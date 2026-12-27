@@ -615,7 +615,11 @@
   /** Perfil que chega de outra pessoa: só passa o que tem a forma certa. */
   function cleanProfile(p) {
     const int = (x) => (Number.isInteger(x) && x >= 0 && x < 1e6 ? x : 0);
+    const elo = (x) => (Number.isInteger(x) && x >= 100 && x <= 4000 ? x : 1000);
     if (!p || typeof p !== "object") return null;
+    const isDev = !!p.dev;
+    let title = typeof p.title === "string" ? p.title.trim().slice(0, 28) : "";
+    if (title === "Criador" && !isDev) title = "";
     return {
       acc: !!p.acc,
       got: (Array.isArray(p.got) ? p.got : []).filter((x) => typeof x === "string" && /^[a-z0-9]{1,16}$/.test(x)).slice(0, 60),
@@ -624,7 +628,10 @@
       tag: typeof p.tag === "string" && /^[0-9a-f]{32}$/.test(p.tag) ? p.tag : "",
       pub: typeof p.pub === "string" ? p.pub.slice(0, 200) : "",
       nameColor: typeof p.nameColor === "string" && /^[a-z]{1,16}$/.test(p.nameColor) ? p.nameColor : "branco",
-      dev: !!p.dev,
+      dev: isDev,
+      title,
+      eloOnline: elo(p.eloOnline),
+      eloPractice: elo(p.eloPractice),
     };
   }
 
@@ -736,6 +743,7 @@
 
     _resetSocial() {
       this.profiles = {}; // seat -> perfil público de cada pessoa
+      this.rematchReady = { A: false, B: false, C: false };
       this._banned = new Set(); // clientId e aparelho de quem o anfitrião tirou
       this._out = {}; // clientId -> { seat, matchId, final } de quem saiu por estar ausente
       this._device = "";
@@ -938,6 +946,7 @@
       view.myProphetPts = mySpecObj ? (mySpecObj.prophetPts || 0) : 0;
       view.mySpecGuess = mySpecObj ? (mySpecObj.guess || null) : null;
       view.myLastGuessResult = mySpecObj ? (mySpecObj.lastGuessResult || null) : null;
+      view.rematchReady = Object.assign({ A: false, B: false, C: false }, this.rematchReady || {});
       view.canSpecGuess = isSpec && this._canSpectatorGuess();
       view.series = seriesSnap;
       view.seriesTotal = this.lobbyConfig.seriesTotal || 1;
@@ -1659,6 +1668,7 @@
       delete this.guestPeers[seat];
       if (this.lobbySeats && this.lobbySeats[seat] && !this.lobbySeats[seat].isBot) {
         this.lobbySeats[seat].connected = false;
+        if (this.rematchReady) this.rematchReady[seat] = false;
         if (!this.match) {
           this.lobbySeats[seat].name = "À espera...";
           this.lobbySeats[seat].clientId = null;
@@ -2151,6 +2161,12 @@
       }
     }
 
+    setRematchReady(ready) {
+      if (this.mode === "ONLINE_HOST" || this.mode === "ONLINE_GUEST") {
+        this.sendAction({ kind: "REMATCH_READY", ready: !!ready });
+      }
+    }
+
     sendEmote(text) {
       if (this.mode === "ONLINE_GUEST") {
         if (this.mqtt && this.mqtt.connected && this._joined) {
@@ -2212,6 +2228,11 @@
           if (this.match.phase === "ROUND_END" && seat === "A") {
             this.match.nextRound();
           }
+        } else if (action.kind === "REMATCH_READY") {
+          if (this.match.phase === "MATCH_END" && E.JOGADORES.includes(seat)) {
+            this.rematchReady = this.rematchReady || { A: false, B: false, C: false };
+            this.rematchReady[seat] = !!action.ready;
+          }
         } else if (action.kind === "REMATCH") {
           if (this.match.phase === "MATCH_END" && seat === "A") {
             this._recordSeriesIfMatchEnd();
@@ -2225,6 +2246,7 @@
             if (this.mode === "ONLINE_HOST" && this.spectators.length > 0) {
               this._rotateKingOfTable();
             }
+            this.rematchReady = { A: false, B: false, C: false };
             this._resetIdle();
             this.match.startMatch();
           }

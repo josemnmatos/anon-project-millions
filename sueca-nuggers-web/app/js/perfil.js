@@ -51,8 +51,14 @@
       const got = {};
       for (const id of profile.got) got[id] = true;
       const mine = (K.current() || {}).unlocked || {};
+      const tOn = K.tierForElo ? K.tierForElo(profile.eloOnline || 1000) : { icon: "🥉", name: "Bronze", color: "#d98b4c" };
+      const titleLine = profile.title && U.titleTagHtml ? '<div class="perfil-title-line">' + U.titleTagHtml(profile.title) + "</div>" : "";
       html +=
-        '<p class="conta-note">' + profile.wins + T(" vitórias em ") + profile.played + T(" partidas") + "</p>" +
+        titleLine +
+        '<p class="conta-note">' +
+          '⚡ ELO Online: <strong style="color:' + tOn.color + '">' + tOn.icon + " " + (profile.eloOnline || 1000) + " (" + T(tOn.name) + ")</strong> · " +
+          profile.wins + T(" vitórias em ") + profile.played + T(" partidas") +
+        "</p>" +
         K.conquistasList(got, (a, has) => (has && mine[a.id] ? T("Também tens") : ""), null, mine);
     }
     const body = $("perfil-body");

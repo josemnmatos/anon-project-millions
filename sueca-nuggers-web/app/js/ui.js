@@ -172,22 +172,29 @@
       .replace(/"/g, "&quot;");
   }
 
-  /** Cor do nome e badge DEV de uma cadeira (própria ou recebida via perfil cifrado). */
+  /** Cor do nome, badge DEV e título de maestria de uma cadeira (própria ou recebida via perfil cifrado). */
   function seatStyle(state, seat) {
     if (!state || !state.seats || !state.seats[seat] || state.seats[seat].isBot) {
-      return { nameColor: "branco", dev: false };
+      return { nameColor: "branco", dev: false, title: "" };
     }
     if (seat === state.viewerSeat && !state.isSpectator) {
       return {
         nameColor: (L && L.prefs && L.prefs.nameColor) || "branco",
         dev: !!(global.SuecaConta && global.SuecaConta.isDev && global.SuecaConta.isDev()),
+        title: (global.SuecaConta && global.SuecaConta.currentTitle && global.SuecaConta.currentTitle()) || "",
       };
     }
     const p = UI.session && UI.session.profiles && UI.session.profiles[seat];
     return {
       nameColor: (p && L && L.validNameColor(p.nameColor)) ? p.nameColor : "branco",
       dev: !!(p && p.dev),
+      title: (p && p.title) ? p.title : "",
     };
+  }
+
+  function titleTagHtml(title, extraCls) {
+    if (!title) return "";
+    return '<span class="player-title' + (extraCls ? " " + extraCls : "") + '">«' + escapeHtml(T(title)) + "»</span>";
   }
 
   /** Devolve HTML seguro do nome com cor estilo Brawl Stars e (se DEV) tag dourada + brilho metalizado. */
@@ -860,10 +867,11 @@
         controlsHtml = '<span class="pill-badge">' + roleDesc + "</span>";
       }
 
+      const stLobby = seatStyle(state, seat);
       row.innerHTML =
         '<div class="lobby-seat-info">' +
           '<span class="seat-dot ' + dotCls + '"></span>' +
-          '<div style="min-width:0"><strong>' + nameHtml(state, seat, "") + T('</strong><div style="font-size:0.75rem;color:var(--text-muted)">Cadeira ') + seat + " · " + roleDesc + "</div></div>" +
+          '<div style="min-width:0"><strong>' + nameHtml(state, seat, "") + "</strong>" + (stLobby.title ? " " + titleTagHtml(stLobby.title) : "") + T('<div style="font-size:0.75rem;color:var(--text-muted)">Cadeira ') + seat + " · " + roleDesc + "</div></div>" +
         "</div>" +
         controlsHtml;
 
@@ -1084,10 +1092,11 @@
       reconnectHtml = '<button class="btn-danger btn-sm btn-replace-bot" data-seat="' + seat + T('" type="button" style="margin-top:4px;font-size:0.7rem;padding:3px 7px">Desligado · Por Bot</button>');
     }
 
+    const oppStyle = seatStyle(state, seat);
     container.innerHTML =
       emoteHtml +
       '<div class="opp-top">' +
-        '<div class="opp-name-wrap">' + dealerHtml + nameHtml(state, seat, "opp-name") + "</div>" +
+        '<div class="opp-name-wrap">' + dealerHtml + nameHtml(state, seat, "opp-name") + titleTagHtml(oppStyle.title, "opp-title") + "</div>" +
         roleHtml +
       "</div>" +
       '<div class="opp-bottom">' +
@@ -1459,8 +1468,9 @@
     const emote = UI.activeEmotes[me];
     const emoteHtml = emote ? '<span class="emote-float" style="position:static">' + escapeHtml(emote.text) + "</span>" : "";
 
+    const myStyle = seatStyle(state, me);
     $("my-meta-row").innerHTML =
-      '<div class="my-name-group">' + dealerHtml + "<strong>" + styledSeat(state, me) + "</strong>" + roleHtml + turnHtml + emoteHtml + "</div>" +
+      '<div class="my-name-group">' + dealerHtml + "<strong>" + styledSeat(state, me) + "</strong>" + titleTagHtml(myStyle.title) + roleHtml + turnHtml + emoteHtml + "</div>" +
       discardsHtml;
   }
 
@@ -1793,6 +1803,95 @@
     }
   }
 
+  function buildHighlightHtml(state, styledPlain) {
+    if (!E.computeMatchHighlight) return "";
+    const hl = E.computeMatchHighlight(state.roundHistory);
+    if (!hl) return "";
+    const who = styledPlain(hl.seat, true);
+    let text = "";
+    if (hl.kind === "bullseye") {
+      text = who + escapeHtml(T(" cravou um BULLSEYE em cheio a ")) + "<b>" + hl.aposta + "</b> (+" + hl.premio + " pts)!";
+    } else if (hl.kind === "lucky_miracle") {
+      const gap = hl.aposta - hl.total;
+      text = who + escapeHtml(T(" faltavam ")) + "<b>" + gap + " pts</b>" + escapeHtml(T(" e salvou-se com ")) + "<b>" + escapeHtml(hl.carta || "Lucky") + "</b> (" + hl.total + " → " + hl.final + ")!";
+    } else if (hl.kind === "unlucky_tragedy") {
+      text = who + escapeHtml(T(" tinha ")) + "<b>" + hl.total + "</b>" + escapeHtml(T(" (aposta ")) + hl.aposta + escapeHtml(T(") e caiu para ")) + "<b>" + hl.final + "</b>" + (hl.carta ? escapeHtml(T(" com ")) + "<b>" + escapeHtml(hl.carta) + "</b>" : "") + escapeHtml(T(" na Unlucky Card!"));
+    } else if (hl.kind === "epic_bid") {
+      text = who + escapeHtml(T(" cumpriu uma aposta épica de ")) + "<b>" + hl.aposta + "</b> (+" + hl.premio + " pts)!";
+    } else if (hl.kind === "epic_defense") {
+      text = escapeHtml(T("A Defesa travou a aposta de ")) + "<b>" + hl.aposta + "</b> " + escapeHtml(T("de ")) + who + " (+" + hl.premio + " pts)!";
+    } else {
+      text = who + (hl.ganhou ? escapeHtml(T(" cumpriu ")) : escapeHtml(T(" falhou "))) + "<b>" + hl.aposta + "</b> (+" + hl.premio + " pts).";
+    }
+    return (
+      '<div class="highlight-box">' +
+        '<div class="highlight-head"><span>' + hl.icon + " " + escapeHtml(T(hl.tag)) + '</span><small>' + escapeHtml(T("Ronda ")) + hl.ronda + "</small></div>" +
+        '<p class="highlight-text">' + text + "</p>" +
+      "</div>"
+    );
+  }
+
+  function buildEloBoxHtml(state) {
+    const K = global.SuecaConta;
+    if (!K || !K.lastEloChange) return "";
+    const ch = K.lastEloChange(state.matchId);
+    if (!ch) return "";
+    const sign = ch.delta >= 0 ? "+" : "";
+    const baseSign = ch.baseDelta >= 0 ? "+" : "";
+    const perfSign = ch.perfAdj >= 0 ? "+" : "";
+    const kindLabel = ch.kind === "online" ? "⚡ " + T("ELO Online") : "🤖 " + T("ELO Treino");
+    const parts = [T("Resultado ") + baseSign + ch.baseDelta];
+    if (ch.perfLabel) parts.push(ch.perfLabel + (ch.perfAdj !== 0 ? " " + perfSign + ch.perfAdj : ""));
+    return (
+      '<div class="elo-match-box" style="--tier-c:' + ch.tier.color + '">' +
+        '<div class="elo-match-top">' +
+          '<span class="elo-match-kind">' + kindLabel + ' · <b style="color:' + ch.tier.color + '">' + ch.tier.icon + " " + escapeHtml(T(ch.tier.name)) + "</b></span>" +
+          '<span class="elo-match-num"><strong>' + ch.after + '</strong> <em class="elo-delta ' + (ch.delta >= 0 ? "up" : "down") + '">' + sign + ch.delta + "</em></span>" +
+        "</div>" +
+        '<small class="elo-match-sub">' + escapeHtml(parts.join(" · ")) + "</small>" +
+      "</div>"
+    );
+  }
+
+  function syncRematchReadyUI(state) {
+    const box = $("rematch-ready-box");
+    if (!box || !state || state.phase !== "MATCH_END" || state.mode === "LOCAL") return;
+    const readyMap = state.rematchReady || {};
+    const humans = E.JOGADORES.filter((s) => state.seats[s] && !state.seats[s].isBot && state.seats[s].connected);
+    const readyCount = humans.filter((s) => !!readyMap[s]).length;
+    const allReady = humans.length > 0 && readyCount === humans.length;
+    const canToggle = !state.isSpectator && E.JOGADORES.includes(state.viewerSeat);
+    const iAmReady = canToggle && !!readyMap[state.viewerSeat];
+
+    const chips = humans.map((s) => {
+      const ok = !!readyMap[s];
+      return '<span class="ready-chip' + (ok ? " ok" : "") + '">' + (ok ? "✅ " : "⏳ ") + styledSeat(state, s, { short: true, compact: true }) + "</span>";
+    }).join("");
+
+    box.className = "rematch-ready-box" + (allReady ? " all-ready" : "");
+    box.innerHTML =
+      '<div class="ready-top">' +
+        '<span class="ready-count">' + (allReady ? "🔥 " + T("Todos prontos!") : "✅ " + readyCount + "/" + humans.length + " " + T("prontos para outra")) + "</span>" +
+        (canToggle
+          ? '<button type="button" class="' + (iAmReady ? "btn-secondary" : "btn-primary") + ' btn-sm" id="btn-rematch-ready">' +
+              (iAmReady ? T("✓ Pronto (cancelar)") : T("✅ Quero outra!")) +
+            "</button>"
+          : "") +
+      "</div>" +
+      '<div class="ready-chips">' + chips + "</div>";
+
+    const btn = $("btn-rematch-ready");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        UI.session.setRematchReady(!iAmReady);
+      });
+    }
+    const rematchBtn = $("btn-rematch");
+    if (rematchBtn && state.mode === "ONLINE_HOST") {
+      rematchBtn.classList.toggle("all-ready-pulse", allReady);
+    }
+  }
+
   function renderResolutionModal(state) {
     const modal = $("modal-round-end");
     const box = $("round-end-content");
@@ -1801,7 +1900,10 @@
 
     const key = state.roundNumber + "-" + state.phase;
     const alreadyRendered = UI.lastResolutionKey === key && !modal.classList.contains("hidden");
-    if (alreadyRendered) return;
+    if (alreadyRendered) {
+      syncRematchReadyUI(state);
+      return;
+    }
     UI.lastResolutionKey = key;
     clearPackTimers();
 
@@ -2034,6 +2136,10 @@
         "</div>"
       : "";
 
+    const eloBoxHtml = isMatchEnd ? buildEloBoxHtml(state) : "";
+    const highlightHtml = isMatchEnd ? buildHighlightHtml(state, styledPlain) : "";
+    const readyBoxHtml = isMatchEnd && state.mode !== "LOCAL" ? '<div class="rematch-ready-box" id="rematch-ready-box"></div>' : "";
+
     box.innerHTML =
       '<div class="pack-topbar">' +
         '<button type="button" class="pack-util-btn" id="btn-pack-mute">' + (UI.sfxMuted ? T("Sem som") : T("Som")) + "</button>" +
@@ -2066,12 +2172,14 @@
       '<div class="res-reveal-details pending" id="res-reveal-details">' +
         '<h3 class="res-title ' + (isMatchEnd ? "champion" : res.ganhou ? "win" : "lose") + '">' + headlineHtml + "</h3>" +
         '<p class="res-sub">' + sublineHtml + "</p>" +
+        eloBoxHtml +
         mathHtml +
         scoresHtml +
-        (isMatchEnd ? actionsHtml + postGameChatHtml + seriesHtml + awardsHtml + buildWinProbChartHtml(state) + reviewStripHtml : reviewStripHtml + actionsHtml) +
+        (isMatchEnd ? readyBoxHtml + actionsHtml + postGameChatHtml + highlightHtml + seriesHtml + awardsHtml + buildWinProbChartHtml(state) + reviewStripHtml : reviewStripHtml + actionsHtml) +
       "</div>";
 
     modal.classList.remove("hidden");
+    if (readyBoxHtml) syncRematchReadyUI(state);
     if (postGameChatHtml && global.SuecaChat && global.SuecaChat.mountPostGame) {
       global.SuecaChat.mountPostGame(state);
     }
@@ -2504,6 +2612,7 @@
     seatStyle,
     renderStyledName,
     styledSeat,
+    titleTagHtml,
     refreshHomeNamePreview,
     refreshActiveView: () => {
       refreshHomeNamePreview();

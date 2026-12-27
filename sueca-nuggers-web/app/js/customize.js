@@ -55,11 +55,41 @@
   function render() {
     const card = global.SuecaUI.buildCardHtml;
     const p = L.prefs;
-    const isDev = !!(global.SuecaConta && global.SuecaConta.isDev && global.SuecaConta.isDev());
+    const K = global.SuecaConta;
+    const C = global.SuecaConquistas;
+    const acc = K && K.current ? K.current() : null;
+    const isDev = !!(K && K.isDev && K.isDev());
+    const equippedTitle = (K && K.currentTitle && K.currentTitle()) || "";
     const sampleName = ($("input-player-name") && $("input-player-name").value.trim()) || T("Jogador");
     const styledSample = global.SuecaUI.renderStyledName
       ? global.SuecaUI.renderStyledName(sampleName, { nameColor: p.nameColor, dev: isDev, forceSpan: true })
       : global.SuecaUI.escapeHtml(sampleName);
+    const titlePreviewHtml = equippedTitle
+      ? '<div class="title-preview">' + global.SuecaUI.titleTagHtml(equippedTitle) + "</div>"
+      : "";
+
+    let titlePickerHtml = "";
+    if (C && C.unlockedTitles) {
+      const unlocked = acc ? C.unlockedTitles(acc.unlocked, isDev) : [];
+      const totalTitles = C.TITLES ? C.TITLES.filter((t) => !t.devOnly || isDev).length : unlocked.length;
+      if (!acc) {
+        titlePickerHtml =
+          '<div class="opt-group"><div class="field-label">' + T("Título de Maestria") + "</div>" +
+          '<p class="conta-note">' + T("Entra na tua Conta para desbloquear e equipar títulos de conquistas (estilo Brawl Stars)!") + "</p></div>";
+      } else {
+        const btns =
+          '<button type="button" class="opt-btn' + (!equippedTitle ? " active" : "") + '" aria-pressed="' + (!equippedTitle) + '" data-title=""><span>' + T("Sem título") + "</span></button>" +
+          unlocked.map((t) => {
+            const on = equippedTitle === t.label;
+            return '<button type="button" class="opt-btn' + (on ? " active" : "") + '" aria-pressed="' + on + '" data-title="' + global.SuecaUI.escapeHtml(t.label) + '"><span>«' + global.SuecaUI.escapeHtml(T(t.label)) + "»</span></button>";
+          }).join("");
+        titlePickerHtml =
+          '<div class="opt-group"><div class="field-label">' + T("Título de Maestria") + " (" + unlocked.length + "/" + totalTitles + ")</div>" +
+          '<div class="opt-row">' + btns + "</div>" +
+          (unlocked.length < totalTitles ? '<p class="conta-note">' + T("Ganha conquistas em Conta → Conquistas para desbloquear mais títulos!") + "</p>" : "") +
+          "</div>";
+      }
+    }
 
     $("customize-preview").innerHTML =
       '<div class="pcard preview-back"></div>' +
@@ -68,7 +98,7 @@
     $("customize-body").innerHTML =
       T("<h4>Nome</h4>") +
       '<div class="name-preview-card">' +
-        '<div class="name-preview-sample">' + styledSample + "</div>" +
+        '<div><div class="name-preview-sample">' + styledSample + "</div>" + titlePreviewHtml + "</div>" +
         '<span class="name-preview-hint' + (isDev ? " dev-on" : "") + '">' +
           (isDev
             ? T("✨ Criador verificado: tag DEV dourada + cor metalizada ativa!")
@@ -76,6 +106,7 @@
         "</span>" +
       "</div>" +
       choiceRow(T("Cor do nome"), "nameColor", L.NAME_COLORS, (id) => flat(L.NAME_COLORS[id].hex), "name-swatch") +
+      titlePickerHtml +
       T("<h4>Mesa</h4>") +
       choiceRow(T("Cor"), "tableColor", L.TABLE_COLORS, (id) => tableThumb(p.tablePattern, id)) +
       choiceRow(T("Padrão"), "tablePattern", L.TABLE_PATTERNS, (id) => tableThumb(id, p.tableColor)) +
@@ -156,6 +187,14 @@
 
     const body = $("customize-body");
     body.addEventListener("click", (e) => {
+      const titleBtn = e.target.closest("[data-title]");
+      if (titleBtn) {
+        if (global.SuecaConta && global.SuecaConta.setTitle) {
+          global.SuecaConta.setTitle(titleBtn.dataset.title || "");
+        }
+        render();
+        return;
+      }
       const btn = e.target.closest("[data-pref]");
       if (btn) {
         const { pref, value } = btn.dataset;

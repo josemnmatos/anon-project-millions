@@ -37,6 +37,142 @@
   let invited = {}; // código do amigo -> hora do último convite
   let bannerTimer = null;
   let pending = []; // avisos à espera de a última carta virar: [{ text } ou { conquista }]
+  let lastElo = null; // último cálculo de ELO para mostrar no ecrã de fim de partida
+  let handTrack = { matchId: "", rounds: {} }; // força da própria mão em cada ronda (0–100)
+
+  const ELO_START = 1000;
+  const ELO_FLOOR = 100;
+  const BOT_ELO = {
+    "HA-C": 850,
+    "HA-A": 950,
+    "HA-B": 1050,
+    "HA-DAG": 1220,
+    "HA-P2-DAG": 1420,
+  };
+  const BOT_LABEL_ELO = {
+    conservador: 850, conservative: 850,
+    agressivo: 950, aggressive: 950,
+    equilibrado: 1050, balanced: 1050,
+    "difícil": 1220, dificil: 1220, hard: 1220,
+    mestre: 1420, master: 1420,
+  };
+  const ELO_TIERS = [
+    { min: 2000, id: "lenda",    name: "Lenda",         icon: "🔥", color: "#ff5a67" },
+    { min: 1800, id: "mestre",   name: "Mestre Nugget", icon: "👑", color: "#d67bff" },
+    { min: 1600, id: "diamante", name: "Diamante",      icon: "🔷", color: "#6bb6ff" },
+    { min: 1400, id: "platina",  name: "Platina",       icon: "💎", color: "#5ff5f5" },
+    { min: 1200, id: "ouro",     name: "Ouro",          icon: "🥇", color: "#ffd24c" },
+    { min: 1050, id: "prata",    name: "Prata",         icon: "🥈", color: "#c9d6ea" },
+    { min: 900,  id: "bronze",   name: "Bronze",        icon: "🥉", color: "#d98b4c" },
+    { min: 0,    id: "madeira",  name: "Madeira",       icon: "🪨", color: "#9e8c78" },
+  ];
+
+  function tierForElo(elo) {
+    const v = Number.isFinite(elo) ? elo : ELO_START;
+    return ELO_TIERS.find((t) => v >= t.min) || ELO_TIERS[ELO_TIERS.length - 1];
+  }
+
+  function inferBotElo(name, botType) {
+    if (botType && BOT_ELO[botType]) return BOT_ELO[botType];
+    const m = String(name || "").match(/\(([^)]+)\)\s*$/);
+    if (m) {
+      const k = m[1].trim().toLowerCase();
+      if (BOT_LABEL_ELO[k]) return BOT_LABEL_ELO[k];
+    }
+    return ELO_START;
+  }
+
+  /** Cálculo de ELO estilo Chess.com para Sueca a 3 jogadores + ajuste de performance/força das mãos. */
+  function computeEloDelta(opts) {
+    const myElo = Number.isFinite(opts.myElo) ? opts.myElo : ELO_START;
+    const rivals = Array.isArray(opts.rivals) ? opts.rivals.slice(0, 2) : [];
+    const myScore = Number(opts.myScore) || 0;
+    const won = !!opts.won;
+    const fast = !!opts.fast;
+    const nPrev = Number(opts.matchesInBucket) || 0;
+    const K = nPrev < 8 ? 36 : nPrev < 25 ? 28 : 22;
+
+    let expSum = 0;
+    let actSum = 0;
+    for (const r of rivals) {
+      const rElo = Number.isFinite(r.elo) ? r.elo : ELO_START;
+      const e = 1 / (1 + Math.pow(10, (rElo - myElo) / 400));
+      expSum += e;
+      let s;
+      if (won && !r.won) s = 1.0;
+      else if (won && r.won) s = 0.5;
+      else if (!won && r.won) s = 0.0;
+      else s = myScore > (r.score || 0) ? 0.65 : myScore < (r.score || 0) ? 0.35 : 0.5;
+      actSum += s;
+    }
+
+    const weight = fast ? 0.6 : 1.0;
+    const baseDelta = Math.round((K / 2) * (actSum - expSum) * weight);
+
+    let perfAdj = 0;
+    let perfLabel = "";
+    if (Number.isFinite(opts.avgPerformance)) {
+      const raw = Math.round(((opts.avgPerformance - 65) / 35) * 7 * weight);
+      perfAdj = Math.max(-6, Math.min(8, raw));
+      perfLabel = T("Performance") + " (" + Math.round(opts.avgPerformance) + "/100)";
+    } else if (Number.isFinite(opts.avgHandStrength)) {
+      const h = opts.avgHandStrength;
+      if (h < 48) {
+        perfAdj = Math.max(0, Math.min(7, Math.round((50 - h) * 0.35 * weight)));
+        perfLabel = T("Mãos fracas") + " (" + Math.round(h) + ")";
+      } else if (h > 54) {
+        perfAdj = Math.max(-5, Math.min(0, Math.round((50 - h) * 0.25 * weight)));
+        perfLabel = T("Mãos fortes") + " (" + Math.round(h) + ")";
+      } else {
+        perfLabel = T("Mãos equilibradas");
+      }
+    }
+
+    let totalDelta = baseDelta + perfAdj;
+    const cleanWin = won && rivals.every((r) => !r.won);
+    if (cleanWin) totalDelta = Math.max(1, totalDelta);
+    const after = Math.max(ELO_FLOOR, Math.min(4000, Math.round(myElo + totalDelta)));
+    return {
+      before: myElo,
+      after,
+      delta: after - myElo,
+      baseDelta,
+      perfAdj,
+      perfLabel,
+      tier: tierForElo(after),
+    };
+  }
+
+  /** Calcula ELO inicial a partir do histórico antigo para contas criadas antes da v33. */
+  function ensureElos(acc) {
+    if (!acc) return acc;
+    if (Number.isFinite(acc.eloOnline) && Number.isFinite(acc.eloPractice)) return acc;
+    let eloOn = ELO_START;
+    let eloPr = ELO_START;
+    let nOn = 0;
+    let nPr = 0;
+    for (const m of acc.matches || []) {
+      const hasHuman = !!(m.online && Array.isArray(m.rivals) && m.rivals.some((r) => !BOT_TAG_RE.test(r.name || "")));
+      const maxRival = Math.max(0, ...(m.rivals || []).map((r) => r.score || 0));
+      const rivals = (m.rivals || []).map((r) => ({
+        elo: BOT_TAG_RE.test(r.name || "") ? inferBotElo(r.name) : ELO_START,
+        score: r.score || 0,
+        won: !m.won && (r.score || 0) === maxRival && maxRival > (m.score || 0),
+      }));
+      if (hasHuman) {
+        const res = computeEloDelta({ myElo: eloOn, rivals, myScore: m.score, won: m.won, fast: m.fast, matchesInBucket: nOn });
+        eloOn = res.after;
+        nOn += 1;
+      } else {
+        const res = computeEloDelta({ myElo: eloPr, rivals, myScore: m.score, won: m.won, fast: m.fast, matchesInBucket: nPr });
+        eloPr = res.after;
+        nPr += 1;
+      }
+    }
+    if (!Number.isFinite(acc.eloOnline)) acc.eloOnline = eloOn;
+    if (!Number.isFinite(acc.eloPractice)) acc.eloPractice = eloPr;
+    return acc;
+  }
 
   // --- Armazenamento ---
 
@@ -94,6 +230,21 @@
     if (U.shareProfile) U.shareProfile();
   }
 
+  function currentTitle() {
+    const acc = current();
+    if (!acc || !acc.title) return "";
+    return C && C.cleanTitle ? C.cleanTitle(acc.title, isDevAccount(acc)) : String(acc.title || "");
+  }
+
+  function setTitle(titleLabel) {
+    const acc = current();
+    if (!acc) return;
+    const clean = titleLabel ? (C && C.cleanTitle ? C.cleanTitle(titleLabel, isDevAccount(acc)) : "") : "";
+    update((a) => { a.title = clean; a.titleAt = Date.now(); });
+    if (U.refreshActiveView) U.refreshActiveView();
+    if (U.shareProfile) U.shareProfile();
+  }
+
   function currentKey() {
     try { return localStorage.getItem(SESSION_KEY) || ""; } catch (_) { return ""; }
   }
@@ -138,8 +289,12 @@
       asked: Array.isArray(p.asked) ? p.asked : [],
       nameColor: typeof p.nameColor === "string" && global.SuecaLook && global.SuecaLook.validNameColor(p.nameColor) ? p.nameColor : "",
       nameColorAt: Number(p.nameColorAt) || 0,
+      title: typeof p.title === "string" ? p.title.trim().slice(0, 28) : "",
+      titleAt: Number(p.titleAt) || 0,
+      eloOnline: Number.isFinite(p.eloOnline) ? p.eloOnline : undefined,
+      eloPractice: Number.isFinite(p.eloPractice) ? p.eloPractice : undefined,
     };
-    if (!fallbackLocal) return remoteAcc;
+    if (!fallbackLocal) return ensureElos(remoteAcc);
     const merged = mergeAccounts(remoteAcc, fallbackLocal);
     merged.cloudId = session.user.id;
     merged.email = session.user.email || "";
@@ -156,10 +311,35 @@
       merged.nameColor = fallbackLocal.nameColor || (global.SuecaLook ? global.SuecaLook.prefs.nameColor : "branco");
       merged.nameColorAt = locAt;
     }
+    const locTAt = Number(fallbackLocal.titleAt) || 0;
+    const remTAt = Number(remoteAcc.titleAt) || 0;
+    if (locTAt > remTAt) {
+      merged.title = fallbackLocal.title || "";
+      merged.titleAt = locTAt;
+    } else if (remTAt > 0 || remoteAcc.title) {
+      merged.title = remoteAcc.title || "";
+      merged.titleAt = remTAt;
+    } else {
+      merged.title = fallbackLocal.title || "";
+      merged.titleAt = locTAt;
+    }
+    // Se uma das cópias tem mais partidas recentes, usa o ELO dela (ou inicializa se ainda não tiver)
+    const locLen = (fallbackLocal.matches || []).length;
+    const remLen = (remoteAcc.matches || []).length;
+    if (Number.isFinite(fallbackLocal.eloOnline) && Number.isFinite(remoteAcc.eloOnline)) {
+      merged.eloOnline = locLen >= remLen ? fallbackLocal.eloOnline : remoteAcc.eloOnline;
+    } else {
+      merged.eloOnline = Number.isFinite(fallbackLocal.eloOnline) ? fallbackLocal.eloOnline : remoteAcc.eloOnline;
+    }
+    if (Number.isFinite(fallbackLocal.eloPractice) && Number.isFinite(remoteAcc.eloPractice)) {
+      merged.eloPractice = locLen >= remLen ? fallbackLocal.eloPractice : remoteAcc.eloPractice;
+    } else {
+      merged.eloPractice = Number.isFinite(fallbackLocal.eloPractice) ? fallbackLocal.eloPractice : remoteAcc.eloPractice;
+    }
     delete merged.salt;
     delete merged.hash;
     delete merged.iterations;
-    return merged;
+    return ensureElos(merged);
   }
 
   async function syncCloud(opts) {
@@ -438,6 +618,18 @@
   /** Chamado a cada estado da mesa. */
   function track(state) {
     if (!current() || !state.viewerSeat) return;
+    // Regista silenciosamente a força da própria mão inicial em cada ronda (apenas as tuas 10 cartas!)
+    if (!state.isSpectator && state.matchId && state.roundNumber && Array.isArray(state.myHand) && state.myHand.length === 10 && global.SuecaReview && global.SuecaReview.classifyHand) {
+      if (handTrack.matchId !== state.matchId) {
+        handTrack = { matchId: state.matchId, rounds: {} };
+      }
+      if (handTrack.rounds[state.roundNumber] === undefined) {
+        try {
+          const hp = global.SuecaReview.classifyHand(state.myHand);
+          if (hp && Number.isFinite(hp.score)) handTrack.rounds[state.roundNumber] = hp.score;
+        } catch (_) {}
+      }
+    }
     if (state.phase === "TRICK_END" && state.lastTrick) {
       const data = roundTricks(state);
       if (data.tricks[state.lastTrick.trickNumber]) return;
@@ -448,7 +640,6 @@
     } else if ((state.phase === "ROUND_END" || state.phase === "MATCH_END") && state.resolution) {
       unlock(C.fromRound(state, Object.values(roundTricks(state).tricks), U.profiles ? U.profiles() : {}));
       if (state.phase === "MATCH_END") {
-        recordMatch(state);
         let practiceReview = null;
         if (state.mode === "LOCAL" && state.reviewEnabled && global.SuecaReview && U.roundLogs) {
           try {
@@ -458,6 +649,7 @@
             }
           } catch (_) {}
         }
+        recordMatch(state, practiceReview);
         unlock(C.fromMatch(state, { practiceReview }).concat(careerIds()));
       }
     }
@@ -466,13 +658,56 @@
   // --- Registo de partidas ---
 
   /** Chamado a cada estado de fim de partida; a mesma partida só conta uma vez. */
-  function recordMatch(state) {
+  function recordMatch(state, practiceReview) {
     const all = readAll();
     const acc = all[currentKey()];
     const me = state.viewerSeat;
     if (!acc || !me || !state.seats[me]) return;
+    ensureElos(acc);
     const id = state.matchId || JSON.stringify([state.roomCode, state.roundHistory]);
     if (acc.matches.some((m) => m.id === id)) return;
+
+    const others = E.JOGADORES.filter((s) => s !== me);
+    const hasHumanOpp = state.mode !== "LOCAL" && others.some((s) => state.seats[s] && !state.seats[s].isBot);
+    const isRankedOnline = state.mode !== "LOCAL" && hasHumanOpp;
+    const profiles = U.profiles ? U.profiles() : {};
+
+    const eloRivals = others.map((s) => {
+      const cfg = state.seats[s];
+      let elo = ELO_START;
+      if (cfg.isBot) {
+        elo = inferBotElo(cfg.name, cfg.botType);
+      } else if (profiles[s] && Number.isFinite(profiles[s].eloOnline)) {
+        elo = profiles[s].eloOnline;
+      }
+      return { elo, score: state.scores[s], won: state.winners.includes(s) };
+    });
+
+    const handVals = handTrack.matchId === state.matchId ? Object.values(handTrack.rounds) : [];
+    const avgHandStrength = handVals.length
+      ? handVals.reduce((a, b) => a + b, 0) / handVals.length
+      : null;
+
+    const prevBucketCount = (acc.matches || []).filter((m) => {
+      const mHuman = !!(m.online && Array.isArray(m.rivals) && m.rivals.some((r) => !BOT_TAG_RE.test(r.name || "")));
+      return isRankedOnline ? mHuman : !mHuman;
+    }).length;
+
+    const eloRes = computeEloDelta({
+      myElo: isRankedOnline ? acc.eloOnline : acc.eloPractice,
+      rivals: eloRivals,
+      myScore: state.scores[me],
+      won: state.winners.includes(me),
+      fast: !!state.fast,
+      matchesInBucket: prevBucketCount,
+      avgPerformance: !isRankedOnline && practiceReview ? practiceReview.avgPerformance : null,
+      avgHandStrength,
+    });
+
+    if (isRankedOnline) acc.eloOnline = eloRes.after;
+    else acc.eloPractice = eloRes.after;
+
+    lastElo = Object.assign({ matchId: id, kind: isRankedOnline ? "online" : "practice" }, eloRes);
 
     const mine = (state.roundHistory || []).filter((r) => r.apostador === me);
     acc.matches.push({
@@ -482,7 +717,10 @@
       fast: !!state.fast,
       won: state.winners.includes(me),
       score: state.scores[me],
-      rivals: E.JOGADORES.filter((s) => s !== me).map((s) => ({ name: state.seats[s].name, score: state.scores[s] })),
+      eloKind: isRankedOnline ? "online" : "practice",
+      eloDelta: eloRes.delta,
+      eloAfter: eloRes.after,
+      rivals: others.map((s) => ({ name: state.seats[s].name, score: state.scores[s] })),
       rounds: state.roundNumber,
       bids: mine.length,
       made: mine.filter((r) => r.ganhou).length,
@@ -492,9 +730,10 @@
     if (acc.matches.length > MAX_MATCHES) acc.matches.shift();
     const savedOk = writeAll(all);
     if (savedOk && acc.cloudId) scheduleCloudSync();
+    const sign = eloRes.delta >= 0 ? "+" : "";
     pending.push({
       text: savedOk
-        ? T("Partida guardada, ") + acc.name + T(". Vitórias: ") + summary(acc.matches).rate + "%"
+        ? T("Partida guardada! ") + (isRankedOnline ? "ELO Online: " : T("ELO Treino: ")) + eloRes.after + " (" + sign + eloRes.delta + ")"
         : T("Sem espaço para guardar a partida."),
     });
   }
@@ -607,20 +846,41 @@
   }
 
   function statsHtml(acc) {
+    ensureElos(acc);
+    const eloOn = acc.eloOnline;
+    const eloPr = acc.eloPractice;
+    const tOn = tierForElo(eloOn);
+    const tPr = tierForElo(eloPr);
     const matches = acc.matches.filter((m) => filter === "tudo" || m.online === (filter === "online"));
     const s = summary(matches);
     const date = new Intl.DateTimeFormat(I.locale, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-    const rows = matches.slice(-50).reverse().map((m) =>
-      '<li class="' + (m.won ? "won" : "lost") + '">' +
+    const eloStrip =
+      '<div class="elo-dual-grid">' +
+        '<div class="elo-card" style="--tier-c:' + tOn.color + '">' +
+          '<span class="elo-card-label">⚡ ' + T("ELO Online / Ranked") + "</span>" +
+          '<div class="elo-card-main"><strong>' + eloOn + '</strong><span class="elo-tier-pill">' + tOn.icon + " " + T(tOn.name) + "</span></div>" +
+        "</div>" +
+        '<div class="elo-card" style="--tier-c:' + tPr.color + '">' +
+          '<span class="elo-card-label">🤖 ' + T("ELO Modo Treino") + "</span>" +
+          '<div class="elo-card-main"><strong>' + eloPr + '</strong><span class="elo-tier-pill">' + tPr.icon + " " + T(tPr.name) + "</span></div>" +
+        "</div>" +
+      "</div>";
+
+    const rows = matches.slice(-50).reverse().map((m) => {
+      const eloTag = Number.isFinite(m.eloDelta)
+        ? ' · <span class="hist-elo ' + (m.eloDelta >= 0 ? "up" : "down") + '">' + (m.eloDelta >= 0 ? "+" : "") + m.eloDelta + " ELO</span>"
+        : "";
+      return '<li class="' + (m.won ? "won" : "lost") + '">' +
         '<b>' + (m.won ? (I.en ? "W" : "V") : I.en ? "L" : "D") + "</b>" +
         '<span class="hist-main"><strong>' + m.score + T(" pts</strong> contra ") +
           m.rivals.map((r) => U.escapeHtml(I.bot(r.name)) + " " + r.score).join(T(" e ")) +
-        "<small>" + date.format(new Date(m.at)) + " · " + (m.online ? "Online" : T("Treino")) + (m.fast ? T(" · Rápido") : "") + " · " + m.rounds + (m.rounds === 1 ? T(" ronda") : T(" rondas")) + "</small></span>" +
-      "</li>"
-    ).join("");
+        "<small>" + date.format(new Date(m.at)) + " · " + (m.online ? "Online" : T("Treino")) + (m.fast ? T(" · Rápido") : "") + " · " + m.rounds + (m.rounds === 1 ? T(" ronda") : T(" rondas")) + eloTag + "</small></span>" +
+      "</li>";
+    }).join("");
 
     return (
+      eloStrip +
       '<div class="opt-row conta-filter">' +
         [["tudo", T("Tudo")], ["online", "Online"], ["treino", T("Treino")]].map(([id, label]) =>
           '<button type="button" class="opt-btn' + (filter === id ? " active" : "") + '" aria-pressed="' + (filter === id) + '" data-filter="' + id + '"><span>' + label + "</span></button>"
@@ -671,13 +931,17 @@
   async function getProfile(room) {
     const acc = current();
     const nameColor = (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco";
-    if (!acc) return { acc: false, nameColor, dev: false };
+    if (!acc) return { acc: false, nameColor, dev: false, title: "", eloOnline: ELO_START, eloPractice: ELO_START };
+    ensureElos(acc);
     const s = summary(acc.matches);
     return {
       acc: true, got: Object.keys(acc.unlocked || {}), wins: s.wins, played: s.total,
       tag: acc.friendCode ? await F.tagFor(acc.friendCode, room) : "",
       nameColor,
       dev: isDevAccount(acc),
+      title: currentTitle(),
+      eloOnline: acc.eloOnline,
+      eloPractice: acc.eloPractice,
     };
   }
 
@@ -1078,5 +1342,10 @@
     });
   });
 
-  global.SuecaConta = { mergeAccounts, cleanCopy, computeHeadToHead, track, announce, foundSecret, renderLobbyFriends, current, conquistasList, ensureCode, getProfile, refreshAmigos, isDev, isDevAccount, setNameColor, DEV_USERS };
+  global.SuecaConta = {
+    mergeAccounts, cleanCopy, computeHeadToHead, track, announce, foundSecret, renderLobbyFriends,
+    current, conquistasList, ensureCode, getProfile, refreshAmigos, isDev, isDevAccount, setNameColor, DEV_USERS,
+    currentTitle, setTitle, computeEloDelta, tierForElo, ELO_START, ELO_TIERS,
+    lastEloChange: (matchId) => (lastElo && (!matchId || lastElo.matchId === matchId) ? lastElo : null),
+  };
 })(window);

@@ -997,6 +997,42 @@
         assert(!offline.includes("devslayer"), "offline não desbloqueia Caçador de DEVs");
       });
 
+      test("test_titulos_maestria_momento_partida_e_pronto_rematch", () => {
+        const C = window.SuecaConquistas;
+        assert(Array.isArray(C.TITLES) && C.TITLES.length >= 20, "catálogo de títulos presente");
+        const nonDevTitles = C.unlockedTitles({ bull: 1, zaidu: 1 }, false).map((t) => t.id);
+        assert(nonDevTitles.includes("sniper") && nonDevTitles.includes("zaidu"), "desbloqueia títulos de conquistas");
+        assert(!nonDevTitles.includes("criador"), "não-DEV não desbloqueia Criador");
+        assertEq(C.cleanTitle("Criador", false), "", "cleanTitle bloqueia Criador para não-DEV");
+        assertEq(C.cleanTitle("Criador", true), "Criador", "cleanTitle aceita Criador para DEV");
+
+        // Momento da Partida: Bullseye ganha prioridade máxima, seguido de Milagre e Tragédia
+        const hl1 = E.computeMatchHighlight([
+          { ronda: 1, apostador: "A", aposta: 55, total: 60, final: 50, tipo: "Unlucky", carta: "AE", ganhou: false, premio: 2 },
+          { ronda: 2, apostador: "B", aposta: 65, total: 65, final: 65, tipo: "Bullseye", carta: null, ganhou: true, premio: 4 },
+        ]);
+        assertEq(hl1.kind, "bullseye", "Bullseye escolhido como Momento da Partida");
+        assertEq(hl1.seat, "B", "autor correto do Bullseye");
+
+        const hl2 = E.computeMatchHighlight([
+          { ronda: 1, apostador: "A", aposta: 55, total: 45, final: 56, tipo: "Lucky", carta: "AC", ganhou: true, premio: 2 },
+        ]);
+        assertEq(hl2.kind, "lucky_miracle", "Milagre da Lucky Card detetado");
+
+        // Pronto para outra (REMATCH_READY)
+        const { sm } = sala();
+        sm.startOnlineMatch();
+        sm.match.phase = "MATCH_END";
+        sm._handleAction("A", { kind: "REMATCH_READY", ready: true });
+        sm._handleAction("B", { kind: "REMATCH_READY", ready: true });
+        const view = sm._buildHostOrLocalView("A");
+        assertEq(view.rematchReady, { A: true, B: true, C: false }, "estado rematchReady sincronizado");
+        sm._handleAction("A", { kind: "REMATCH" });
+        const afterView = sm._buildHostOrLocalView("A");
+        assertEq(afterView.rematchReady, { A: false, B: false, C: false }, "rematch limpa estado ready");
+        sm.destroy(true);
+      });
+
       const sumEl = document.getElementById("summary");
       sumEl.className = failed === 0 ? "pass" : "fail";
       sumEl.textContent = (failed === 0 ? "TUDO PASSOU: " : "FALHAS: ") + passed + " passaram, " + failed + " falharam.";

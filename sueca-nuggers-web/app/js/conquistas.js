@@ -203,10 +203,54 @@
     return c;
   }
 
+  // Títulos equipáveis (estilo Brawl Stars Mastery) desbloqueados por conquistas ou estatuto DEV
+  const TITLES = [
+    { id: "criador",     label: "Criador",            devOnly: true },
+    { id: "devslayer",   label: "Caçador de DEVs",    ach: "devslayer" },
+    { id: "sniper",      label: "Sniper de Bullseyes", ach: "bull" },
+    { id: "olhoaguia",   label: "Olho de Águia",      ach: "bull75" },
+    { id: "zaidu",       label: "É o Zaidu!",         ach: "zaidu" },
+    { id: "imparavel",   label: "O Imparável",        ach: "s5" },
+    { id: "reimesa",     label: "Rei da Mesa",        ach: "h10" },
+    { id: "mestre",      label: "Passou o Mestre",    ach: "m1" },
+    { id: "grandmaster", label: "Grandmaster",        ach: "grandmaster" },
+    { id: "auraplus",    label: "Aura +10000",        ach: "auraplus" },
+    { id: "cinema",      label: "Absolute Cinema",    ach: "cinema" },
+    { id: "trubin",      label: "Golo do Trubin",     ach: "trubin" },
+    { id: "kachow",      label: "Ka-Chow!",           ach: "kachow" },
+    { id: "cooked",      label: "Cooked",             ach: "cooked" },
+    { id: "pato",        label: "Pato Oficial",       ach: "pato" },
+    { id: "muralha",     label: "A Muralha",          ach: "muralha" },
+    { id: "loucos",      label: "Aposta de Loucos",   ach: "a100" },
+    { id: "lockedin",    label: "Locked In",          ach: "lockedin" },
+    { id: "viciado",     label: "Viciado em Nuggets", ach: "j50" },
+    { id: "milagre",     label: "Milagreiro",         ach: "milagre" },
+    { id: "semtrunfo",   label: "Sem Trunfo",         ach: "semtrunfo" },
+    { id: "capote",      label: "Rei do Capote",      ach: "capote" },
+    { id: "nugger",      label: "Nugget Dourado",     ach: "nugger" },
+  ];
+
+  function unlockedTitles(unlockedMap, isDev) {
+    const got = unlockedMap || {};
+    return TITLES.filter((t) => (t.devOnly ? !!isDev : !!got[t.ach]));
+  }
+
+  function cleanTitle(raw, isDev) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const hit = TITLES.find((t) => t.label === s || t.id === s);
+    if (!hit) return "";
+    if (hit.devOnly && !isDev) return "";
+    return hit.label;
+  }
+
   const pick = (kind, data) => LIST.filter((a) => a[kind] && a[kind](data)).map((a) => a.id);
 
   global.SuecaConquistas = {
     LIST,
+    TITLES,
+    unlockedTitles,
+    cleanTitle,
     fromTrick: (state) => pick("vaza", readTrick(state.lastTrick, state.viewerSeat, state.trump)),
     fromRound: (state, tricks, profiles) => pick("ronda", readRound(state, tricks, profiles)),
     fromMatch: (state, extra) => {

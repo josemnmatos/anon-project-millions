@@ -774,6 +774,7 @@
         total: r.total,
         final: r.final,
         tipo: r.tipo,
+        carta: r.carta || null,
         ganhou: r.ganhou,
         premio: r.premio,
         depois: r.depois,
@@ -896,6 +897,104 @@
     return awards.slice(0, 4);
   }
 
+  /** Destaque automático "Momento da Partida" (jogada épica, milagre ou tragédia mais marcante). */
+  function computeMatchHighlight(roundHistory) {
+    const rounds = Array.isArray(roundHistory) ? roundHistory : [];
+    if (!rounds.length) return null;
+
+    let best = null;
+    const consider = (priority, item) => {
+      if (!best || priority > best.priority) best = Object.assign({ priority }, item);
+    };
+
+    for (const r of rounds) {
+      const cardTxt = r.carta ? formatCardText(r.carta) : "";
+      if (r.tipo === "Bullseye") {
+        consider(120 + r.aposta + r.premio * 5, {
+          kind: "bullseye",
+          icon: "🎯",
+          tag: "Momento da Partida",
+          seat: r.apostador,
+          ronda: r.ronda,
+          aposta: r.aposta,
+          premio: r.premio,
+          total: r.total,
+          final: r.final,
+          carta: cardTxt,
+        });
+      } else if (r.tipo === "Lucky" && r.ganhou && r.aposta - r.total >= 4) {
+        const gain = r.final - r.total;
+        consider(95 + gain * 2 + r.premio * 5, {
+          kind: "lucky_miracle",
+          icon: "🍀",
+          tag: "Milagre da Partida",
+          seat: r.apostador,
+          ronda: r.ronda,
+          aposta: r.aposta,
+          premio: r.premio,
+          total: r.total,
+          final: r.final,
+          carta: cardTxt,
+        });
+      } else if (r.tipo === "Unlucky" && !r.ganhou) {
+        const drop = r.total - r.final;
+        consider(90 + drop * 2 + r.premio * 5, {
+          kind: "unlucky_tragedy",
+          icon: "💀",
+          tag: "Maior Tragédia",
+          seat: r.apostador,
+          ronda: r.ronda,
+          aposta: r.aposta,
+          premio: r.premio,
+          total: r.total,
+          final: r.final,
+          carta: cardTxt,
+        });
+      } else if (r.ganhou && r.aposta >= 65) {
+        consider(75 + r.aposta, {
+          kind: "epic_bid",
+          icon: "🔥",
+          tag: "Jogada da Partida",
+          seat: r.apostador,
+          ronda: r.ronda,
+          aposta: r.aposta,
+          premio: r.premio,
+          total: r.total,
+          final: r.final,
+          carta: cardTxt,
+        });
+      } else if (!r.ganhou && r.aposta >= 65) {
+        consider(72 + r.aposta, {
+          kind: "epic_defense",
+          icon: "🧱",
+          tag: "Muralha da Partida",
+          seat: r.apostador,
+          ronda: r.ronda,
+          aposta: r.aposta,
+          premio: r.premio,
+          total: r.total,
+          final: r.final,
+          carta: cardTxt,
+        });
+      } else {
+        consider(20 + r.premio * 8 + (r.ganhou ? 5 : 0), {
+          kind: "big_round",
+          icon: "⚡",
+          tag: "Ronda Decisiva",
+          seat: r.apostador,
+          ronda: r.ronda,
+          aposta: r.aposta,
+          premio: r.premio,
+          total: r.total,
+          final: r.final,
+          ganhou: r.ganhou,
+          carta: cardTxt,
+        });
+      }
+    }
+    return best;
+  }
+
   global.SuecaEngine = {
     NAIPES,
     SUIT_INFO,
@@ -923,6 +1022,7 @@
     sortHand,
     formatCardText,
     computeMatchAwards,
+    computeMatchHighlight,
     MatchController,
   };
 })(window);
