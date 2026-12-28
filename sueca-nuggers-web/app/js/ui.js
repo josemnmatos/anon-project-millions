@@ -263,10 +263,11 @@
     const rank = card[0];
     const suitCode = card[1];
     const suit = E.SUIT_INFO[suitCode];
-    const pts = E.VALOR[rank];
+    const pts = opts.goldenSeven ? 20 : E.VALOR[rank];
     const classes = ["pcard"];
     classes.push("suit-" + suitCode);
     if (opts.isTrump) classes.push("is-trump");
+    if (opts.goldenSeven) classes.push("golden-seven");
     if (opts.playable) classes.push("playable");
     if (opts.disabled) classes.push("disabled-card");
     if (opts.selectedDiscard) classes.push("selected-discard");
@@ -276,7 +277,7 @@
 
     let tagHtml = "";
     if (opts.selectedDiscard) {
-      tagHtml = T('<span class="pcard-tag discard">Descartar</span>');
+      tagHtml = opts.passTag ? T('<span class="pcard-tag discard">Passar</span>') : T('<span class="pcard-tag discard">Descartar</span>');
     } else if (opts.drawnNew) {
       tagHtml = T('<span class="pcard-tag drawn">Nova</span>');
     }
@@ -1025,14 +1026,15 @@
     $("monte-widget").classList.toggle("hidden", !showMonte);
     $("monte-count").textContent = T("Monte: ") + state.monteRemaining;
 
-    // 5. Painel Central (Auction / Trump / Exchange / Trick)
+    // 5. Painel Central (Pass / Auction / Trump / Exchange / Trick)
     $("panel-auction").classList.toggle("hidden", state.phase !== "AUCTION");
     $("panel-trump").classList.toggle("hidden", state.phase !== "TRUMP");
-    $("panel-exchange").classList.toggle("hidden", state.phase !== "EXCHANGE");
+    $("panel-exchange").classList.toggle("hidden", state.phase !== "EXCHANGE" && state.phase !== "PASS");
     const isTrickPhase = state.phase === "PLAY" || state.phase === "TRICK_END";
     $("panel-trick").classList.toggle("hidden", !isTrickPhase);
 
-    if (state.phase === "AUCTION") renderAuctionPanel(state);
+    if (state.phase === "PASS") renderPassPanel(state);
+    else if (state.phase === "AUCTION") renderAuctionPanel(state);
     else if (state.phase === "TRUMP") renderTrumpPanel(state);
     else if (state.phase === "EXCHANGE") renderExchangePanel(state);
     else if (isTrickPhase) renderTrickArena(state, rel);
@@ -1136,7 +1138,8 @@
     }
 
     if (playing) {
-      parts.push(T('<span class="contract-item">Vaza ') + state.trickNumber + "/10</span>");
+      const dblLast = state.trickNumber === 10 && state.arcadeMod && state.arcadeMod.id === "DOUBLE_LAST_TRICK";
+      parts.push('<span class="contract-item"' + (dblLast ? ' style="color:var(--gold-bright);font-weight:700"' : "") + ">" + (dblLast ? "⚡ " : "") + T("Vaza ") + state.trickNumber + "/10" + (dblLast ? " (2×)" : "") + "</span>");
       if (state.visibleTrickPoints !== null) {
         parts.push(T('<span class="contract-item" style="color:#7ef2ad">Pts vazas: <strong>') + state.visibleTrickPoints + "</strong></span>");
       }
@@ -1365,6 +1368,40 @@
     });
   }
 
+  // --- Painel de Passe à Direita (Modo Arcade) ---
+
+  function renderPassPanel(state) {
+    const panel = $("panel-exchange");
+    const me = state.viewerSeat;
+    if (state.isSpectator || !E.JOGADORES.includes(me)) {
+      panel.innerHTML =
+        '<div class="panel-title-row"><h3 class="panel-title">🔄 ' + T("Passe à Direita") + "</h3></div>" +
+        '<p class="pane-intro" style="text-align:center">' + T("Os jogadores estão a escolher 2 cartas para passar à direita...") + "</p>";
+      return;
+    }
+    const rightSeat = E.seguinte(me);
+    if (state.myPassDone) {
+      panel.innerHTML =
+        '<div class="panel-title-row"><h3 class="panel-title">🔄 ' + T("Passe à Direita") + '</h3><span class="pill-badge">✅ ' + T("Escolhido") + "</span></div>" +
+        '<p class="pane-intro" style="text-align:center">' + T("A aguardar que os outros jogadores escolham as 2 cartas...") + "</p>";
+      return;
+    }
+    const k = UI.selectedDiscards.size;
+    panel.innerHTML =
+      '<div class="panel-title-row"><h3 class="panel-title">🔄 ' + T("Passe à Direita") + '</h3><span class="pill-badge">' + k + "/2</span></div>" +
+      '<p class="pane-intro" style="font-size:0.82rem">' + T("Toca em 2 cartas da tua mão para passar a ") + "<strong>" + styledSeat(state, rightSeat, { short: true, compact: true }) + "</strong>.</p>" +
+      '<div class="auction-cta-row">' +
+        '<button type="button" class="btn-primary" id="btn-confirm-pass"' + (k !== 2 ? " disabled" : "") + ">" + T("Passar 2 cartas →") + "</button>" +
+      "</div>";
+
+    $("btn-confirm-pass").addEventListener("click", () => {
+      if (UI.selectedDiscards.size !== 2) return;
+      const list = Array.from(UI.selectedDiscards);
+      UI.selectedDiscards.clear();
+      sendGuardedAction({ kind: "PASS_CARDS", cards: list });
+    });
+  }
+
   // --- Painel de Trocas ---
 
   function renderExchangePanel(state) {
@@ -1416,6 +1453,7 @@
       if (!slot) continue;
       slot.innerHTML = buildCardHtml(play.card, {
         isTrump: play.card[1] === state.trump,
+        goldenSeven: !!(state.arcadeMod && state.arcadeMod.id === "GOLDEN_SEVEN" && state.trump && play.card === "7" + state.trump),
         trickCard: true,
         enterFrom: UI.shownTrickCards.has(play.card) ? null : sideOf[play.seat],
         winnerGlow: winnerSeat === play.seat,
@@ -1488,6 +1526,8 @@
     const cards = state.myHand || [];
     const isMyPlayTurn = state.phase === "PLAY" && state.currentTurn === state.viewerSeat;
     const isMyExchange = state.phase === "EXCHANGE" && state.apostador === state.viewerSeat;
+    const isMyPass = state.phase === "PASS" && !state.isSpectator && !state.myPassDone;
+    const isGoldenSevenMod = !!(state.arcadeMod && state.arcadeMod.id === "GOLDEN_SEVEN");
     const legalSet = new Set(state.legalCards || []);
     const drawnSet = new Set(state.myDrawnCards || []);
 
@@ -1522,7 +1562,7 @@
     tray.classList.toggle("two-rows", useTwoRows);
 
     const key = JSON.stringify([
-      cards, isMyPlayTurn, isMyExchange, state.legalCards, state.myDrawnCards, state.trump,
+      cards, isMyPlayTurn, isMyExchange, isMyPass, isGoldenSevenMod, state.legalCards, state.myDrawnCards, state.trump,
       Array.from(UI.selectedDiscards), w, state.roundNumber,
     ]);
     if (key === UI.handKey && tray.childElementCount === cards.length) return;
@@ -1537,13 +1577,15 @@
     tray.style.setProperty("--overlap", overlap + "px");
 
     tray.innerHTML = cards.map((card) => {
-      const canClick = isMyExchange || (isMyPlayTurn && legalSet.has(card));
+      const canClick = isMyPass || isMyExchange || (isMyPlayTurn && legalSet.has(card));
       const disabled = isMyPlayTurn && !legalSet.has(card);
       return buildCardHtml(card, {
         isTrump: state.trump && card[1] === state.trump,
+        goldenSeven: isGoldenSevenMod && state.trump && card === "7" + state.trump,
         playable: canClick,
         disabled,
-        selectedDiscard: isMyExchange && UI.selectedDiscards.has(card),
+        selectedDiscard: (isMyExchange || isMyPass) && UI.selectedDiscards.has(card),
+        passTag: isMyPass,
         drawnNew: drawnSet.has(card),
       });
     }).join("");
@@ -1567,7 +1609,20 @@
     tray.querySelectorAll(".pcard.playable").forEach((el) => {
       const card = el.dataset.card;
       const handler = () => {
-        if (isMyExchange) {
+        if (isMyPass) {
+          SFX.select(!UI.selectedDiscards.has(card));
+          if (UI.selectedDiscards.has(card)) {
+            UI.selectedDiscards.delete(card);
+          } else {
+            if (UI.selectedDiscards.size >= 2) {
+              showToast(T("Escolhe exatamente 2 cartas para passar."), true);
+              return;
+            }
+            UI.selectedDiscards.add(card);
+          }
+          renderPassPanel(state);
+          renderMyHand(state);
+        } else if (isMyExchange) {
           SFX.select(!UI.selectedDiscards.has(card));
           if (UI.selectedDiscards.has(card)) {
             UI.selectedDiscards.delete(card);
@@ -2258,7 +2313,8 @@
       document.body.classList.add("quake");
       countUpFinal(res);
       const iWon = state.winners.includes(state.viewerSeat);
-      UI.packTimers.push(setTimeout(() => SFX.verdict(res.ganhou, isBullseye), 650));
+      const isUnluckyFail = res.tipo === "Unlucky" && !res.ganhou;
+      UI.packTimers.push(setTimeout(() => SFX.verdict(res.ganhou, isBullseye, isUnluckyFail), 650));
       if (isMatchEnd) UI.packTimers.push(setTimeout(() => SFX.matchEnd(iWon), 2700));
       if (detailsEl) detailsEl.classList.remove("pending");
       global.SuecaConta.announce();

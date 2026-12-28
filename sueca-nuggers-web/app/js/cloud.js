@@ -223,6 +223,12 @@
     if (Number.isFinite(acc.eloPractice)) {
       out.eloPractice = Math.max(100, Math.min(4000, Math.round(acc.eloPractice)));
     }
+    if (Number.isFinite(acc.eloPeakOnline)) {
+      out.eloPeakOnline = Math.max(100, Math.min(4000, Math.round(acc.eloPeakOnline)));
+    }
+    if (Number.isFinite(acc.eloPeakPractice)) {
+      out.eloPeakPractice = Math.max(100, Math.min(4000, Math.round(acc.eloPeakPractice)));
+    }
     return out;
   }
 
@@ -329,17 +335,22 @@
       o.metric === "elo_online" || o.metric === "elo_practice" || o.metric === "win_rate" || o.metric === "total_points"
         ? o.metric
         : "wins";
+    const onlyOnline = o.filterMode === "online";
     const orderParam =
       metric === "elo_online"
-        ? "elo_online.desc,wins.desc,win_rate.desc"
+        ? "elo_online.desc,online_wins.desc,wins.desc"
         : metric === "elo_practice"
         ? "elo_practice.desc,wins.desc,win_rate.desc"
         : metric === "win_rate"
-        ? "win_rate.desc,matches_played.desc,wins.desc"
+        ? (onlyOnline ? "online_win_rate.desc,online_played.desc,online_wins.desc" : "win_rate.desc,matches_played.desc,wins.desc")
         : metric === "total_points"
-        ? "total_points.desc,wins.desc,win_rate.desc"
-        : "wins.desc,win_rate.desc,total_points.desc";
-    const select = "display_name,username_key,is_dev,name_color,title,code_hash,matches_played,wins,total_points,win_rate,elo_online,elo_practice,updated_at";
+        ? (onlyOnline ? "online_points.desc,online_wins.desc,online_win_rate.desc" : "total_points.desc,wins.desc,win_rate.desc")
+        : (onlyOnline ? "online_wins.desc,online_win_rate.desc,online_points.desc" : "wins.desc,win_rate.desc,total_points.desc");
+    const select =
+      "display_name,username_key,is_dev,name_color,title,code_hash," +
+      "matches_played,wins,total_points,win_rate," +
+      "online_played,online_wins,online_points,online_win_rate," +
+      "elo_online,elo_practice,elo_peak_online,elo_peak_practice,unlocked_ids,updated_at";
     let qs = "select=" + select + "&order=" + orderParam + "&limit=100";
 
     if (o.scope === "friends") {

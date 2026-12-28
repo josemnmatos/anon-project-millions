@@ -85,6 +85,8 @@
     nugger: false, // verso e fala secretos desbloqueados
     fourColors: false,
     crt: true,
+    memeSfx: true,
+    turnVibrate: true,
     music: 0.5,
     sfx: 0.8,
     track: "noite",

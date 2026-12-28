@@ -689,34 +689,35 @@
         }
       });
 
-      test("test_modo_arcade_todos_os_7_modificadores", () => {
-        assertEq(E.ARCADE_MODS.length, 7, "7 modificadores arcade");
+      test("test_modo_arcade_todos_os_10_modificadores", () => {
+        assertEq(E.ARCADE_MODS.length, 10, "10 modificadores arcade");
         const findMod = (id) => E.ARCADE_MODS.find((m) => m.id === id);
+        const mkMod = (id) => {
+          const m = new E.MatchController({ arcade: true });
+          m.startMatch();
+          m.arcadeMod = findMod(id);
+          m.phase = "AUCTION";
+          m.currentTurn = m.opener;
+          m.trump = null;
+          return m;
+        };
 
         // 1. BLIND_TRUMP: salta fase TRUMP após leilão
-        let mc = new E.MatchController({ arcade: true });
-        mc.startMatch();
-        mc.arcadeMod = findMod("BLIND_TRUMP");
+        let mc = mkMod("BLIND_TRUMP");
         mc.trump = "O";
         for (let i = 0; i < 3; i++) mc.applyBid(mc.currentTurn, null);
         assertEq(mc.phase, "EXCHANGE", "BLIND_TRUMP salta TRUMP direto para EXCHANGE");
         assertEq(mc.trump, "O", "trunfo fixo mantido");
 
         // 2. NO_EXCHANGE: salta fase EXCHANGE após TRUMP
-        mc = new E.MatchController({ arcade: true });
-        mc.startMatch();
-        mc.arcadeMod = findMod("NO_EXCHANGE");
-        mc.trump = null;
+        mc = mkMod("NO_EXCHANGE");
         for (let i = 0; i < 3; i++) mc.applyBid(mc.currentTurn, null);
         assertEq(mc.phase, "TRUMP");
         mc.applyTrump(mc.apostador, "E");
         assertEq(mc.phase, "PLAY", "NO_EXCHANGE salta EXCHANGE direto para PLAY");
 
         // 3. HIGH_STAKES: mínimo de abertura é 55 e dealer forçado fica a 55
-        mc = new E.MatchController({ arcade: true });
-        mc.startMatch();
-        mc.arcadeMod = findMod("HIGH_STAKES");
-        mc.trump = null;
+        mc = mkMod("HIGH_STAKES");
         assertEq(mc.getOpeningMinBid(), 55, "mínimo 55 em HIGH_STAKES");
         let rec50 = false;
         try { mc.applyBid(mc.currentTurn, 50); } catch (_) { rec50 = true; }
@@ -725,25 +726,19 @@
         assertEq(mc.aposta, 55, "dealer forçado joga a 55");
 
         // 4. DOUBLE_PRIZE: prémio base a dobrar
-        mc = new E.MatchController({ arcade: true });
-        mc.startMatch();
-        mc.arcadeMod = findMod("DOUBLE_PRIZE");
+        mc = mkMod("DOUBLE_PRIZE");
         Object.assign(mc, { phase: "TRICK_END", trickNumber: 10, apostador: "A", aposta: 55, trump: "C", apostadorPoints: 65, monte: ["2C"], exchangeCount: 0 });
         mc.advanceAfterTrick();
         assertEq(mc.scores.A, 4, "DOUBLE_PRIZE: 55 (2 pts) * 2 = 4 pts");
 
         // 5. BULLSEYE_HUNT: bullseye dá +3 extra
-        mc = new E.MatchController({ arcade: true });
-        mc.startMatch();
-        mc.arcadeMod = findMod("BULLSEYE_HUNT");
+        mc = mkMod("BULLSEYE_HUNT");
         Object.assign(mc, { phase: "TRICK_END", trickNumber: 10, apostador: "A", aposta: 55, trump: "C", apostadorPoints: 55, monte: ["2C"], exchangeCount: 0 });
         mc.advanceAfterTrick();
         assertEq(mc.scores.A, 5, "BULLSEYE_HUNT: 55 (2 pts) + 3 = 5 pts");
 
         // 6. DOUBLE_MONTE: vira 2 cartas do monte e soma valores
-        mc = new E.MatchController({ arcade: true });
-        mc.startMatch();
-        mc.arcadeMod = findMod("DOUBLE_MONTE");
+        mc = mkMod("DOUBLE_MONTE");
         Object.assign(mc, { phase: "TRICK_END", trickNumber: 10, apostador: "A", aposta: 65, trump: "C", apostadorPoints: 45, monte: ["AC", "7E", "2P"], exchangeCount: 0 });
         mc.advanceAfterTrick();
         assertEq(mc.resolution.topo, "AC", "1ª carta do monte");
@@ -753,10 +748,7 @@
         assertEq(mc.resolution.ganhou, true);
 
         // 7. NO_TRUMP: salta TRUMP com trump=null, bots jogam 10 vazas sem erro, cumprir dá +1 pt extra
-        mc = new E.MatchController({ arcade: true });
-        mc.startMatch();
-        mc.arcadeMod = findMod("NO_TRUMP");
-        mc.trump = null;
+        mc = mkMod("NO_TRUMP");
         for (let i = 0; i < 3; i++) mc.applyBid(mc.currentTurn, null);
         assertEq([mc.phase, mc.trump], ["EXCHANGE", null], "NO_TRUMP salta TRUMP e fica trump=null");
         mc.applyExchange(mc.apostador, B.decideExchange("HA-B", mc.hands[mc.apostador], null));
@@ -771,12 +763,43 @@
         assert(revNoTr && revNoTr.performanceScore >= 0, "revisão aceita trunfo=null sem erro");
 
         // Verificar bónus +1 pt só quando o apostador cumpre em NO_TRUMP
-        mc = new E.MatchController({ arcade: true });
-        mc.startMatch();
-        mc.arcadeMod = findMod("NO_TRUMP");
+        mc = mkMod("NO_TRUMP");
         Object.assign(mc, { phase: "TRICK_END", trickNumber: 10, apostador: "A", aposta: 55, trump: null, apostadorPoints: 70, monte: ["2C"], exchangeCount: 0 });
         mc.advanceAfterTrick();
         assertEq(mc.scores.A, 3, "NO_TRUMP: 55 (2 pts) + 1 extra = 3 pts");
+
+        // 8. PASS_RIGHT: passa 2 cartas à direita antes do leilão
+        mc = mkMod("PASS_RIGHT");
+        mc.phase = "PASS";
+        mc.currentTurn = null;
+        const pA = mc.hands.A.slice(0, 2);
+        const pB = mc.hands.B.slice(0, 2);
+        const pC = mc.hands.C.slice(0, 2);
+        mc.applyPass("A", pA);
+        mc.applyPass("B", pB);
+        assertEq(mc.phase, "PASS", "espera pelo 3º jogador");
+        mc.applyPass("C", pC);
+        assertEq(mc.phase, "AUCTION", "PASS_RIGHT avança para AUCTION após os 3 passarem");
+        assert(pA.every((c) => mc.hands.B.includes(c)), "cartas de A chegaram a B (direita)");
+        assert(pB.every((c) => mc.hands.C.includes(c)), "cartas de B chegaram a C (direita)");
+        assert(pC.every((c) => mc.hands.A.includes(c)), "cartas de C chegaram a A (direita)");
+
+        // 9. GOLDEN_SEVEN: 7 de trunfo vale 20 pontos em vez de 10
+        assertEq(E.cardPoints("7C", "C", findMod("GOLDEN_SEVEN")), 20, "7 de trunfo vale 20 em GOLDEN_SEVEN");
+        assertEq(E.cardPoints("7E", "C", findMod("GOLDEN_SEVEN")), 10, "7 de outro naipe continua a valer 10");
+
+        // 10. DOUBLE_LAST_TRICK: 10ª vaza vale o dobro
+        mc = mkMod("DOUBLE_LAST_TRICK");
+        mc.phase = "PLAY";
+        mc.trickNumber = 10;
+        mc.apostador = "A";
+        mc.trump = "C";
+        mc.currentTurn = "A";
+        mc.hands = { A: ["AC"], B: ["7C"], C: ["2C"] };
+        mc.applyPlay("A", "AC");
+        mc.applyPlay("B", "7C");
+        const r10 = mc.applyPlay("C", "2C");
+        assertEq(r10.value, 42, "10ª vaza em DOUBLE_LAST_TRICK: (11 + 10 + 0) * 2 = 42 pts");
       });
 
       test("test_espectador_e_fila_rei_da_mesa", () => {

@@ -124,7 +124,13 @@
       choiceRow(T("Música"), "track", A.TRACKS) +
       volumeRow("music", T("Volume da música")) +
       volumeRow("sfx", T("Volume dos efeitos")) +
-      T('<button type="button" class="btn-secondary" id="btn-test-lucky">Ouvir a Lucky Card</button>');
+      toggleRow("memeSfx", T("Sons de meme (Bullseye / Unlucky)"), T("Airhorn no Bullseye e trompete triste quando a Unlucky Card trai")) +
+      toggleRow("turnVibrate", T("Alerta e vibração na tua vez"), T("Toque mais nítido + vibração curta no telemóvel quando chega o teu turno")) +
+      '<div class="opt-row" style="margin-top:6px">' +
+        T('<button type="button" class="btn-secondary" id="btn-test-lucky">Ouvir a Lucky Card</button>') +
+        T('<button type="button" class="btn-secondary" id="btn-test-airhorn">📣 Airhorn</button>') +
+        T('<button type="button" class="btn-secondary" id="btn-test-trombone">🎺 Trompete Triste</button>') +
+      "</div>";
   }
 
   function open() {
@@ -209,6 +215,10 @@
       } else if (e.target.id === "btn-test-lucky") {
         A.sfx.slam();
         setTimeout(() => A.sfx.verdict(true, false), 350);
+      } else if (e.target.id === "btn-test-airhorn") {
+        A.sfx.airhorn();
+      } else if (e.target.id === "btn-test-trombone") {
+        A.sfx.sadTrombone();
       }
     });
     body.addEventListener("input", (e) => {

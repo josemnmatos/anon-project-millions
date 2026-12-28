@@ -2204,7 +2204,9 @@
     _handleAction(seat, action) {
       if (!this.match || !action) return;
       try {
-        if (action.kind === "BID") {
+        if (action.kind === "PASS_CARDS") {
+          this.match.applyPass(seat, action.cards || []);
+        } else if (action.kind === "BID") {
           this.match.applyBid(seat, action.bid);
         } else if (action.kind === "PASS") {
           this.match.applyBid(seat, null);
@@ -2275,6 +2277,17 @@
         this._after(12000, () => {
           if (this.match && this.match.phase === "ROUND_END" && this.match.roundNumber === round && this._botPlays("A")) this._handleAction("A", { kind: "NEXT_ROUND" });
         });
+        return;
+      }
+      if (phase === "PASS") {
+        for (const s of E.JOGADORES) {
+          if (this._botPlays(s) && (!this.match.passSelections || !this.match.passSelections[s])) {
+            this._after(280, () => {
+              if (!this.match || this.match.phase !== "PASS" || !this._botPlays(s) || (this.match.passSelections && this.match.passSelections[s])) return;
+              this._handleAction(s, { kind: "PASS_CARDS", cards: E.pickBotPassCards(this.match.hands[s]) });
+            });
+          }
+        }
         return;
       }
       if (phase !== "AUCTION" && phase !== "TRUMP" && phase !== "EXCHANGE" && phase !== "PLAY") {

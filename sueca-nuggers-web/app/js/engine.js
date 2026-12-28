@@ -35,14 +35,39 @@
   const META = 10; // pontos para ganhar a partida (o modo rápido usa 5)
 
   const ARCADE_MODS = [
-    { id: "BLIND_TRUMP",   icon: "🎴", name: "Trunfo Revelado",      desc: "O trunfo é sorteado antes do leilão — todos já sabem qual é!" },
-    { id: "NO_EXCHANGE",   icon: "🔒", name: "Mão Fechada",          desc: "0 trocas no monte nesta ronda — jogas com as 10 cartas iniciais!" },
-    { id: "DOUBLE_PRIZE",  icon: "💥", name: "Dobro ou Nada (2×)",   desc: "Os pontos de partida desta ronda valem o dobro no marcador!" },
-    { id: "DOUBLE_MONTE",  icon: "🍀", name: "Monte Duplo (2 Cartas)", desc: "Sem Bullseye, viram-se 2 cartas do monte em vez de 1!" },
-    { id: "BULLSEYE_HUNT", icon: "🎯", name: "Caça ao Bullseye (+3)", desc: "Acertar em cheio (T = B) dá +3 pontos extra no marcador!" },
-    { id: "HIGH_STAKES",   icon: "🔥", name: "Aposta Mínima 55",     desc: "Ninguém pode abrir abaixo de 55 (mínimo 2 pontos em jogo)!" },
-    { id: "NO_TRUMP",      icon: "🚫", name: "Sem Trunfo (+1 pt)",   desc: "Não há trunfo — só manda o naipe de saída! Cumprir dá +1 pt extra." },
+    { id: "BLIND_TRUMP",       icon: "🎴", name: "Trunfo Revelado",        desc: "O trunfo é sorteado antes do leilão — todos já sabem qual é!" },
+    { id: "NO_EXCHANGE",       icon: "🔒", name: "Mão Fechada",            desc: "0 trocas no monte nesta ronda — jogas com as 10 cartas iniciais!" },
+    { id: "DOUBLE_PRIZE",      icon: "💥", name: "Dobro ou Nada (2×)",     desc: "Os pontos de partida desta ronda valem o dobro no marcador!" },
+    { id: "DOUBLE_MONTE",      icon: "🍀", name: "Monte Duplo (2 Cartas)", desc: "Sem Bullseye, viram-se 2 cartas do monte em vez de 1!" },
+    { id: "BULLSEYE_HUNT",     icon: "🎯", name: "Caça ao Bullseye (+3)",  desc: "Acertar em cheio (T = B) dá +3 pontos extra no marcador!" },
+    { id: "HIGH_STAKES",       icon: "🔥", name: "Aposta Mínima 55",       desc: "Ninguém pode abrir abaixo de 55 (mínimo 2 pontos em jogo)!" },
+    { id: "NO_TRUMP",          icon: "🚫", name: "Sem Trunfo (+1 pt)",     desc: "Não há trunfo — só manda o naipe de saída! Cumprir dá +1 pt extra." },
+    { id: "PASS_RIGHT",        icon: "🔄", name: "Passe à Direita",        desc: "Antes do leilão, cada jogador passa 2 cartas da mão para quem está à sua direita!" },
+    { id: "GOLDEN_SEVEN",      icon: "🪙", name: "Bisca Dourada (20 pts)", desc: "O 7 de trunfo vale 20 pontos em vez de 10 (nas vazas e no monte)!" },
+    { id: "DOUBLE_LAST_TRICK", icon: "⚡", name: "Última Vaza a Dobrar",   desc: "Os pontos da 10.ª e última vaza contam a dobrar!" },
   ];
+
+  function cardPoints(card, trump, arcadeMod) {
+    if (!card) return 0;
+    if (arcadeMod && arcadeMod.id === "GOLDEN_SEVEN" && trump && card === "7" + trump) return 20;
+    return VALOR[card[0]] || 0;
+  }
+
+  /** Escolha inteligente de 2 cartas para um bot passar à direita no modificador Passe à Direita. */
+  function pickBotPassCards(hand) {
+    const suitCount = { C: 0, E: 0, O: 0, P: 0 };
+    for (const c of hand) suitCount[c[1]] += 1;
+    return hand
+      .slice()
+      .sort((a, b) => {
+        const va = VALOR[a[0]];
+        const vb = VALOR[b[0]];
+        if (va !== vb) return va - vb; // passar cartas de menor valor primeiro
+        if (suitCount[a[1]] !== suitCount[b[1]]) return suitCount[a[1]] - suitCount[b[1]]; // encurtar naipes curtos
+        return PESO[a] - PESO[b];
+      })
+      .slice(0, 2);
+  }
 
   function seguinte(j) {
     return j === "A" ? "B" : j === "B" ? "C" : "A";
@@ -246,6 +271,8 @@
       this.resolution = null;
       this.scoresBeforeRound = null;
       this.arcadeMod = null;
+      this.passSelections = { A: null, B: null, C: null };
+      this.passReceived = { A: [], B: [], C: [] };
       this.bannerEvent = null;
     }
 
@@ -287,10 +314,15 @@
         this.arcadeMod = null;
       }
 
-      // O distribuidor abre o leilão; como roda a cada ronda, quem começa também muda
+      // O distribuidor abre o leilão; no modificador Passe à Direita há primeiro a fase de passar 2 cartas
       this.opener = this.dealer;
-      this.currentTurn = this.opener;
-      this.phase = "AUCTION";
+      if (this.arcadeMod && this.arcadeMod.id === "PASS_RIGHT") {
+        this.phase = "PASS";
+        this.currentTurn = null;
+      } else {
+        this.currentTurn = this.opener;
+        this.phase = "AUCTION";
+      }
       this.bannerEvent = {
         type: "ROUND_START",
         round: this.roundNumber,
@@ -298,6 +330,38 @@
         opener: this.opener,
         arcadeMod: this.arcadeMod,
       };
+    }
+
+    applyPass(seat, cards) {
+      if (this.phase !== "PASS") throw new Error("Não estamos na fase de passar cartas.");
+      if (!JOGADORES.includes(seat)) throw new Error("Cadeira inválida.");
+      if (this.passSelections[seat]) return;
+      const list = Array.isArray(cards) ? cards.slice() : [];
+      if (list.length !== 2 || list[0] === list[1]) {
+        throw new Error("Escolhe exatamente 2 cartas diferentes para passar.");
+      }
+      const hand = this.hands[seat];
+      for (const c of list) {
+        if (!hand.includes(c)) throw new Error("Carta inválida para passar: " + c);
+      }
+      this.passSelections[seat] = list;
+
+      if (JOGADORES.every((s) => Array.isArray(this.passSelections[s]))) {
+        for (const s of JOGADORES) {
+          const out = new Set(this.passSelections[s]);
+          this.hands[s] = this.hands[s].filter((c) => !out.has(c));
+        }
+        for (const s of JOGADORES) {
+          const to = seguinte(s);
+          this.hands[to].push(...this.passSelections[s]);
+          this.passReceived[to] = this.passSelections[s].slice();
+        }
+        for (const s of JOGADORES) {
+          this.initialHands[s] = this.hands[s].slice();
+        }
+        this.phase = "AUCTION";
+        this.currentTurn = this.opener;
+      }
     }
 
     getOpeningMinBid() {
@@ -512,7 +576,10 @@
 
       // Vaza completa
       const winner = ganhar(this.currentTrick, this.trump);
-      const value = this.currentTrick.reduce((acc, p) => acc + VALOR[p.card[0]], 0);
+      const rawValue = this.currentTrick.reduce((acc, p) => acc + cardPoints(p.card, this.trump, this.arcadeMod), 0);
+      const value = (this.trickNumber === 10 && this.arcadeMod && this.arcadeMod.id === "DOUBLE_LAST_TRICK")
+        ? rawValue * 2
+        : rawValue;
       if (winner === this.apostador) {
         this.apostadorPoints += value;
       }
@@ -560,8 +627,8 @@
       if (t === b) {
         res = { tipo: "Bullseye", final: t, ganhou: true, v: 0 };
       } else {
-        const v1 = VALOR[topo[0]];
-        const v2 = topo2 ? VALOR[topo2[0]] : 0;
+        const v1 = cardPoints(topo, this.trump, this.arcadeMod);
+        const v2 = topo2 ? cardPoints(topo2, this.trump, this.arcadeMod) : 0;
         const vTot = v1 + v2;
         const f = t < b ? t + vTot : t - vTot;
         res = { tipo: t < b ? "Lucky" : "Unlucky", final: f, ganhou: f >= b, v: vTot, v1, v2 };
@@ -747,7 +814,15 @@
         myDrawnCards:
           viewerSeat === this.apostador && this.trickNumber <= 1 && this.phase === "PLAY"
             ? this.drawnCards.slice()
-            : [],
+            : (this.phase === "AUCTION" && viewerSeat && this.passReceived && this.passReceived[viewerSeat]
+                ? this.passReceived[viewerSeat].slice()
+                : []),
+        passDone: {
+          A: !!(this.passSelections && this.passSelections.A),
+          B: !!(this.passSelections && this.passSelections.B),
+          C: !!(this.passSelections && this.passSelections.C),
+        },
+        myPassDone: !!(viewerSeat && this.passSelections && this.passSelections[viewerSeat]),
         handCounts,
         trickNumber: this.trickNumber,
         currentTrick: this.currentTrick.slice(),
@@ -1010,6 +1085,8 @@
     DESEMPATES,
     META,
     ARCADE_MODS,
+    cardPoints,
+    pickBotPassCards,
     seguinte,
     anterior,
     premio,

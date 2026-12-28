@@ -136,8 +136,40 @@
       [0, 4, 7, 12].forEach((s, i) => n(0.05 + i * 0.06, hz(62 + s), 0.2, "square", 0.08));
     }),
     myTurn: effect((n) => {
-      n(0, hz(76), 0.08, "square", 0.07);
-      n(0.09, hz(81), 0.16, "square", 0.07);
+      n(0, hz(76), 0.08, "square", 0.08);
+      n(0.085, hz(81), 0.09, "square", 0.08);
+      n(0.17, hz(88), 0.16, "square", 0.075);
+      if (prefs.turnVibrate && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        try { navigator.vibrate([45, 35, 55]); } catch (_) {}
+      }
+    }),
+    airhorn: effect((n, z) => {
+      // Airhorn de estádio estilo meme (da-da-da-DAAA!) para Bullseye!
+      const blast = (at, dur) => {
+        [65, 69, 72, 77].forEach((m, idx) => {
+          const detune = (idx % 2 ? 1.006 : 0.994);
+          n(at, hz(m) * detune, dur, "sawtooth", 0.11, hz(m) * detune * 1.01);
+        });
+        z(at, Math.min(0.06, dur), 0.14, "bandpass", 2400, 1800);
+      };
+      blast(0, 0.11);
+      blast(0.14, 0.11);
+      blast(0.28, 0.11);
+      blast(0.42, 0.58);
+    }),
+    sadTrombone: effect((n) => {
+      // Trompete triste clássico ("Wah - Wah - Wah - Waaah!") para traição da Unlucky Card!
+      const notes = [
+        [0, 62, 0.28, 61.5],
+        [0.32, 61, 0.28, 60.5],
+        [0.64, 60, 0.28, 59.5],
+        [0.96, 59, 0.95, 55.2],
+      ];
+      notes.forEach(([t, m, dur, endM], idx) => {
+        n(t, hz(m), dur, "sawtooth", 0.17, hz(endM));
+        n(t, hz(m - 12), dur, "triangle", 0.15, hz(endM - 12));
+        if (idx === 3) n(t + 0.12, hz(m) * 1.008, dur - 0.12, "sawtooth", 0.09, hz(endM) * 0.985);
+      });
     }),
     trickWon: effect((n) => {
       [72, 76, 79, 84].forEach((m, i) => n(i * 0.05, hz(m), 0.12, "square", 0.07));
@@ -197,21 +229,49 @@
       n(0, 75, 0.35, "square", 0.16, 28);
     }),
     tick: effect((n, z, step) => n(0, hz(72 + step), 0.05, "square", 0.08)),
-    verdict: effect((n, z, won, bullseye) => {
+    verdict: effect((n, z, won, bullseye, unluckyFail) => {
       if (won) {
+        if (bullseye && prefs.memeSfx !== false) {
+          // Fanfarra airhorn épica no Bullseye!
+          const blast = (at, dur) => {
+            [65, 69, 72, 77].forEach((m, idx) => {
+              const det = idx % 2 ? 1.006 : 0.994;
+              n(at, hz(m) * det, dur, "sawtooth", 0.1, hz(m) * det * 1.01);
+            });
+          };
+          blast(0, 0.1);
+          blast(0.13, 0.1);
+          blast(0.26, 0.1);
+          blast(0.39, 0.45);
+        }
         // Escadinha de vitória e chuva de moedas
+        const offset = bullseye && prefs.memeSfx !== false ? 0.48 : 0;
         const run = bullseye ? [60, 64, 67, 72, 76, 79, 84, 88] : [60, 64, 67, 72, 76, 79];
         run.forEach((m, i) => {
-          n(i * 0.065, hz(m), 0.14, "square", 0.09);
-          n(i * 0.065, hz(m - 12), 0.14, "triangle", 0.12);
+          n(offset + i * 0.065, hz(m), 0.14, "square", 0.09);
+          n(offset + i * 0.065, hz(m - 12), 0.14, "triangle", 0.12);
         });
-        const end = run.length * 0.065;
+        const end = offset + run.length * 0.065;
         [72, 76, 79, 84].forEach((m) => n(end, hz(m), 0.75, "square", 0.05));
         n(end, hz(48), 0.7, "triangle", 0.25);
         for (let i = 0; i < (bullseye ? 22 : 13); i++) {
           const t = end + 0.12 + i * 0.055 + Math.random() * 0.02;
           n(t, 1300 + Math.random() * 1300, 0.07, "square", 0.028, 2800);
         }
+      } else if (unluckyFail && prefs.memeSfx !== false) {
+        // Trompete triste ("Wah-Wah-Wah-Waaah!") quando a Unlucky Card trai!
+        const notes = [
+          [0, 62, 0.28, 61.5],
+          [0.32, 61, 0.28, 60.5],
+          [0.64, 60, 0.28, 59.5],
+          [0.96, 59, 0.95, 55.2],
+        ];
+        notes.forEach(([t, m, dur, endM], idx) => {
+          n(t, hz(m), dur, "sawtooth", 0.17, hz(endM));
+          n(t, hz(m - 12), dur, "triangle", 0.15, hz(endM - 12));
+          if (idx === 3) n(t + 0.12, hz(m) * 1.008, dur - 0.12, "sawtooth", 0.09, hz(endM) * 0.985);
+        });
+        n(0.96, 95, 0.7, "sine", 0.5, 34);
       } else {
         // Descida triste, com um baque no fim
         [67, 66, 65, 64].forEach((m, i) => n(i * 0.2, hz(m - 7), i === 3 ? 0.8 : 0.2, "sawtooth", 0.2, hz(m - (i === 3 ? 12 : 7.6))));

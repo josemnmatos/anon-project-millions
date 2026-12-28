@@ -32,6 +32,7 @@
   let syncTimer = null;
   let syncInFlight = false;
   let filter = "tudo"; // tudo | online | treino
+  let eloChartMode = "online"; // online | practice
   let h2hFilter = "humans"; // humans | all
   let tab = "stats"; // stats | h2h | conquistas | amigos
   let invited = {}; // código do amigo -> hora do último convite
@@ -143,34 +144,52 @@
     };
   }
 
-  /** Calcula ELO inicial a partir do histórico antigo para contas criadas antes da v33. */
+  /** Reconstrói a série histórica de ELO (estilo Chess.com) para o gráfico e calcula o recorde máximo. */
+  function buildEloSeries(acc, kind) {
+    const isOnlineBucket = kind === "online";
+    const pts = [ELO_START];
+    let cur = ELO_START;
+    let count = 0;
+    for (const m of (acc && acc.matches) || []) {
+      const hasHuman = !!(m.online && Array.isArray(m.rivals) && m.rivals.some((r) => !BOT_TAG_RE.test(r.name || "")));
+      const matchIsOnline = m.eloKind ? m.eloKind === "online" : hasHuman;
+      if (matchIsOnline !== isOnlineBucket) continue;
+      if (Number.isFinite(m.eloAfter)) {
+        cur = m.eloAfter;
+      } else {
+        const maxRival = Math.max(0, ...(m.rivals || []).map((r) => r.score || 0));
+        const rivals = (m.rivals || []).map((r) => ({
+          elo: BOT_TAG_RE.test(r.name || "") ? inferBotElo(r.name) : ELO_START,
+          score: r.score || 0,
+          won: !m.won && (r.score || 0) === maxRival && maxRival > (m.score || 0),
+        }));
+        cur = computeEloDelta({ myElo: cur, rivals, myScore: m.score, won: m.won, fast: m.fast, matchesInBucket: count }).after;
+      }
+      pts.push(cur);
+      count += 1;
+    }
+    const storedCur = isOnlineBucket ? acc && acc.eloOnline : acc && acc.eloPractice;
+    if (Number.isFinite(storedCur) && pts[pts.length - 1] !== storedCur) {
+      pts[pts.length - 1] = storedCur;
+    }
+    const peak = Math.max(...pts, Number.isFinite(isOnlineBucket ? acc && acc.eloPeakOnline : acc && acc.eloPeakPractice) ? (isOnlineBucket ? acc.eloPeakOnline : acc.eloPeakPractice) : ELO_START);
+    return { pts, peak, current: pts[pts.length - 1] };
+  }
+
+  /** Calcula ELO inicial e picos a partir do histórico antigo para contas criadas antes da v33/v35. */
   function ensureElos(acc) {
     if (!acc) return acc;
-    if (Number.isFinite(acc.eloOnline) && Number.isFinite(acc.eloPractice)) return acc;
-    let eloOn = ELO_START;
-    let eloPr = ELO_START;
-    let nOn = 0;
-    let nPr = 0;
-    for (const m of acc.matches || []) {
-      const hasHuman = !!(m.online && Array.isArray(m.rivals) && m.rivals.some((r) => !BOT_TAG_RE.test(r.name || "")));
-      const maxRival = Math.max(0, ...(m.rivals || []).map((r) => r.score || 0));
-      const rivals = (m.rivals || []).map((r) => ({
-        elo: BOT_TAG_RE.test(r.name || "") ? inferBotElo(r.name) : ELO_START,
-        score: r.score || 0,
-        won: !m.won && (r.score || 0) === maxRival && maxRival > (m.score || 0),
-      }));
-      if (hasHuman) {
-        const res = computeEloDelta({ myElo: eloOn, rivals, myScore: m.score, won: m.won, fast: m.fast, matchesInBucket: nOn });
-        eloOn = res.after;
-        nOn += 1;
-      } else {
-        const res = computeEloDelta({ myElo: eloPr, rivals, myScore: m.score, won: m.won, fast: m.fast, matchesInBucket: nPr });
-        eloPr = res.after;
-        nPr += 1;
-      }
+    if (!Number.isFinite(acc.eloOnline) || !Number.isFinite(acc.eloPractice)) {
+      const sOn = buildEloSeries(acc, "online");
+      const sPr = buildEloSeries(acc, "practice");
+      if (!Number.isFinite(acc.eloOnline)) acc.eloOnline = sOn.current;
+      if (!Number.isFinite(acc.eloPractice)) acc.eloPractice = sPr.current;
+      acc.eloPeakOnline = Math.max(acc.eloOnline, sOn.peak);
+      acc.eloPeakPractice = Math.max(acc.eloPractice, sPr.peak);
+    } else {
+      if (!Number.isFinite(acc.eloPeakOnline)) acc.eloPeakOnline = Math.max(acc.eloOnline, buildEloSeries(acc, "online").peak);
+      if (!Number.isFinite(acc.eloPeakPractice)) acc.eloPeakPractice = Math.max(acc.eloPractice, buildEloSeries(acc, "practice").peak);
     }
-    if (!Number.isFinite(acc.eloOnline)) acc.eloOnline = eloOn;
-    if (!Number.isFinite(acc.eloPractice)) acc.eloPractice = eloPr;
     return acc;
   }
 
@@ -293,6 +312,8 @@
       titleAt: Number(p.titleAt) || 0,
       eloOnline: Number.isFinite(p.eloOnline) ? p.eloOnline : undefined,
       eloPractice: Number.isFinite(p.eloPractice) ? p.eloPractice : undefined,
+      eloPeakOnline: Number.isFinite(p.eloPeakOnline) ? p.eloPeakOnline : undefined,
+      eloPeakPractice: Number.isFinite(p.eloPeakPractice) ? p.eloPeakPractice : undefined,
     };
     if (!fallbackLocal) return ensureElos(remoteAcc);
     const merged = mergeAccounts(remoteAcc, fallbackLocal);
@@ -336,6 +357,16 @@
     } else {
       merged.eloPractice = Number.isFinite(fallbackLocal.eloPractice) ? fallbackLocal.eloPractice : remoteAcc.eloPractice;
     }
+    merged.eloPeakOnline = Math.max(
+      Number.isFinite(merged.eloOnline) ? merged.eloOnline : ELO_START,
+      Number.isFinite(fallbackLocal.eloPeakOnline) ? fallbackLocal.eloPeakOnline : ELO_START,
+      Number.isFinite(remoteAcc.eloPeakOnline) ? remoteAcc.eloPeakOnline : ELO_START
+    );
+    merged.eloPeakPractice = Math.max(
+      Number.isFinite(merged.eloPractice) ? merged.eloPractice : ELO_START,
+      Number.isFinite(fallbackLocal.eloPeakPractice) ? fallbackLocal.eloPeakPractice : ELO_START,
+      Number.isFinite(remoteAcc.eloPeakPractice) ? remoteAcc.eloPeakPractice : ELO_START
+    );
     delete merged.salt;
     delete merged.hash;
     delete merged.iterations;
@@ -704,8 +735,13 @@
       avgHandStrength,
     });
 
-    if (isRankedOnline) acc.eloOnline = eloRes.after;
-    else acc.eloPractice = eloRes.after;
+    if (isRankedOnline) {
+      acc.eloOnline = eloRes.after;
+      acc.eloPeakOnline = Math.max(acc.eloPeakOnline || ELO_START, eloRes.after);
+    } else {
+      acc.eloPractice = eloRes.after;
+      acc.eloPeakPractice = Math.max(acc.eloPeakPractice || ELO_START, eloRes.after);
+    }
 
     lastElo = Object.assign({ matchId: id, kind: isRankedOnline ? "online" : "practice" }, eloRes);
 
@@ -845,6 +881,47 @@
     return '<div class="stat-box"><strong>' + value + "</strong><span>" + label + "</span></div>";
   }
 
+  function eloChartHtml(acc) {
+    const ser = buildEloSeries(acc, eloChartMode);
+    const pts = ser.pts.slice(-30);
+    const tier = tierForElo(ser.current);
+    const W = 320, H = 104, padL = 34, padR = 10, padT = 12, padB = 16;
+    const minV = Math.min(950, ...pts) - 20;
+    const maxV = Math.max(1050, ...pts) + 20;
+    const span = Math.max(60, maxV - minV);
+    const xOf = (i) => padL + ((W - padL - padR) * i) / Math.max(1, pts.length - 1);
+    const yOf = (v) => padT + (H - padT - padB) * (1 - (v - minV) / span);
+    const y1000 = yOf(1000);
+    const coords = pts.map((v, i) => xOf(i).toFixed(1) + "," + yOf(v).toFixed(1)).join(" ");
+    const areaCoords = xOf(0).toFixed(1) + "," + (H - padB) + " " + coords + " " + xOf(pts.length - 1).toFixed(1) + "," + (H - padB);
+    const dots = pts.length <= 24
+      ? pts.map((v, i) => '<circle cx="' + xOf(i).toFixed(1) + '" cy="' + yOf(v).toFixed(1) + '" r="2.5" fill="' + tier.color + '"/>').join("")
+      : "";
+
+    return (
+      '<div class="elo-chart-box">' +
+        '<div class="elo-chart-head">' +
+          '<div class="elo-chart-tabs">' +
+            '<button type="button" class="chip-btn' + (eloChartMode === "online" ? " active" : "") + '" data-elo-chart="online">⚡ ' + T("Online") + "</button>" +
+            '<button type="button" class="chip-btn' + (eloChartMode === "practice" ? " active" : "") + '" data-elo-chart="practice">🤖 ' + T("Treino") + "</button>" +
+          "</div>" +
+          '<span class="elo-peak-tag">🏔️ ' + T("Recorde:") + " <b>" + ser.peak + "</b></span>" +
+        "</div>" +
+        (pts.length <= 1
+          ? '<p class="conta-note" style="margin:6px 0 0">' + T("Joga a tua primeira partida neste modo para começar a desenhar o gráfico de ELO!") + "</p>"
+          : '<svg class="win-graph-svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + T("Evolução de ELO") + '">' +
+              '<line x1="' + padL + '" y1="' + y1000.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y1000.toFixed(1) + '" stroke="rgba(255,255,255,0.2)" stroke-dasharray="3 3"/>' +
+              '<text x="2" y="' + (padT + 4) + '" fill="#9ab" font-size="9">' + Math.round(maxV) + "</text>" +
+              '<text x="2" y="' + (y1000 + 3).toFixed(1) + '" fill="#9ab" font-size="9">1000</text>' +
+              '<text x="2" y="' + (H - padB + 2) + '" fill="#9ab" font-size="9">' + Math.round(minV) + "</text>" +
+              '<polygon fill="' + tier.color + '" fill-opacity="0.14" points="' + areaCoords + '"/>' +
+              '<polyline fill="none" stroke="' + tier.color + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="' + coords + '"/>' +
+              dots +
+            "</svg>") +
+      "</div>"
+    );
+  }
+
   function statsHtml(acc) {
     ensureElos(acc);
     const eloOn = acc.eloOnline;
@@ -860,12 +937,15 @@
         '<div class="elo-card" style="--tier-c:' + tOn.color + '">' +
           '<span class="elo-card-label">⚡ ' + T("ELO Online / Ranked") + "</span>" +
           '<div class="elo-card-main"><strong>' + eloOn + '</strong><span class="elo-tier-pill">' + tOn.icon + " " + T(tOn.name) + "</span></div>" +
+          '<small class="elo-card-peak">🏔️ ' + T("Recorde:") + " " + (acc.eloPeakOnline || eloOn) + "</small>" +
         "</div>" +
         '<div class="elo-card" style="--tier-c:' + tPr.color + '">' +
           '<span class="elo-card-label">🤖 ' + T("ELO Modo Treino") + "</span>" +
           '<div class="elo-card-main"><strong>' + eloPr + '</strong><span class="elo-tier-pill">' + tPr.icon + " " + T(tPr.name) + "</span></div>" +
+          '<small class="elo-card-peak">🏔️ ' + T("Recorde:") + " " + (acc.eloPeakPractice || eloPr) + "</small>" +
         "</div>" +
-      "</div>";
+      "</div>" +
+      eloChartHtml(acc);
 
     const rows = matches.slice(-50).reverse().map((m) => {
       const eloTag = Number.isFinite(m.eloDelta)
@@ -1277,10 +1357,14 @@
     });
     body.addEventListener("click", (e) => {
       const chip = e.target.closest("[data-filter]");
+      const eloTab = e.target.closest("[data-elo-chart]");
       const h2hBtn = e.target.closest("[data-h2h]");
       const page = e.target.closest("[data-tab]");
       const friend = e.target.closest("[data-amigo]");
-      if (page) {
+      if (eloTab) {
+        eloChartMode = eloTab.dataset.eloChart;
+        render();
+      } else if (page) {
         tab = page.dataset.tab;
         render();
         body.scrollTop = 0;

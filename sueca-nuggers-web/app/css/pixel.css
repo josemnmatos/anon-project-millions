@@ -1712,3 +1712,76 @@ body.quake #app { animation: quake 0.4s steps(8); }
 @media (max-width: 480px) {
   .elo-dual-grid { grid-template-columns: 1fr; }
 }
+
+/* --- v35: Gráfico de ELO, Ranking Só Online, Perfis Clicáveis & Bisca Dourada --- */
+.elo-card-peak {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.elo-chart-box {
+  background: var(--panel-deep);
+  padding: 10px 11px;
+  margin-bottom: 12px;
+  border-top: 3px solid var(--gold);
+}
+.elo-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.elo-chart-tabs {
+  display: flex;
+  gap: 6px;
+}
+.elo-peak-tag {
+  font-size: 0.8rem;
+  color: var(--gold-bright);
+}
+.ranking-subfilter {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: -4px 0 10px;
+}
+.ranking-divider {
+  margin: 12px 0 6px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 3px;
+}
+.rank-clickable {
+  cursor: pointer;
+  transition: transform 0.08s steps(2), background 0.12s ease;
+}
+.rank-clickable:hover {
+  background: rgba(255, 255, 255, 0.08);
+  transform: translateX(2px);
+}
+.rank-row.unranked { opacity: 0.75; }
+.public-h2h-box {
+  background: var(--panel-deep);
+  border-left: 4px solid var(--gold-bright);
+  padding: 8px 10px;
+  margin: 10px 0;
+  font-size: 0.86rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pcard.golden-seven {
+  box-shadow: 0 0 0 2px #ffd24c, 0 0 14px rgba(255, 210, 76, 0.7) !important;
+}
+.pcard.golden-seven .pcard-pts-dot {
+  background: #ffd24c !important;
+  color: #241400 !important;
+  font-weight: 800;
+}
+#modal-perfil { z-index: 85; }

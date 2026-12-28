@@ -92,6 +92,75 @@
     checkFriend();
   }
 
+  /** Abre um cartão de perfil público a partir de uma linha do Ranking (ELO, Título, Frente a Frente e Conquistas). */
+  function openPublic(row) {
+    if (!row) return;
+    seat = "";
+    const titleEl = $("perfil-title");
+    titleEl.innerHTML = U.renderStyledName
+      ? U.renderStyledName(row.display_name, { nameColor: row.name_color, dev: !!row.is_dev })
+      : U.escapeHtml(row.display_name);
+
+    const eloOn = Number.isFinite(row.elo_online) ? row.elo_online : 1000;
+    const eloPr = Number.isFinite(row.elo_practice) ? row.elo_practice : 1000;
+    const pkOn = Number.isFinite(row.elo_peak_online) ? row.elo_peak_online : eloOn;
+    const pkPr = Number.isFinite(row.elo_peak_practice) ? row.elo_peak_practice : eloPr;
+    const tOn = K.tierForElo ? K.tierForElo(eloOn) : { icon: "🥉", name: "Bronze", color: "#d98b4c" };
+    const tPr = K.tierForElo ? K.tierForElo(eloPr) : { icon: "🥉", name: "Bronze", color: "#d98b4c" };
+
+    const titleLine = row.title && U.titleTagHtml ? '<div class="perfil-title-line">' + U.titleTagHtml(row.title) + "</div>" : "";
+
+    // Frente a frente direto contra mim (se eu tiver conta e já tivermos jogado)
+    let h2hHtml = "";
+    const mine = K.current ? K.current() : null;
+    if (mine && mine.matches && K.computeHeadToHead) {
+      const same = (x) => String(x || "").normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+      const targetKey = same(row.display_name);
+      if (targetKey && targetKey !== same(mine.name)) {
+        const list = K.computeHeadToHead(mine.matches);
+        const hit = list.find((r) => !r.isBot && same(r.name) === targetKey);
+        if (hit) {
+          h2hHtml =
+            '<div class="public-h2h-box">' +
+              "<strong>⚔️ " + T("Frente a Frente contra ti") + ":</strong> " +
+              "<span>" + hit.wins + T("V – ") + hit.losses + T("D") + " (" + hit.rate + "%) · " + hit.played + " " + (hit.played === 1 ? T("partida") : T("partidas")) + "</span>" +
+            "</div>";
+        }
+      }
+    }
+
+    const got = {};
+    for (const id of Array.isArray(row.unlocked_ids) ? row.unlocked_ids : []) got[id] = true;
+    const myUnlocked = (mine && mine.unlocked) || {};
+
+    const body = $("perfil-body");
+    body.dataset.html = "";
+    body.innerHTML =
+      titleLine +
+      '<div class="elo-dual-grid">' +
+        '<div class="elo-card" style="--tier-c:' + tOn.color + '">' +
+          '<span class="elo-card-label">⚡ ' + T("ELO Online") + "</span>" +
+          '<div class="elo-card-main"><strong>' + eloOn + '</strong><span class="elo-tier-pill">' + tOn.icon + " " + T(tOn.name) + "</span></div>" +
+          '<small class="elo-card-peak">🏔️ ' + T("Recorde:") + " " + pkOn + "</small>" +
+        "</div>" +
+        '<div class="elo-card" style="--tier-c:' + tPr.color + '">' +
+          '<span class="elo-card-label">🤖 ' + T("ELO Treino") + "</span>" +
+          '<div class="elo-card-main"><strong>' + eloPr + '</strong><span class="elo-tier-pill">' + tPr.icon + " " + T(tPr.name) + "</span></div>" +
+          '<small class="elo-card-peak">🏔️ ' + T("Recorde:") + " " + pkPr + "</small>" +
+        "</div>" +
+      "</div>" +
+      '<div class="stat-grid">' +
+        '<div class="stat-box"><strong>' + (row.online_wins || 0) + "/" + (row.online_played || 0) + "</strong><span>" + T("Vitórias Online") + "</span></div>" +
+        '<div class="stat-box"><strong>' + (row.online_played > 0 ? Number(row.online_win_rate || 0).toFixed(1).replace(/\.0$/, "") + "%" : "—") + "</strong><span>" + T("% Online") + "</span></div>" +
+        '<div class="stat-box"><strong>' + (row.total_points || 0) + "</strong><span>" + T("Pontos Totais") + "</span></div>" +
+      "</div>" +
+      h2hHtml +
+      K.conquistasList(got, (a, has) => (has && myUnlocked[a.id] ? T("Também tens") : ""), null, myUnlocked);
+
+    body.scrollTop = 0;
+    $("modal-perfil").classList.remove("hidden");
+  }
+
   function refresh() {
     if (!isOpen()) return;
     render();
@@ -162,5 +231,5 @@
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 
-  global.SuecaPerfil = { onState, refresh, onFriend };
+  global.SuecaPerfil = { onState, refresh, onFriend, openPublic };
 })(window);
