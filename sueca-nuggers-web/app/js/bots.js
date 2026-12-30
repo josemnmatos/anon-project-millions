@@ -1282,6 +1282,70 @@
     return { A: out[0], B: out[1], C: out[2] };
   }
 
+  /** Bot inteligente para Sueca Portuguesa Clássica 4 Jogadores (2 vs 2). */
+  function decidePlay2v2(vista) {
+    const mao = vista.mao || [];
+    const tr = vista.trunfo;
+    const mesa = (vista.mesa || []).map(([seat, card]) => ({ seat, card }));
+    const legais = E.legais(mao, mesa);
+    if (legais.length <= 1) return legais[0];
+
+    const byValAsc = (a, b) => E.VALOR[a[0]] - E.VALOR[b[0]] || E.PESO[a] - E.PESO[b];
+    const byValDesc = (a, b) => E.VALOR[b[0]] - E.VALOR[a[0]] || E.PESO[b] - E.PESO[a];
+
+    // 1. Saída (1.º a jogar na vaza)
+    if (mesa.length === 0) {
+      const asesNaoTr = legais.filter((c) => c[0] === "A" && c[1] !== tr);
+      if (asesNaoTr.length) return asesNaoTr[0];
+      const trunfos = legais.filter((c) => c[1] === tr);
+      if (trunfos.length >= 4 && trunfos.some((c) => c[0] === "A")) {
+        return trunfos.find((c) => c[0] === "A");
+      }
+      const zeroNaoTr = legais.filter((c) => c[1] !== tr && E.VALOR[c[0]] === 0);
+      if (zeroNaoTr.length) return zeroNaoTr.sort(byValAsc)[0];
+      const naoTr = legais.filter((c) => c[1] !== tr);
+      if (naoTr.length) return naoTr.sort(byValAsc)[0];
+      return legais.slice().sort(byValAsc)[0];
+    }
+
+    // 2. Assistir / Cortar / Carregar
+    const curWinner = E.ganhar(mesa, tr);
+    const partnerWinning = curWinner === vista.parceiro;
+    const trickPts = mesa.reduce((s, p) => s + E.VALOR[p.card[0]], 0);
+    const isLast = mesa.length === 3;
+    const winCard = mesa.find((p) => p.seat === curWinner).card;
+    const safePartner = partnerWinning && (isLast || winCard[0] === "A" || (winCard[1] === tr && (winCard[0] === "7" || winCard[0] === "K")));
+
+    if (safePartner) {
+      // Parceiro está seguro a ganhar: carrega pontos! (evitando gastar trunfo alto se puder)
+      const naoTr = legais.filter((c) => c[1] !== tr);
+      if (naoTr.length) return naoTr.sort(byValDesc)[0];
+      return legais.slice().sort(byValDesc)[0];
+    }
+
+    // Tentar ganhar a vaza
+    const winners = legais.filter((c) => E.ganhar(mesa.concat({ seat: vista.eu, card: c }), tr) === vista.eu);
+    if (winners.length) {
+      const leadSuit = mesa[0].card[1];
+      const sameSuitWins = winners.filter((c) => c[1] === leadSuit);
+      if (sameSuitWins.length) {
+        // Se for o último a jogar, basta ganhar com o maior valor possível; senão usa a mais forte se houver pontos
+        return trickPts >= 10 || isLast
+          ? sameSuitWins.sort(byValDesc)[0]
+          : sameSuitWins.sort(byValAsc)[0];
+      }
+      // Só pode ganhar cortando com trunfo: compensa se houver pontos ou se for o último
+      if (trickPts >= 10 || (isLast && trickPts >= 4) || (!partnerWinning && trickPts >= 6)) {
+        return winners.sort(byValAsc)[0];
+      }
+    }
+
+    // Baldar carta mais fraca (evitando gastar trunfo)
+    const naoTr = legais.filter((c) => c[1] !== tr);
+    if (naoTr.length) return naoTr.sort(byValAsc)[0];
+    return legais.slice().sort(byValAsc)[0];
+  }
+
   function decidePlay(botType, vista) {
     return jogarCarta(vista);
   }
@@ -1307,6 +1371,7 @@
     decideTrump,
     decideExchange,
     decidePlay,
+    decidePlay2v2,
     avaliarJogadasCarta,
     pontuarDescartes,
     analisarLeilao,

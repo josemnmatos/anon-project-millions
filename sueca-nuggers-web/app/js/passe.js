@@ -16,47 +16,71 @@
     ouro:     { id: "ouro",     name: "Moldura Dourada Épica", icon: "👑" },
   };
 
-  // 30 Patamares All-Time (10 XP → 1000 XP)
+  // 40 Patamares All-Time (10 XP → 1500 XP) — com Holográficos, Efeitos de Vaza e Packs de Som!
   const TIERS = [
     { tier: 1,  xp: 10,   rewards: [{ type: "fala",         id: "ABSOLUTELY COOKED 🍳", label: "Fala: «ABSOLUTELY COOKED 🍳»", icon: "💬" }] },
     { tier: 2,  xp: 20,   rewards: [{ type: "paper",        id: "esmeralda",            label: "Papel de Carta: Esmeralda",     icon: "🃏" }] },
-    { tier: 3,  xp: 30,   rewards: [{ type: "title",        id: "Recruta Nugger",       label: "Título: «Recruta Nugger»",      icon: "🏅" }] },
+    { tier: 3,  xp: 30,   rewards: [
+      { type: "title",     id: "Recruta Nugger", label: "Título: «Recruta Nugger»",       icon: "🏅" },
+      { type: "holoStyle", id: "foil",           label: "Holográfico: Foil Prata",        icon: "✨" },
+    ] },
     { tier: 4,  xp: 45,   rewards: [{ type: "tableColor",   id: "sakura",               label: "Mesa: Sakura",                  icon: "🎨" }] },
-    { tier: 5,  xp: 60,   rewards: [{ type: "nameColor",    id: "gelo",                 label: "Cor Animada: Gelo Ártico",      icon: "❄️" }] },
+    { tier: 5,  xp: 60,   rewards: [
+      { type: "nameColor", id: "gelo", label: "Cor Animada: Gelo Ártico", icon: "❄️" },
+      { type: "cutSound",  id: "bonk", label: "Som de Corte: Bonk 🏏",    icon: "🔊" },
+    ] },
     { tier: 6,  xp: 75,   rewards: [{ type: "backPattern",  id: "relampago",            label: "Verso: Relâmpago",              icon: "⚡" }] },
     { tier: 7,  xp: 95,   rewards: [{ type: "fala",         id: "CHAMEM O VAR! 📺",     label: "Fala: «CHAMEM O VAR! 📺»",      icon: "💬" }] },
-    { tier: 8,  xp: 115,  rewards: [{ type: "backColor",    id: "turquesa",             label: "Cor de Verso: Turquesa",        icon: "🎨" }] },
+    { tier: 8,  xp: 115,  rewards: [
+      { type: "backColor", id: "turquesa", label: "Cor de Verso: Turquesa",   icon: "🎨" },
+      { type: "trickFx",   id: "raio",     label: "Efeito de Vaza: Relâmpago", icon: "⚡" },
+    ] },
     { tier: 9,  xp: 135,  rewards: [{ type: "tablePattern", id: "brasas",               label: "Mesa Animada: Brasas",          icon: "🔥" }] },
     { tier: 10, xp: 160,  rewards: [
-      { type: "nameColor", id: "fogo", label: "Cor Animada: Fogo / Lava", icon: "🔥" },
-      { type: "track",     id: "boss", label: "Música: Boss Fight 8-bits", icon: "🎵" },
+      { type: "nameColor", id: "fogo",   label: "Cor Animada: Fogo / Lava",  icon: "🔥" },
+      { type: "holoStyle", id: "prisma", label: "Holográfico: Prisma Holo",  icon: "🌈" },
+      { type: "track",     id: "boss",   label: "Música: Boss Fight 8-bits", icon: "🎵" },
     ] },
     { tier: 11, xp: 190,  rewards: [{ type: "paper",        id: "ouroantigo",           label: "Papel de Carta: Ouro Antigo",   icon: "🃏" }] },
-    { tier: 12, xp: 220,  rewards: [{ type: "fala",         id: "NÃO CHORES, LENDÁRIO 👑", label: "Fala: «NÃO CHORES, LENDÁRIO 👑»", icon: "💬" }] },
+    { tier: 12, xp: 220,  rewards: [
+      { type: "fala",     id: "NÃO CHORES, LENDÁRIO 👑", label: "Fala: «NÃO CHORES, LENDÁRIO 👑»", icon: "💬" },
+      { type: "cutSound", id: "vineboom",                label: "Som de Corte: Vine Boom 💥",      icon: "🔊" },
+    ] },
     { tier: 13, xp: 250,  rewards: [{ type: "title",        id: "Mão Quente",           label: "Título: «Mão Quente»",          icon: "🏅" }] },
-    { tier: 14, xp: 280,  rewards: [{ type: "tableColor",   id: "cyber",                label: "Mesa: Cyberpunk",               icon: "🎨" }] },
+    { tier: 14, xp: 280,  rewards: [
+      { type: "tableColor", id: "cyber", label: "Mesa: Cyberpunk",             icon: "🎨" },
+      { type: "trickFx",    id: "gelo",  label: "Efeito de Vaza: Congelamento", icon: "❄️" },
+    ] },
     { tier: 15, xp: 315,  rewards: [
       { type: "backPattern", id: "diamante", label: "Verso: Diamante", icon: "💎" },
       { type: "frame",       id: "gelo",     label: "Moldura: Gelo ❄️", icon: "✨" },
     ] },
     { tier: 16, xp: 350,  rewards: [{ type: "nameColor",    id: "toxico",               label: "Cor Animada: Tóxico / Matrix",  icon: "🧪" }] },
     { tier: 17, xp: 385,  rewards: [{ type: "fala",         id: "DEUS DO LEILÃO! 🔨",   label: "Fala: «DEUS DO LEILÃO! 🔨»",    icon: "💬" }] },
-    { tier: 18, xp: 420,  rewards: [{ type: "tablePattern", id: "matrix",               label: "Mesa Animada: Chuva Matrix",    icon: "💻" }] },
+    { tier: 18, xp: 420,  rewards: [
+      { type: "tablePattern", id: "matrix", label: "Mesa Animada: Chuva Matrix", icon: "💻" },
+      { type: "holoStyle",    id: "cyber",  label: "Holográfico: Neon Cyber",    icon: "⚡" },
+    ] },
     { tier: 19, xp: 460,  rewards: [{ type: "paper",        id: "neon",                 label: "Papel de Carta: Cyber Neon",    icon: "🃏" }] },
     { tier: 20, xp: 500,  rewards: [
-      { type: "nameColor", id: "galaxia", label: "Cor Animada: Galáxia",     icon: "🌌" },
+      { type: "nameColor", id: "galaxia", label: "Cor Animada: Galáxia",      icon: "🌌" },
+      { type: "cutSound",  id: "cinema",  label: "Som de Corte: Cinema 🎬",   icon: "🔊" },
       { type: "track",     id: "casino",  label: "Música: Casino Jazz 8-bits", icon: "🎵" },
     ] },
     { tier: 21, xp: 550,  rewards: [{ type: "fala",         id: "NEM DEU SUOR 🧊",      label: "Fala: «NEM DEU SUOR 🧊»",       icon: "💬" }] },
-    { tier: 22, xp: 600,  rewards: [{ type: "tableColor",   id: "ouroreal",             label: "Mesa: Ouro Real",               icon: "🎨" }] },
+    { tier: 22, xp: 600,  rewards: [
+      { type: "tableColor", id: "ouroreal", label: "Mesa: Ouro Real",         icon: "🎨" },
+      { type: "trickFx",    id: "fogo",     label: "Efeito de Vaza: Chamas",  icon: "🔥" },
+    ] },
     { tier: 23, xp: 650,  rewards: [
-      { type: "backPattern", id: "chamas",           label: "Verso: Chamas",            icon: "🔥" },
-      { type: "title",       id: "Tubarão da Mesa",  label: "Título: «Tubarão da Mesa»", icon: "🏅" },
+      { type: "backPattern", id: "chamas",          label: "Verso: Chamas",            icon: "🔥" },
+      { type: "title",       id: "Tubarão da Mesa", label: "Título: «Tubarão da Mesa»", icon: "🏅" },
     ] },
     { tier: 24, xp: 700,  rewards: [{ type: "nameColor",    id: "plasma",               label: "Cor Animada: Plasma Elétrico",  icon: "⚡" }] },
     { tier: 25, xp: 750,  rewards: [
-      { type: "frame", id: "chamas",                 label: "Moldura: Chamas 🔥",            icon: "✨" },
-      { type: "fala",  id: "ESTOU A COZINHAR! 👨‍🍳", label: "Fala: «ESTOU A COZINHAR! 👨‍🍳»", icon: "💬" },
+      { type: "frame",     id: "chamas",                 label: "Moldura: Chamas 🔥",            icon: "✨" },
+      { type: "holoStyle", id: "galaxia",                label: "Holográfico: Galáxia 🌌",       icon: "✨" },
+      { type: "fala",      id: "ESTOU A COZINHAR! 👨‍🍳", label: "Fala: «ESTOU A COZINHAR! 👨‍🍳»", icon: "💬" },
     ] },
     { tier: 26, xp: 800,  rewards: [{ type: "tablePattern", id: "nebulosa",             label: "Mesa Animada: Nebulosa",        icon: "🌌" }] },
     { tier: 27, xp: 850,  rewards: [{ type: "backPattern",  id: "coroa",                label: "Verso: Coroa Real",             icon: "👑" }] },
@@ -65,12 +89,14 @@
       { type: "track",     id: "finalboss", label: "Música: Final Boss 8-bits",       icon: "🎵" },
     ] },
     { tier: 29, xp: 950,  rewards: [
-      { type: "frame", id: "diamante",              label: "Moldura: Diamante 💎",            icon: "✨" },
-      { type: "title", id: "Milionário de Pontos",  label: "Título: «Milionário de Pontos»",  icon: "🏅" },
+      { type: "frame", id: "diamante",             label: "Moldura: Diamante 💎",           icon: "✨" },
+      { type: "title", id: "Milionário de Pontos", label: "Título: «Milionário de Pontos»", icon: "🏅" },
     ] },
     { tier: 30, xp: 1000, rewards: [
       { type: "frame",     id: "ouro",                 label: "Moldura Dourada Épica 👑",       icon: "✨" },
+      { type: "holoStyle", id: "ouro",                 label: "Holográfico: Ouro Líquido 👑",   icon: "✨" },
       { type: "nameColor", id: "ourodivino",           label: "Cor Animada: Ouro Divino",       icon: "👑" },
+      { type: "trickFx",   id: "nuggets",              label: "Efeito de Vaza: Chuva de Nuggets", icon: "🍗" },
       { type: "title",     id: "Lenda do Nugger Pass", label: "Título: «Lenda do Nugger Pass»", icon: "🏆" },
     ] },
   ];
@@ -209,9 +235,12 @@
       if (K && K.setNameColor) K.setNameColor(id);
       if (U && U.refreshActiveView) U.refreshActiveView();
       if (U) U.showToast(T("Cor equipada!"));
-    } else if (type === "tableColor" || type === "tablePattern" || type === "backColor" || type === "backPattern" || type === "paper" || type === "track") {
+    } else if (type === "tableColor" || type === "tablePattern" || type === "backColor" || type === "backPattern" || type === "paper" || type === "track" || type === "holoStyle" || type === "trickFx" || type === "cutSound") {
       if (L) L.setPref(type, id);
       if (type === "track" && global.SuecaAudio) global.SuecaAudio.syncVolumes();
+      if (type === "cutSound" && global.SuecaAudio && global.SuecaAudio.sfx) global.SuecaAudio.sfx.cutMeme(id);
+      if (type === "holoStyle" && U && U.redrawCards) U.redrawCards();
+      if (type === "trickFx" && U && U.shareProfile) U.shareProfile();
       if (U) U.showToast(T("Recompensa equipada!"));
     } else if (type === "frame" && K && K.setFrame) {
       K.setFrame(id);

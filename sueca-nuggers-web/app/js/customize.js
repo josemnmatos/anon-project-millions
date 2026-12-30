@@ -142,9 +142,13 @@
           T('<p class="conta-note">Baralho Brawl: arte de fãs, sem ligação à Supercell nem aprovação dela.</p>')
         : "") +
       choiceRow(T("Papel das cartas"), "paper", L.PAPERS, (id) => flat(L.PAPERS[id].bg)) +
+      choiceRow(T("Estilo Holográfico"), "holoStyle", L.HOLO_STYLES, (id) => flat(L.HOLO_STYLES[id].hex), "name-swatch") +
+      toggleRow("holoAll", T("Holográfico em todas as cartas"), T("Desligado = só nos Ases e 7s (Biscas); Ligado = baralho inteiro")) +
+      choiceRow(T("Efeito ao ganhar vaza"), "trickFx", L.TRICK_FX) +
       toggleRow("fourColors", T("Naipes com 4 cores"), T("Ouros a azul e Paus a verde, para não confundir")) +
       T("<h4>Som</h4>") +
       choiceRow(T("Música"), "track", A.TRACKS) +
+      choiceRow(T("Som ao cortar Ás / 7"), "cutSound", L.CUT_SOUNDS) +
       volumeRow("music", T("Volume da música")) +
       volumeRow("sfx", T("Volume dos efeitos")) +
       toggleRow("memeSfx", T("Sons de meme (Bullseye / Unlucky)"), T("Airhorn no Bullseye e trompete triste quando a Unlucky Card trai")) +
@@ -236,7 +240,9 @@
       if (btn) {
         const { pref, value } = btn.dataset;
         L.setPref(pref, value);
-        if (pref === "figures") global.SuecaUI.redrawCards();
+        if (pref === "figures" || pref === "holoStyle") global.SuecaUI.redrawCards();
+        if (pref === "cutSound" && value !== "nenhum") A.sfx.cutMeme(value);
+        if (pref === "trickFx" && global.SuecaUI.shareProfile) global.SuecaUI.shareProfile();
         if (pref === "nameColor") {
           if (global.SuecaConta && global.SuecaConta.setNameColor) global.SuecaConta.setNameColor(value);
           if (global.SuecaUI.refreshActiveView) global.SuecaUI.refreshActiveView();
@@ -262,6 +268,7 @@
     body.addEventListener("change", (e) => {
       if (e.target.dataset.check) {
         L.setPref(e.target.dataset.check, e.target.checked);
+        if (e.target.dataset.check === "holoAll" && global.SuecaUI.redrawCards) global.SuecaUI.redrawCards();
         A.sfx.select(e.target.checked);
       } else if (e.target.dataset.volume === "sfx") {
         A.sfx.trickWon();

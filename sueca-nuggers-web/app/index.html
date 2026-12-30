@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Sueca Nuggers" />
-  <link rel="manifest" href="manifest.webmanifest?v=36" />
+  <link rel="manifest" href="manifest.webmanifest?v=37" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <title>Sueca Nuggers — Jogar online ou treinar contra bots</title>
   <meta name="description" content="Sueca a 3 com leilão. Joga online com amigos ou treina contra bots, no telemóvel ou no PC." />
@@ -20,8 +20,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=36" />
-  <link rel="stylesheet" href="css/pixel.css?v=36" />
+  <link rel="stylesheet" href="css/styles.css?v=37" />
+  <link rel="stylesheet" href="css/pixel.css?v=37" />
 </head>
 <body>
   <div id="app">
@@ -38,7 +38,7 @@
         <header class="home-header">
           <div class="home-logo" data-px="nugget"></div>
           <h1>Sueca Nuggers</h1>
-          <p class="subtitle">3 jogadores · Leilão · Bullseye, Lucky &amp; Unlucky Card</p>
+          <p class="subtitle">Sueca Nuggers (3J) · Sueca Clássica (4J · 2v2)</p>
           <div class="home-header-actions">
             <button id="btn-home-customize" class="btn-ghost" type="button">Personalizar</button>
             <button id="btn-home-puzzles" class="btn-ghost" type="button">Puzzles</button>
@@ -76,16 +76,20 @@
 
         <!-- TAB 1: PRACTICE MODE -->
         <div id="tab-practice" class="card-panel tab-pane active">
-          <p class="pane-intro">Treina sozinho contra bots, no telemóvel ou no PC, até sem internet.</p>
+          <div class="mode-switch-row" role="group" aria-label="Modo de jogo">
+            <button type="button" class="mode-switch-btn active" data-gamemode-practice="3p">🍗 Sueca Nuggers (3J)</button>
+            <button type="button" class="mode-switch-btn" data-gamemode-practice="4p">🤝 Sueca Clássica (4J · 2v2)</button>
+          </div>
+          <p class="pane-intro" id="practice-mode-intro">Treina sozinho contra bots, no telemóvel ou no PC, até sem internet.</p>
 
-          <div class="preset-row">
+          <div class="preset-row" data-practice-3p>
             <button type="button" class="chip-btn" data-preset="easy">Calmo</button>
             <button type="button" class="chip-btn active" data-preset="classic">Equilibrado</button>
             <button type="button" class="chip-btn" data-preset="pro">Desafio Pro</button>
             <button type="button" class="chip-btn" data-preset="chaos">Caos</button>
           </div>
 
-          <div class="two-col">
+          <div class="two-col" data-practice-3p>
             <div class="field-group">
               <label for="select-bot-b" class="field-label">Adversário à direita</label>
               <select id="select-bot-b"></select>
@@ -97,7 +101,7 @@
           </div>
 
           <div class="options-grid">
-            <label class="toggle-row">
+            <label class="toggle-row" data-practice-3p>
               <span>
                 <strong>Desempate:</strong>
                 <small id="practice-rule-desc">Vence a maior pontuação</small>
@@ -120,7 +124,7 @@
             <label class="toggle-row">
               <span>
                 <strong>Ritmo:</strong>
-                <small>Rápido: 5 s por carta, 10 s para o resto, até aos 5 pontos</small>
+                <small id="practice-pace-desc">Rápido: 5 s por carta, 10 s para o resto, até aos 5 pontos</small>
               </span>
               <select id="select-practice-pace" class="compact-select">
                 <option value="normal" selected>Normal</option>
@@ -139,7 +143,7 @@
                 <option value="60">60 s</option>
               </select>
             </label>
-            <label class="toggle-row">
+            <label class="toggle-row" data-practice-3p>
               <span>
                 <strong>Avaliador de jogadas:</strong>
                 <small>Revisão no fim de cada ronda e performance ajustada à mão</small>
@@ -149,7 +153,7 @@
                 <option value="on">Ligado</option>
               </select>
             </label>
-            <label class="toggle-row">
+            <label class="toggle-row" data-practice-3p>
               <span>
                 <strong>Modo Arcade:</strong>
                 <small>Modificador aleatório em cada ronda (<button type="button" class="inline-link-btn" data-open-arcade-rules>ver os 10 modificadores</button>)</small>
@@ -159,7 +163,7 @@
                 <option value="on">Ligado</option>
               </select>
             </label>
-            <label class="toggle-row">
+            <label class="toggle-row" data-practice-3p>
               <span>
                 <strong>Noite de Sueca (Série):</strong>
                 <small>Campeonato seguido com tabela acumulada e campeão da noite</small>
@@ -177,7 +181,11 @@
 
         <!-- TAB 2: CRIAR MESA ONLINE -->
         <div id="tab-create" class="card-panel tab-pane">
-          <p class="pane-intro">Cria uma sala online e envia o link no WhatsApp. Podem jogar <strong>3 amigos</strong> ou <strong>2 amigos + 1 bot</strong>!</p>
+          <div class="mode-switch-row" role="group" aria-label="Modo de jogo online">
+            <button type="button" class="mode-switch-btn active" data-gamemode-online="3p">🍗 Sueca Nuggers (3J)</button>
+            <button type="button" class="mode-switch-btn" data-gamemode-online="4p">🤝 Sueca Clássica (4J · 2v2)</button>
+          </div>
+          <p class="pane-intro" id="online-mode-intro">Cria uma sala online e envia o link no WhatsApp. Podem jogar <strong>3 amigos</strong> ou <strong>2 amigos + 1 bot</strong>!</p>
 
           <div class="options-grid">
             <label class="toggle-row">
@@ -190,7 +198,7 @@
                 <option value="public">Pública</option>
               </select>
             </label>
-            <label class="toggle-row">
+            <label class="toggle-row" data-online-3p>
               <span>
                 <strong>Desempate:</strong>
                 <small>Recomendado: Maior pontuação (menos empates)</small>
@@ -213,7 +221,7 @@
             <label class="toggle-row">
               <span>
                 <strong>Ritmo:</strong>
-                <small>Rápido: 5 s por carta, 10 s para o resto, até aos 5 pontos</small>
+                <small id="online-pace-desc">Rápido: 5 s por carta, 10 s para o resto, até aos 5 pontos</small>
               </span>
               <select id="select-online-pace" class="compact-select">
                 <option value="normal" selected>Normal</option>
@@ -232,7 +240,7 @@
                 <option value="60">60 s</option>
               </select>
             </label>
-            <label class="toggle-row">
+            <label class="toggle-row" data-online-3p>
               <span>
                 <strong>Modo Arcade:</strong>
                 <small>Modificador aleatório em cada ronda (<button type="button" class="inline-link-btn" data-open-arcade-rules>ver os 10 modificadores</button>)</small>
@@ -242,7 +250,7 @@
                 <option value="on">Ligado</option>
               </select>
             </label>
-            <label class="toggle-row">
+            <label class="toggle-row" data-online-3p>
               <span>
                 <strong>Noite de Sueca (Série):</strong>
                 <small>Campeonato seguido na mesma sala com tabela acumulada</small>
@@ -300,7 +308,7 @@
         </div>
 
         <div class="card-panel">
-          <div class="lobby-seats-title">Jogadores na Mesa (3 cadeiras)</div>
+          <div class="lobby-seats-title" id="lobby-seats-title">Jogadores na Mesa (3 cadeiras)</div>
           <div id="lobby-seats-list" class="lobby-seats-list"></div>
           <div id="lobby-host-controls" class="lobby-start-wrap">
             <button id="btn-start-online" class="btn-primary btn-lg" type="button">Iniciar Partida</button>
@@ -351,9 +359,10 @@
 
       <!-- Mesa de feltro -->
       <main class="felt-table">
-        <!-- Linha de adversários (Esquerda = anterior, Direita = seguinte no sentido anti-horário) -->
-        <div class="opponents-row">
+        <!-- Linha de adversários (3J: Esquerda + Direita | 4J: Esquerda + Parceiro à frente + Direita) -->
+        <div class="opponents-row" id="opponents-row">
           <div id="opp-left" class="opponent-card"></div>
+          <div id="opp-top" class="opponent-card hidden"></div>
           <div id="opp-right" class="opponent-card"></div>
         </div>
 
@@ -388,9 +397,10 @@
           <!-- Painel de Troca com o Monte -->
           <div id="panel-exchange" class="center-panel hidden"></div>
 
-          <!-- Arena das 3 cartas da Vaza -->
+          <!-- Arena das cartas da Vaza (3 ou 4 lugares) -->
           <div id="panel-trick" class="trick-arena hidden">
             <div class="trick-slot slot-left" id="trick-slot-left"></div>
+            <div class="trick-slot slot-top hidden" id="trick-slot-top"></div>
             <div class="trick-slot slot-right" id="trick-slot-right"></div>
             <div class="trick-slot slot-bottom" id="trick-slot-bottom"></div>
             <div id="trick-banner" class="trick-banner hidden"></div>
@@ -636,6 +646,8 @@
             <li><strong>Unlucky Card (T &gt; B):</strong> Vira-se o topo do monte e <strong>subtrai-se</strong> o valor (<code>T − V</code>).</li>
           </ul>
           <p>Se o resultado final for <strong>≥ B</strong>, o apostador ganha o prémio sozinho (ficar em cheio na aposta por causa da carta não dá o ponto extra). Se falhar, <strong>ambos os defensores</strong> ganham o prémio! Sob a regra <strong>Maior</strong>, quando alguém chega à meta, vence isoladamente quem tiver o maior total.</p>
+          <h4>5. Sueca Clássica (4 Jogadores · 2 vs 2)</h4>
+          <p>Também podes jogar a <strong>Sueca Portuguesa tradicional</strong> (2 equipas cruzadas: tu + parceiro à frente contra os 2 rivais). Todas as 40 cartas são distribuídas (10 cada), a última carta do dealer vira para definir o <strong>trunfo</strong> e jogam-se 10 vazas: <strong>61–90 pts</strong> = 1 jogo, <strong>91–119 pts</strong> = 2 jogos (<strong>Risca!</strong>), <strong>120 pts</strong> = 4 jogos (<strong>Bandeira!</strong>) e <strong>60–60</strong> = empate. Vence a primeira equipa a chegar aos <strong>4 jogos</strong> (2 no modo rápido)!</p>
         </div>
         <div id="rules-pane-arcade" class="rules-body hidden"></div>
       </div>
@@ -643,33 +655,33 @@
   </div>
 
   <!-- Dados treinados dos bots oficiais (modelo_tv_hap2 + DAG maior/todos) -->
-  <script src="js/models-data.js?v=36"></script>
+  <script src="js/models-data.js?v=37"></script>
   <!-- Ao publicar alterações, aumenta o ?v= de todos os ficheiros para ninguém ficar com a versão antiga em cache -->
   <!-- Motor, Bots, Revisão, Rede (MQTT/WSS nativo, 0 dependências externas) e Interface -->
-  <script src="js/i18n.js?v=36"></script>
-  <script src="js/engine.js?v=36"></script>
-  <script src="js/bots.js?v=36"></script>
-  <script src="js/review.js?v=36"></script>
-  <script src="js/net.js?v=36"></script>
-  <script src="js/brawl-art.js?v=36"></script>
-  <script src="js/look.js?v=36"></script>
-  <script src="js/audio.js?v=36"></script>
-  <script src="js/ui.js?v=36"></script>
-  <script src="js/puzzles.js?v=36"></script>
-  <script src="js/chat.js?v=36"></script>
-  <script src="js/customize.js?v=36"></script>
-  <script src="js/falas.js?v=36"></script>
-  <script src="js/conquistas.js?v=36"></script>
-  <script src="js/amigos.js?v=36"></script>
-  <script src="js/cloud.js?v=36"></script>
-  <script src="js/conta.js?v=36"></script>
-  <script src="js/passe.js?v=36"></script>
-  <script src="js/ranking.js?v=36"></script>
-  <script src="js/perfil.js?v=36"></script>
+  <script src="js/i18n.js?v=37"></script>
+  <script src="js/engine.js?v=37"></script>
+  <script src="js/bots.js?v=37"></script>
+  <script src="js/review.js?v=37"></script>
+  <script src="js/net.js?v=37"></script>
+  <script src="js/brawl-art.js?v=37"></script>
+  <script src="js/look.js?v=37"></script>
+  <script src="js/audio.js?v=37"></script>
+  <script src="js/ui.js?v=37"></script>
+  <script src="js/puzzles.js?v=37"></script>
+  <script src="js/chat.js?v=37"></script>
+  <script src="js/customize.js?v=37"></script>
+  <script src="js/falas.js?v=37"></script>
+  <script src="js/conquistas.js?v=37"></script>
+  <script src="js/amigos.js?v=37"></script>
+  <script src="js/cloud.js?v=37"></script>
+  <script src="js/conta.js?v=37"></script>
+  <script src="js/passe.js?v=37"></script>
+  <script src="js/ranking.js?v=37"></script>
+  <script src="js/perfil.js?v=37"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("./sw.js?v=36").catch(function () {});
+        navigator.serviceWorker.register("./sw.js?v=37").catch(function () {});
       });
     }
   </script>

@@ -696,6 +696,12 @@
   /** Chamado a cada estado da mesa. */
   function track(state) {
     if (!current() || !state.viewerSeat) return;
+    if (state.isClassic4) {
+      if (state.phase === "MATCH_END" && state.resolution) {
+        recordMatch(state, null);
+      }
+      return;
+    }
     // Regista silenciosamente a força da própria mão inicial em cada ronda (apenas as tuas 10 cartas!)
     if (!state.isSpectator && state.matchId && state.roundNumber && Array.isArray(state.myHand) && state.myHand.length === 10 && global.SuecaReview && global.SuecaReview.classifyHand) {
       if (handTrack.matchId !== state.matchId) {
@@ -744,6 +750,41 @@
     ensureElos(acc);
     const id = state.matchId || JSON.stringify([state.roomCode, state.roundHistory]);
     if (acc.matches.some((m) => m.id === id)) return;
+
+    // Sueca Clássica 4J (2v2): guarda partida + dá pontos no Nugger Pass sem mexer no ELO 3J
+    if (state.isClassic4) {
+      const myTeam = E.teamOf4 ? E.teamOf4(me) : (me === "A" || me === "C" ? "AC" : "BD");
+      const oppTeam = myTeam === "AC" ? "BD" : "AC";
+      const myGames = (state.teamScores && state.teamScores[myTeam]) || 0;
+      const oppGames = (state.teamScores && state.teamScores[oppTeam]) || 0;
+      const passPts = Math.min(10, myGames * 2);
+      const rivalSeats = (E.JOGADORES_4 || ["A", "B", "C", "D"]).filter((s) => (E.teamOf4 ? E.teamOf4(s) : "BD") === oppTeam);
+      acc.matches.push({
+        id,
+        at: Date.now(),
+        online: state.mode !== "LOCAL",
+        fast: !!state.fast,
+        classic4: true,
+        won: (state.winners || []).includes(me),
+        score: passPts,
+        rivals: rivalSeats.map((s) => ({ name: state.seats[s] ? state.seats[s].name : s, score: oppGames * 2 })),
+        rounds: state.roundNumber,
+        bids: 0,
+        made: 0,
+        bullseyes: 0,
+        lucky: 0,
+      });
+      if (acc.matches.length > MAX_MATCHES) acc.matches.shift();
+      const savedOk = writeAll(all);
+      if (savedOk && acc.cloudId) scheduleCloudSync();
+      if (global.SuecaPasse && global.SuecaPasse.renderButton) global.SuecaPasse.renderButton();
+      pending.push({
+        text: savedOk
+          ? T("Sueca Clássica guardada! +") + passPts + T(" pts no Nugger Pass")
+          : T("Sem espaço para guardar a partida."),
+      });
+      return;
+    }
 
     const others = E.JOGADORES.filter((s) => s !== me);
     const hasHumanOpp = state.mode !== "LOCAL" && others.some((s) => state.seats[s] && !state.seats[s].isBot);
@@ -1060,13 +1101,15 @@
   async function getProfile(room) {
     const acc = current();
     const nameColor = (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco";
-    if (!acc) return { acc: false, nameColor, dev: false, title: "", frame: "", eloOnline: ELO_START, eloPractice: ELO_START };
+    const trickFx = (global.SuecaLook && global.SuecaLook.prefs.trickFx) || "nenhum";
+    if (!acc) return { acc: false, nameColor, trickFx, dev: false, title: "", frame: "", eloOnline: ELO_START, eloPractice: ELO_START };
     ensureElos(acc);
     const s = summary(acc.matches);
     return {
       acc: true, got: Object.keys(acc.unlocked || {}), wins: s.wins, played: s.total,
       tag: acc.friendCode ? await F.tagFor(acc.friendCode, room) : "",
       nameColor,
+      trickFx,
       dev: isDevAccount(acc),
       title: currentTitle(),
       frame: currentFrame(),

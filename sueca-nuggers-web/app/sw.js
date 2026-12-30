@@ -3,37 +3,37 @@
  * - Online: vai sempre buscar a versão mais recente (atualizações instantâneas da Vercel).
  * - Offline: serve o jogo completo a partir da cache para o Modo Treino funcionar sem internet.
  */
-const CACHE_NAME = "sueca-nuggers-v36";
+const CACHE_NAME = "sueca-nuggers-v37";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./manifest.webmanifest?v=36",
+  "./manifest.webmanifest?v=37",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon.svg",
-  "./css/styles.css?v=36",
-  "./css/pixel.css?v=36",
-  "./js/models-data.js?v=36",
-  "./js/i18n.js?v=36",
-  "./js/engine.js?v=36",
-  "./js/bots.js?v=36",
-  "./js/review.js?v=36",
-  "./js/net.js?v=36",
-  "./js/brawl-art.js?v=36",
-  "./js/look.js?v=36",
-  "./js/audio.js?v=36",
-  "./js/ui.js?v=36",
-  "./js/puzzles.js?v=36",
-  "./js/chat.js?v=36",
-  "./js/customize.js?v=36",
-  "./js/falas.js?v=36",
-  "./js/conquistas.js?v=36",
-  "./js/amigos.js?v=36",
-  "./js/cloud.js?v=36",
-  "./js/conta.js?v=36",
-  "./js/passe.js?v=36",
-  "./js/ranking.js?v=36",
-  "./js/perfil.js?v=36"
+  "./css/styles.css?v=37",
+  "./css/pixel.css?v=37",
+  "./js/models-data.js?v=37",
+  "./js/i18n.js?v=37",
+  "./js/engine.js?v=37",
+  "./js/bots.js?v=37",
+  "./js/review.js?v=37",
+  "./js/net.js?v=37",
+  "./js/brawl-art.js?v=37",
+  "./js/look.js?v=37",
+  "./js/audio.js?v=37",
+  "./js/ui.js?v=37",
+  "./js/puzzles.js?v=37",
+  "./js/chat.js?v=37",
+  "./js/customize.js?v=37",
+  "./js/falas.js?v=37",
+  "./js/conquistas.js?v=37",
+  "./js/amigos.js?v=37",
+  "./js/cloud.js?v=37",
+  "./js/conta.js?v=37",
+  "./js/passe.js?v=37",
+  "./js/ranking.js?v=37",
+  "./js/perfil.js?v=37"
 ];
 
 self.addEventListener("install", (event) => {

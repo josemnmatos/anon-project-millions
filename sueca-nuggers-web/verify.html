@@ -1078,6 +1078,74 @@
         assert(P.isUnlocked("nameColor", "rosa", fakeAcc), "cores base continuam sempre desbloqueadas");
       });
 
+      test("test_sueca_classica_4_jogadores_2v2", () => {
+        assert(typeof E.Sueca4MatchController === "function", "Sueca4MatchController disponível");
+        assert(typeof B.decidePlay2v2 === "function", "bot 2v2 disponível");
+        assertEq(E.JOGADORES_4, ["A", "B", "C", "D"], "4 lugares definidos");
+        assertEq(E.parceiro4("A"), "C", "A e C são parceiros");
+        assertEq(E.parceiro4("B"), "D", "B e D são parceiros");
+
+        // 1. Partida completa automática 2v2 (4 bots) até terminar aos 4 jogos
+        const mc = new E.Sueca4MatchController({ meta: 4, showPoints: true });
+        mc.startMatch();
+        assertEq(mc.phase, "PLAY", "arranca logo em PLAY (sem leilão)");
+        assertEq(mc.monte.length, 0, "sem monte: todas as 40 cartas distribuídas");
+        assertEq(E.JOGADORES_4.map((s) => mc.hands[s].length), [10, 10, 10, 10], "10 cartas por jogador");
+        assert(!!mc.trump && !!mc.trumpCard, "carta de trunfo virada");
+
+        let guard = 0;
+        while (mc.phase !== "MATCH_END" && guard < 1200) {
+          guard++;
+          if (mc.phase === "PLAY") {
+            const seat = mc.currentTurn;
+            const vista = mc.getBotPlayVista(seat);
+            const card = B.decidePlay2v2(vista);
+            mc.applyPlay(seat, card);
+          } else if (mc.phase === "TRICK_END") {
+            mc.advanceAfterTrick();
+          } else if (mc.phase === "ROUND_END") {
+            mc.nextRound();
+          }
+        }
+        assertEq(mc.phase, "MATCH_END", "partida 2v2 terminou normalmente");
+        assert(mc.winners.length === 2, "2 jogadores (uma equipa) vencem a partida");
+        assert(mc.teamScores.AC >= 4 || mc.teamScores.BD >= 4, "equipa vencedora chegou aos 4 jogos");
+
+        // 2. Verificar pontuação clássica: 60-60 empate (0), 61-90 (1), 91-119 Risca (2), 120 Bandeira (4)
+        const testScore = (acPts, bdPts, expectedGames, expectedWinTeam) => {
+          const m = new E.Sueca4MatchController({ meta: 4 });
+          m.startMatch();
+          m.teamPoints = { AC: acPts, BD: bdPts };
+          m.trickNumber = 10;
+          m.currentTrick = [];
+          m._resolveRound();
+          assertEq(m.resolution.gamesAwarded, expectedGames, "jogos para " + acPts + "-" + bdPts);
+          assertEq(m.resolution.winningTeam, expectedWinTeam, "equipa vencedora para " + acPts + "-" + bdPts);
+        };
+        testScore(60, 60, 0, null);
+        testScore(75, 45, 1, "AC");
+        testScore(95, 25, 2, "AC");
+        testScore(0, 120, 4, "BD");
+
+        // 3. SessionManager em Practice 4J cria 4 cadeiras e começa logo em PLAY
+        const sm = new window.SuecaNet.SessionManager({ onState: () => {} });
+        sm.startPractice({ playerName: "Vasco", classic4: true, fast: true });
+        assertEq(sm.match.isClassic4, true, "SessionManager abriu Sueca4MatchController");
+        assertEq(Object.keys(sm.lobbySeats), ["A", "B", "C", "D"], "4 cadeiras no modo treino 4J");
+        assertEq(sm.match.meta, 2, "modo rápido 4J vai até aos 2 jogos");
+        sm.destroy(true);
+      });
+
+      test("test_holo_trickfx_e_cutsound_no_passe", () => {
+        const P = window.SuecaPasse;
+        const fakeAcc = { matches: [{ score: 120, online: true }], passClaimed: [3, 5, 8] };
+        assert(P.isUnlocked("holoStyle", "foil", fakeAcc), "Foil Prata desbloqueado no Patamar 3");
+        assert(!P.isUnlocked("holoStyle", "ouro", fakeAcc), "Ouro Líquido bloqueado antes do Patamar 30");
+        assert(P.isUnlocked("cutSound", "bonk", fakeAcc), "Som Bonk desbloqueado no Patamar 5");
+        assert(P.isUnlocked("trickFx", "raio", fakeAcc), "Efeito Relâmpago desbloqueado no Patamar 8");
+        assert(!P.isUnlocked("trickFx", "nuggets", fakeAcc), "Chuva de Nuggets bloqueada antes do Patamar 30");
+      });
+
       const sumEl = document.getElementById("summary");
       sumEl.className = failed === 0 ? "pass" : "fail";
       sumEl.textContent = (failed === 0 ? "TUDO PASSOU: " : "FALHAS: ") + passed + " passaram, " + failed + " falharam.";

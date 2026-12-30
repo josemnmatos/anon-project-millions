@@ -28,6 +28,7 @@
     }
   }
   const JOGADORES = ["A", "B", "C"];
+  const JOGADORES_4 = ["A", "B", "C", "D"];
   const LIMIARES = [45, 55, 65, 75, 85, 95, 105, 115];
   const APOSTA_MAX = 120; // todos os pontos do baralho; acima de 115 o prémio continua a ser 8
   const BONUS_BULLSEYE = 1; // só no acerto direto (T = B), nunca quando é a última carta a acertar
@@ -75,6 +76,22 @@
 
   function anterior(j) {
     return j === "A" ? "C" : j === "B" ? "A" : "B";
+  }
+
+  function seguinte4(j) {
+    return j === "A" ? "B" : j === "B" ? "C" : j === "C" ? "D" : "A";
+  }
+
+  function anterior4(j) {
+    return j === "A" ? "D" : j === "B" ? "A" : j === "C" ? "B" : "C";
+  }
+
+  function parceiro4(j) {
+    return j === "A" ? "C" : j === "C" ? "A" : j === "B" ? "D" : "B";
+  }
+
+  function teamOf4(j) {
+    return j === "A" || j === "C" ? "AC" : "BD";
   }
 
   function premio(b) {
@@ -1070,6 +1087,284 @@
     return best;
   }
 
+  /** Controlador da Sueca Portuguesa Clássica a 4 jogadores (2 vs 2: A+C contra B+D, meta 4 jogos). */
+  class Sueca4MatchController {
+    constructor(config) {
+      this.isClassic4 = true;
+      this.config = Object.assign(
+        {
+          showPoints: false,
+          meta: 4, // 4 jogos para ganhar a partida (2 no modo rápido)
+          seats: {
+            A: { name: "Tu", isBot: false, botType: null },
+            B: { name: "Bot Direita", isBot: true, botType: "HA-P2-DAG" },
+            C: { name: "Parceiro", isBot: true, botType: "HA-P2-DAG" },
+            D: { name: "Bot Esquerda", isBot: true, botType: "HA-B" },
+          },
+        },
+        config || {}
+      );
+      this.matchId = Date.now().toString(36) + "-4p-" + secureRandomInt(9999);
+      this.meta = this.config.meta || 4;
+      this.teamScores = { AC: 0, BD: 0 };
+      this.scores = { A: 0, B: 0, C: 0, D: 0 };
+      this.roundNumber = 0;
+      this.dealer = JOGADORES_4[secureRandomInt(4)];
+      this.phase = "IDLE";
+      this.winners = [];
+      this.roundLogs = [];
+      this._clearRoundState();
+    }
+
+    _clearRoundState() {
+      this.deck = [];
+      this.monte = [];
+      this.auctionHistory = [];
+      this.hands = { A: [], B: [], C: [], D: [] };
+      this.initialHands = { A: [], B: [], C: [], D: [] };
+      this.trump = null;
+      this.trumpCard = null;
+      this.currentTurn = null;
+      this.trickNumber = 0;
+      this.currentTrick = [];
+      this.playedTricks = [];
+      this.allPlaysFlat = [];
+      this.tricksWon = { A: 0, B: 0, C: 0, D: 0 };
+      this.teamPoints = { AC: 0, BD: 0 };
+      this.lastTrick = null;
+      this.resolution = null;
+      this.bannerEvent = null;
+    }
+
+    startMatch() {
+      this.matchId = Date.now().toString(36) + "-4p-" + secureRandomInt(9999);
+      this.teamScores = { AC: 0, BD: 0 };
+      this.scores = { A: 0, B: 0, C: 0, D: 0 };
+      this.roundNumber = 0;
+      this.winners = [];
+      this.roundLogs = [];
+      this.dealer = JOGADORES_4[secureRandomInt(4)];
+      this.startRound();
+    }
+
+    startRound() {
+      this._clearRoundState();
+      this.roundNumber += 1;
+      this.deck = shuffleDeck();
+      let seat = seguinte4(this.dealer);
+      for (let i = 0; i < 40; i++) {
+        this.hands[seat].push(this.deck[i]);
+        seat = seguinte4(seat);
+      }
+      for (const j of JOGADORES_4) this.initialHands[j] = this.hands[j].slice();
+      // Última carta do distribuidor vira para definir o trunfo (regra clássica da Sueca!)
+      const dealerHand = this.hands[this.dealer];
+      this.trumpCard = dealerHand[dealerHand.length - 1];
+      this.trump = this.trumpCard[1];
+      this.trickNumber = 1;
+      this.currentTurn = seguinte4(this.dealer);
+      this.phase = "PLAY";
+      this.bannerEvent = {
+        type: "ROUND_START",
+        round: this.roundNumber,
+        dealer: this.dealer,
+        trumpCard: this.trumpCard,
+      };
+    }
+
+    applyPlay(seat, card) {
+      if (this.phase !== "PLAY") throw new Error("Não estamos na fase de jogar cartas.");
+      if (seat !== this.currentTurn) throw new Error("Não é a vez de " + seat);
+      const legal = legais(this.hands[seat], this.currentTrick);
+      if (!legal.includes(card)) throw new Error("Jogada ilegal (" + card + "): tens de assistir ao naipe!");
+      this.hands[seat] = this.hands[seat].filter((c) => c !== card);
+      this.currentTrick.push({ seat, card });
+      if (this.currentTrick.length < 4) {
+        this.currentTurn = seguinte4(seat);
+        return { trickComplete: false };
+      }
+      const winner = ganhar(this.currentTrick, this.trump);
+      const value = this.currentTrick.reduce((acc, p) => acc + VALOR[p.card[0]], 0);
+      this.teamPoints[teamOf4(winner)] += value;
+      this.tricksWon[winner] += 1;
+
+      const trickRecord = {
+        trickNumber: this.trickNumber,
+        cards: this.currentTrick.map((p) => ({ seat: p.seat, card: p.card })),
+        winner,
+        value,
+      };
+      this.playedTricks.push(trickRecord);
+      for (const p of this.currentTrick) this.allPlaysFlat.push({ seat: p.seat, card: p.card });
+      this.lastTrick = trickRecord;
+      this.phase = "TRICK_END";
+      this.currentTurn = null;
+      this.bannerEvent = { type: "TRICK_WON", winner, trickNumber: this.trickNumber };
+      return { trickComplete: true, winner, value };
+    }
+
+    advanceAfterTrick() {
+      if (this.phase !== "TRICK_END") return;
+      if (this.trickNumber < 10) {
+        this.currentTrick = [];
+        this.trickNumber += 1;
+        this.currentTurn = this.lastTrick.winner;
+        this.phase = "PLAY";
+        return;
+      }
+      this._resolveRound();
+    }
+
+    _resolveRound() {
+      const ptsAC = this.teamPoints.AC;
+      const ptsBD = this.teamPoints.BD;
+      let winnerTeam = null;
+      let premio = 0;
+      let tipo = "Empate";
+      if (ptsAC !== ptsBD) {
+        winnerTeam = ptsAC > ptsBD ? "AC" : "BD";
+        const hi = Math.max(ptsAC, ptsBD);
+        if (hi === 120) { premio = 4; tipo = "Bandeira"; }
+        else if (hi >= 91) { premio = 2; tipo = "Risca"; }
+        else { premio = 1; tipo = "Vitória"; }
+      }
+      const beforeTeam = Object.assign({}, this.teamScores);
+      const beforeScores = Object.assign({}, this.scores);
+      if (winnerTeam) this.teamScores[winnerTeam] += premio;
+      this.scores = {
+        A: this.teamScores.AC,
+        C: this.teamScores.AC,
+        B: this.teamScores.BD,
+        D: this.teamScores.BD,
+      };
+      const meta = this.config.meta || 4;
+      const teamPointsSnap = { AC: ptsAC, BD: ptsBD };
+      const teamScoresAfterSnap = Object.assign({}, this.teamScores);
+      this.resolution = {
+        isClassic4: true,
+        ptsAC,
+        ptsBD,
+        teamPoints: teamPointsSnap,
+        winnerTeam,
+        winningTeam: winnerTeam,
+        tipo,
+        label: tipo,
+        premio,
+        gamesAwarded: premio,
+        trump: this.trump,
+        trumpCard: this.trumpCard,
+        teamScoresBefore: beforeTeam,
+        teamScoresAfter: teamScoresAfterSnap,
+        scoresBefore: beforeScores,
+        scoresAfter: Object.assign({}, this.scores),
+      };
+      this.roundLogs.push({
+        ronda: this.roundNumber,
+        isClassic4: true,
+        trunfo: this.trump,
+        ptsAC,
+        ptsBD,
+        teamPoints: teamPointsSnap,
+        winnerTeam,
+        winningTeam: winnerTeam,
+        tipo,
+        label: tipo,
+        premio,
+        gamesAwarded: premio,
+        teamScoresAfter: teamScoresAfterSnap,
+        depois: Object.assign({}, this.scores),
+      });
+      if (this.teamScores.AC >= meta || this.teamScores.BD >= meta) {
+        this.winners = this.teamScores.AC >= this.teamScores.BD ? ["A", "C"] : ["B", "D"];
+        this.phase = "MATCH_END";
+      } else {
+        this.phase = "ROUND_END";
+      }
+      this.currentTrick = [];
+      this.currentTurn = null;
+    }
+
+    nextRound() {
+      if (this.phase !== "ROUND_END") return;
+      this.dealer = seguinte4(this.dealer);
+      this.startRound();
+    }
+
+    getBotPlayVista(seat) {
+      return {
+        eu: seat,
+        parceiro: parceiro4(seat),
+        mao: this.hands[seat].slice(),
+        trunfo: this.trump,
+        mesa: this.currentTrick.map((p) => [p.seat, p.card]),
+        jogadas: this.allPlaysFlat.map((p) => [p.seat, p.card]),
+        vaza: this.trickNumber,
+      };
+    }
+
+    getSanitizedView(viewerSeat) {
+      const hand = viewerSeat && this.hands[viewerSeat]
+        ? sortHand(this.hands[viewerSeat], this.trump)
+        : [];
+      const legalCards =
+        this.phase === "PLAY" && viewerSeat && this.currentTurn === viewerSeat
+          ? legais(this.hands[viewerSeat], this.currentTrick)
+          : [];
+      const isEndPhase = this.phase === "ROUND_END" || this.phase === "MATCH_END";
+      const myTeam = viewerSeat && JOGADORES_4.includes(viewerSeat) ? teamOf4(viewerSeat) : "AC";
+      return {
+        isClassic4: true,
+        viewerSeat,
+        matchId: this.matchId,
+        phase: this.phase,
+        roundNumber: this.roundNumber,
+        showPoints: !!this.config.showPoints,
+        meta: this.config.meta || 4,
+        seats: this.config.seats,
+        scores: Object.assign({}, this.scores),
+        teamScores: Object.assign({}, this.teamScores),
+        dealer: this.dealer,
+        currentTurn: this.currentTurn,
+        trump: this.trump,
+        trumpCard: this.trumpCard,
+        myHand: hand,
+        legalCards,
+        myDiscards: [],
+        myDrawnCards: [],
+        handCounts: {
+          A: this.hands.A.length,
+          B: this.hands.B.length,
+          C: this.hands.C.length,
+          D: this.hands.D.length,
+        },
+        trickNumber: this.trickNumber,
+        currentTrick: this.currentTrick.slice(),
+        lastTrick: this.lastTrick,
+        tricksWon: Object.assign({}, this.tricksWon),
+        visibleTeamPoints: this.config.showPoints || isEndPhase ? Object.assign({}, this.teamPoints) : null,
+        visibleTrickPoints: this.config.showPoints || isEndPhase ? this.teamPoints[myTeam] : null,
+        resolution: isEndPhase ? this.resolution : null,
+        winners: this.winners.slice(),
+        bannerEvent: this.bannerEvent,
+        roundHistory: this.roundLogs.slice(),
+        auctionHistory: [],
+        auctionSkipped: {},
+        auctionBanned: {},
+        monteRemaining: 0,
+      };
+    }
+
+    static restore(data) {
+      const m = new Sueca4MatchController(data.config);
+      for (const k of Object.keys(m)) if (data[k] !== undefined) m[k] = data[k];
+      return m;
+    }
+
+    exportJSONL() {
+      return this.roundLogs.map((r) => JSON.stringify(r)).join("\n") + "\n";
+    }
+  }
+
   global.SuecaEngine = {
     NAIPES,
     SUIT_INFO,
@@ -1079,6 +1374,7 @@
     BARALHO,
     PESO,
     JOGADORES,
+    JOGADORES_4,
     LIMIARES,
     APOSTA_MAX,
     BONUS_BULLSEYE,
@@ -1089,6 +1385,10 @@
     pickBotPassCards,
     seguinte,
     anterior,
+    seguinte4,
+    anterior4,
+    parceiro4,
+    teamOf4,
     premio,
     resolver,
     legais,
@@ -1101,5 +1401,6 @@
     computeMatchAwards,
     computeMatchHighlight,
     MatchController,
+    Sueca4MatchController,
   };
 })(window);

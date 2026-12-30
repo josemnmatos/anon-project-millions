@@ -600,15 +600,17 @@
   function configFrom(opts) {
     const fast = !!opts.fast;
     const rawSeries = Number(opts.seriesTotal);
+    const classic4 = !!opts.classic4;
     return {
+      classic4,
       desempate: opts.desempate || "maior",
       showPoints: !!opts.showPoints,
       fast,
       isPublic: !!opts.isPublic,
       turnSeconds: fast ? FAST.card : opts.turnSeconds || 0,
-      review: !!opts.review,
-      arcade: !!opts.arcade,
-      seriesTotal: rawSeries === 3 || rawSeries === 5 ? rawSeries : 1,
+      review: classic4 ? false : !!opts.review,
+      arcade: classic4 ? false : !!opts.arcade,
+      seriesTotal: classic4 ? 1 : (rawSeries === 3 || rawSeries === 5 ? rawSeries : 1),
     };
   }
 
@@ -621,6 +623,7 @@
     let title = typeof p.title === "string" ? p.title.trim().slice(0, 28) : "";
     if (title === "Criador" && !isDev) title = "";
     const frame = typeof p.frame === "string" && ["", "gelo", "chamas", "diamante", "ouro"].includes(p.frame) ? p.frame : "";
+    const trickFx = typeof p.trickFx === "string" && ["nenhum", "raio", "fogo", "gelo", "nuggets"].includes(p.trickFx) ? p.trickFx : "nenhum";
     return {
       acc: !!p.acc,
       got: (Array.isArray(p.got) ? p.got : []).filter((x) => typeof x === "string" && /^[a-z0-9]{1,16}$/.test(x)).slice(0, 60),
@@ -632,6 +635,7 @@
       dev: isDev,
       title,
       frame,
+      trickFx,
       eloOnline: elo(p.eloOnline),
       eloPractice: elo(p.eloPractice),
     };
@@ -659,11 +663,12 @@
             if (rooms.delete(m.code)) emit();
             return;
           }
-          if (m.type !== "ROOM" || (m.n !== 1 && m.n !== 2)) return;
+          const maxOpen = m.classic4 ? 3 : 2;
+          if (m.type !== "ROOM" || !Number.isInteger(m.n) || m.n < 1 || m.n > maxOpen) return;
           const old = rooms.get(m.code);
           if (!old && rooms.size >= 40) return;
           rooms.set(m.code, {
-            code: m.code, name: String(m.name || "").trim().slice(0, 18) || "Anfitrião", n: m.n, fast: !!m.fast,
+            code: m.code, name: String(m.name || "").trim().slice(0, 18) || "Anfitrião", n: m.n, maxN: m.classic4 ? 4 : 3, classic4: !!m.classic4, fast: !!m.fast,
             at: Date.now(), since: old ? old.since : Date.now(),
           });
           emit();
@@ -743,9 +748,17 @@
       }
     }
 
+    _seats() {
+      return this.lobbyConfig && this.lobbyConfig.classic4 ? E.JOGADORES_4 : E.JOGADORES;
+    }
+
+    _guestSeats() {
+      return this._seats().slice(1);
+    }
+
     _resetSocial() {
       this.profiles = {}; // seat -> perfil público de cada pessoa
-      this.rematchReady = { A: false, B: false, C: false };
+      this.rematchReady = { A: false, B: false, C: false, D: false };
       this._banned = new Set(); // clientId e aparelho de quem o anfitrião tirou
       this._out = {}; // clientId -> { seat, matchId, final } de quem saiu por estar ausente
       this._device = "";
@@ -754,7 +767,7 @@
 
     _resetIdle() {
       this._idle = {};
-      for (const seat of E.JOGADORES) this._idle[seat] = { tricks: 0, bids: 0, back: false };
+      for (const seat of E.JOGADORES_4) this._idle[seat] = { tricks: 0, bids: 0, back: false };
     }
 
     _topic(suffix) {
@@ -795,8 +808,9 @@
 
     _publicSeats() {
       const out = {};
-      for (const seat of E.JOGADORES) {
+      for (const seat of this._seats()) {
         const s = this.lobbySeats[seat];
+        if (!s) continue;
         out[seat] = {
           name: s.name,
           isBot: !!s.isBot,
@@ -929,6 +943,8 @@
           series: seriesSnap,
           seriesTotal: this.lobbyConfig.seriesTotal || 1,
           phase: "LOBBY",
+          isClassic4: !!this.lobbyConfig.classic4,
+          classic4: !!this.lobbyConfig.classic4,
           desempate: this.lobbyConfig.desempate,
           showPoints: this.lobbyConfig.showPoints,
           arcade: !!this.lobbyConfig.arcade,
@@ -948,7 +964,11 @@
       view.myProphetPts = mySpecObj ? (mySpecObj.prophetPts || 0) : 0;
       view.mySpecGuess = mySpecObj ? (mySpecObj.guess || null) : null;
       view.myLastGuessResult = mySpecObj ? (mySpecObj.lastGuessResult || null) : null;
-      view.rematchReady = Object.assign({ A: false, B: false, C: false }, this.rematchReady || {});
+      const rr = {};
+      for (const s of this._seats()) rr[s] = !!(this.rematchReady && this.rematchReady[s]);
+      view.rematchReady = rr;
+      view.isClassic4 = !!this.match.isClassic4;
+      view.classic4 = !!this.match.isClassic4;
       view.canSpecGuess = isSpec && this._canSpectatorGuess();
       view.series = seriesSnap;
       view.seriesTotal = this.lobbyConfig.seriesTotal || 1;
@@ -986,7 +1006,7 @@
       const limit = m ? this._turnLimit(m.phase) : 0;
       const waiting = limit && ["AUCTION", "TRUMP", "EXCHANGE", "PLAY"].includes(m.phase) && !this.lobbySeats[m.currentTurn].isBot && !this.lobbySeats[m.currentTurn].away;
       const key = waiting
-        ? [m.matchId, m.roundNumber, m.phase, m.currentTurn, m.auctionHistory.length, m.allPlaysFlat.length].join("|")
+        ? [m.matchId, m.roundNumber, m.phase, m.currentTurn, (m.auctionHistory ? m.auctionHistory.length : 0), m.allPlaysFlat.length].join("|")
         : "";
       if (key === this._turnKey) return;
       clearTimeout(this._turnTimer);
@@ -1006,7 +1026,7 @@
         m.phase === "AUCTION" ? { kind: "PASS" } :
         m.phase === "TRUMP" ? { kind: "TRUMP", suit: B.decideTrump("HA-B", m.hands[seat]) } :
         m.phase === "EXCHANGE" ? { kind: "EXCHANGE", discards: [] } :
-        { kind: "PLAY_CARD", card: B.decidePlay("HA-B", m.getBotPlayVista(seat)) };
+        { kind: "PLAY_CARD", card: m.isClassic4 ? B.decidePlay2v2(m.getBotPlayVista(seat)) : B.decidePlay("HA-B", m.getBotPlayVista(seat)) };
       const idle = this._idle[seat];
       // Aviso na penúltima oportunidade
       const last = phase === "PLAY" && this.mode === "ONLINE_HOST" && seat !== "A" && idle.tricks + 2 === (idle.back ? IDLE_TRICKS_BACK : IDLE_TRICKS);
@@ -1077,10 +1097,12 @@
 
     /** `standIn`: a pessoa por quem o bot joga (fica com o nome dela, para se perceber quem é). */
     _seatBot(seat, botType, standIn) {
-      const other = this.lobbySeats[seat === "B" ? "C" : "B"];
+      const usedBases = this._seats()
+        .filter((s) => s !== seat && this.lobbySeats[s] && this.lobbySeats[s].botBaseName)
+        .map((s) => this.lobbySeats[s].botBaseName);
       const picked = standIn
         ? { baseName: standIn.name, fullName: B.formatBotName(standIn.name, botType) }
-        : defaultBotName(botType, seat, other && other.botBaseName ? [other.botBaseName] : []);
+        : defaultBotName(botType, seat, usedBases);
       delete this.profiles[seat];
       this.lobbySeats[seat] = {
         name: picked.fullName, isBot: true, botType, botBaseName: picked.baseName, connected: true, clientId: null,
@@ -1107,13 +1129,14 @@
 
     _announcePublic() {
       if (this.mode !== "ONLINE_HOST" || !this.lobbyConfig.isPublic || !this.mqtt || !this.roomCode) return;
-      const n = E.JOGADORES.filter((s) => this.lobbySeats[s].isBot || this.lobbySeats[s].connected).length;
-      if (this.match || n > 2) {
+      const seats = this._seats();
+      const n = seats.filter((s) => this.lobbySeats[s] && (this.lobbySeats[s].isBot || this.lobbySeats[s].connected)).length;
+      if (this.match || n >= seats.length) {
         this._hidePublic();
         return;
       }
       this._shown = true;
-      this.mqtt.publish(PUBLIC_TOPIC, { type: "ROOM", code: this.roomCode, name: this.lobbySeats.A.name, n, fast: !!this.lobbyConfig.fast });
+      this.mqtt.publish(PUBLIC_TOPIC, { type: "ROOM", code: this.roomCode, name: this.lobbySeats.A.name, n, classic4: !!this.lobbyConfig.classic4, fast: !!this.lobbyConfig.fast });
     }
 
     _hidePublic() {
@@ -1264,11 +1287,11 @@
         if (cipher !== this.cipher || !body) return;
         if (msg.type === "PROFILES") {
           this.profiles = {};
-          for (const seat of E.JOGADORES) if (cleanProfile(body[seat])) this.profiles[seat] = cleanProfile(body[seat]);
+          for (const seat of E.JOGADORES_4) if (cleanProfile(body[seat])) this.profiles[seat] = cleanProfile(body[seat]);
           if (this.cb.onProfiles) this.cb.onProfiles();
           return;
         }
-        if ((E.JOGADORES.includes(body.seat) || body.seat === "SPEC") && typeof body.text === "string" && this.cb.onChat) {
+        if ((E.JOGADORES_4.includes(body.seat) || body.seat === "SPEC") && typeof body.text === "string" && this.cb.onChat) {
           const style = (typeof body.nameColor === "string" || body.dev)
             ? { nameColor: /^[a-z]{1,16}$/.test(body.nameColor || "") ? body.nameColor : "branco", dev: !!body.dev }
             : null;
@@ -1289,7 +1312,7 @@
       if (this.cb.onState) this.cb.onState(hostView);
 
       if (this.mode === "ONLINE_HOST" && this.mqtt && this.mqtt.connected) {
-        for (const seat of ["B", "C"]) {
+        for (const seat of this._guestSeats()) {
           const g = this.guestPeers[seat];
           if (g && g.clientId) {
             this.mqtt.publish(this._topic("to/" + g.clientId), {
@@ -1322,9 +1345,9 @@
 
     _canStartLobby() {
       if (!this.lobbySeats) return false;
-      for (const seat of E.JOGADORES) {
+      for (const seat of this._seats()) {
         const s = this.lobbySeats[seat];
-        if (!s.isBot && !s.connected) return false;
+        if (!s || (!s.isBot && !s.connected)) return false;
       }
       return true;
     }
@@ -1386,24 +1409,40 @@
       const playerName = (opts.playerName || "Tu").trim() || "Tu";
       const botB = opts.botB || "HA-P2-DAG";
       const botC = opts.botC || "HA-B";
+      const botD = opts.botD || botB;
 
       this.lobbyConfig = configFrom(opts);
       const pickB = defaultBotName(botB, "B", []);
       const pickC = defaultBotName(botC, "C", [pickB.baseName]);
-      this.lobbySeats = {
-        A: { name: playerName, isBot: false, botType: null, botBaseName: null, connected: true },
-        B: { name: pickB.fullName, isBot: true, botType: botB, botBaseName: pickB.baseName, connected: true },
-        C: { name: pickC.fullName, isBot: true, botType: botC, botBaseName: pickC.baseName, connected: true },
-      };
-
-      this.series = this._initSeries(this.lobbyConfig.seriesTotal);
-      this.match = new E.MatchController({
-        desempate: this.lobbyConfig.desempate,
-        showPoints: this.lobbyConfig.showPoints,
-        arcade: !!this.lobbyConfig.arcade,
-        meta: this.lobbyConfig.fast ? FAST.meta : E.META,
-        seats: this._publicSeats(),
-      });
+      if (this.lobbyConfig.classic4) {
+        const pickD = defaultBotName(botD, "D", [pickB.baseName, pickC.baseName]);
+        this.lobbySeats = {
+          A: { name: playerName, isBot: false, botType: null, botBaseName: null, connected: true },
+          B: { name: pickB.fullName, isBot: true, botType: botB, botBaseName: pickB.baseName, connected: true },
+          C: { name: pickC.fullName, isBot: true, botType: botC, botBaseName: pickC.baseName, connected: true },
+          D: { name: pickD.fullName, isBot: true, botType: botD, botBaseName: pickD.baseName, connected: true },
+        };
+        this.series = null;
+        this.match = new E.Sueca4MatchController({
+          showPoints: this.lobbyConfig.showPoints,
+          meta: this.lobbyConfig.fast ? 2 : 4,
+          seats: this._publicSeats(),
+        });
+      } else {
+        this.lobbySeats = {
+          A: { name: playerName, isBot: false, botType: null, botBaseName: null, connected: true },
+          B: { name: pickB.fullName, isBot: true, botType: botB, botBaseName: pickB.baseName, connected: true },
+          C: { name: pickC.fullName, isBot: true, botType: botC, botBaseName: pickC.baseName, connected: true },
+        };
+        this.series = this._initSeries(this.lobbyConfig.seriesTotal);
+        this.match = new E.MatchController({
+          desempate: this.lobbyConfig.desempate,
+          showPoints: this.lobbyConfig.showPoints,
+          arcade: !!this.lobbyConfig.arcade,
+          meta: this.lobbyConfig.fast ? FAST.meta : E.META,
+          seats: this._publicSeats(),
+        });
+      }
       this.match.startMatch();
       this._emitState();
       this._driveBotsIfNeeded();
@@ -1431,7 +1470,9 @@
       if (!saved) return false;
       let match;
       try {
-        match = E.MatchController.restore(saved.match);
+        match = (saved.lobbyConfig && saved.lobbyConfig.classic4) || (saved.match && saved.match.isClassic4)
+          ? E.Sueca4MatchController.restore(saved.match)
+          : E.MatchController.restore(saved.match);
       } catch (_) {
         clearPracticeSave();
         return false;
@@ -1470,6 +1511,9 @@
         B: { name: "À espera...", isBot: false, botType: null, connected: false, clientId: null },
         C: { name: "À espera...", isBot: false, botType: null, connected: false, clientId: null },
       };
+      if (this.lobbyConfig.classic4) {
+        this.lobbySeats.D = { name: "À espera...", isBot: false, botType: null, connected: false, clientId: null };
+      }
       this.match = null;
 
       this._emitConnecting(true, T("A abrir sala online..."));
@@ -1539,7 +1583,7 @@
         if (this.mode !== "ONLINE_HOST") return;
         const now = Date.now();
         let changed = false;
-        for (const seat of ["B", "C"]) {
+        for (const seat of this._guestSeats()) {
           const g = this.guestPeers[seat];
           const s = this.lobbySeats[seat];
           if (g && s && !s.isBot && s.connected && now - g.lastSeen > 25000) {
@@ -1646,7 +1690,7 @@
           this.profiles[seat] = cleanProfile(body);
           this._sendProfiles();
         }).catch(() => {});
-      } else if (msg.type === "FRIEND" && E.JOGADORES.includes(msg.to)) {
+      } else if (msg.type === "FRIEND" && this._seats().includes(msg.to)) {
         this._relayFriend(seat, msg.to, msg.data);
       } else if (msg.type === "LEAVE") {
         this._handleGuestLeave(seat, msg.clientId);
@@ -1655,7 +1699,7 @@
 
     _seatForClientId(guestClientId) {
       if (!guestClientId) return null;
-      for (const seat of ["B", "C"]) {
+      for (const seat of this._guestSeats()) {
         if (this.guestPeers[seat] && this.guestPeers[seat].clientId === guestClientId) {
           return seat;
         }
@@ -1712,14 +1756,15 @@
       }
     }
 
-    /** Rotação Rei da Mesa: substitui o convidado (B/C) com menos pontos pelo 1.º da fila. */
+    /** Rotação Rei da Mesa: substitui o convidado com menos pontos pelo 1.º da fila. */
     _rotateKingOfTable() {
       if (this.mode !== "ONLINE_HOST" || !this.match || this.spectators.length === 0) return;
-      const sc = this.match.scores || { A: 0, B: 0, C: 0 };
-      let outSeat = null;
-      if (this.lobbySeats.B.isBot) outSeat = "B";
-      else if (this.lobbySeats.C.isBot) outSeat = "C";
-      else outSeat = sc.B < sc.C ? "B" : "C";
+      const guests = this._guestSeats();
+      const sc = this.match.scores || { A: 0, B: 0, C: 0, D: 0 };
+      let outSeat = guests.find((s) => this.lobbySeats[s] && this.lobbySeats[s].isBot) || null;
+      if (!outSeat) {
+        outSeat = guests.slice().sort((a, b) => (sc[a] || 0) - (sc[b] || 0))[0];
+      }
 
       const outgoing = this.guestPeers[outSeat];
       const outgoingSeat = this.lobbySeats[outSeat];
@@ -1770,9 +1815,9 @@
       if (out && this.lobbySeats[out.seat].standIn === guestClientId) assigned = out.seat;
 
       // 1. Reconexão se o mesmo clientId já tinha cadeira
-      if (!assigned) for (const seat of ["B", "C"]) {
+      if (!assigned) for (const seat of this._guestSeats()) {
         const s = this.lobbySeats[seat];
-        if (!s.isBot && s.clientId && s.clientId === guestClientId) {
+        if (s && !s.isBot && s.clientId && s.clientId === guestClientId) {
           assigned = seat;
           isReconnect = true;
           break;
@@ -1780,9 +1825,9 @@
       }
       // 2. Cadeira livre humana (no lobby ou desconectada durante a partida)
       if (!assigned) {
-        for (const seat of ["B", "C"]) {
+        for (const seat of this._guestSeats()) {
           const s = this.lobbySeats[seat];
-          if (!s.isBot && !s.connected) {
+          if (s && !s.isBot && !s.connected) {
             assigned = seat;
             break;
           }
@@ -1864,7 +1909,7 @@
     }
 
     configureLobbySeat(seat, isBot, botType) {
-      if (this.mode !== "ONLINE_HOST" || (seat !== "B" && seat !== "C")) return;
+      if (this.mode !== "ONLINE_HOST" || !this._guestSeats().includes(seat)) return;
       if (isBot) {
         if (this.guestPeers[seat]) {
           const kickedId = this.guestPeers[seat].clientId;
@@ -1878,10 +1923,11 @@
         }
         delete this.profiles[seat];
         const bt = botType || "HA-P2-DAG";
-        const otherSeat = seat === "B" ? "C" : "B";
-        const otherBase = this.lobbySeats[otherSeat] && this.lobbySeats[otherSeat].botBaseName;
+        const otherBases = this._seats()
+          .filter((s) => s !== seat && this.lobbySeats[s] && this.lobbySeats[s].botBaseName)
+          .map((s) => this.lobbySeats[s].botBaseName);
         const curBase = this.lobbySeats[seat] && this.lobbySeats[seat].isBot ? this.lobbySeats[seat].botBaseName : null;
-        const picked = defaultBotName(bt, seat, otherBase ? [otherBase] : [], curBase);
+        const picked = defaultBotName(bt, seat, otherBases, curBase);
         this.lobbySeats[seat] = {
           name: picked.fullName,
           isBot: true,
@@ -1921,14 +1967,23 @@
         this._emitStatus(T("Faltam jogadores! Convida amigos ou coloca um Bot nas cadeiras livres."), true);
         return;
       }
-      this.series = this._initSeries(this.lobbyConfig.seriesTotal);
-      this.match = new E.MatchController({
-        desempate: this.lobbyConfig.desempate,
-        showPoints: this.lobbyConfig.showPoints,
-        arcade: !!this.lobbyConfig.arcade,
-        meta: this.lobbyConfig.fast ? FAST.meta : E.META,
-        seats: this._publicSeats(),
-      });
+      if (this.lobbyConfig.classic4) {
+        this.series = null;
+        this.match = new E.Sueca4MatchController({
+          showPoints: this.lobbyConfig.showPoints,
+          meta: this.lobbyConfig.fast ? 2 : 4,
+          seats: this._publicSeats(),
+        });
+      } else {
+        this.series = this._initSeries(this.lobbyConfig.seriesTotal);
+        this.match = new E.MatchController({
+          desempate: this.lobbyConfig.desempate,
+          showPoints: this.lobbyConfig.showPoints,
+          arcade: !!this.lobbyConfig.arcade,
+          meta: this.lobbyConfig.fast ? FAST.meta : E.META,
+          seats: this._publicSeats(),
+        });
+      }
       this._resetIdle();
       this.match.startMatch();
       this._emitState();
@@ -2101,7 +2156,7 @@
         }
       } else if (msg.type === "EMOTE") {
         this._emitEmote(msg.seat, msg.text);
-      } else if (msg.type === "FRIEND" && E.JOGADORES.includes(msg.from) && typeof msg.data === "string") {
+      } else if (msg.type === "FRIEND" && E.JOGADORES_4.includes(msg.from) && typeof msg.data === "string") {
         this._onFriend(msg.from, msg.data);
       } else if (msg.type === "CHAT" || msg.type === "CHAT_KEY" || msg.type === "PROFILES") {
         this._onChatPacket(msg);
@@ -2233,8 +2288,8 @@
             this.match.nextRound();
           }
         } else if (action.kind === "REMATCH_READY") {
-          if (this.match.phase === "MATCH_END" && E.JOGADORES.includes(seat)) {
-            this.rematchReady = this.rematchReady || { A: false, B: false, C: false };
+          if (this.match.phase === "MATCH_END" && this._seats().includes(seat)) {
+            this.rematchReady = this.rematchReady || { A: false, B: false, C: false, D: false };
             this.rematchReady[seat] = !!action.ready;
           }
         } else if (action.kind === "REMATCH") {
@@ -2250,7 +2305,7 @@
             if (this.mode === "ONLINE_HOST" && this.spectators.length > 0) {
               this._rotateKingOfTable();
             }
-            this.rematchReady = { A: false, B: false, C: false };
+            this.rematchReady = { A: false, B: false, C: false, D: false };
             this._resetIdle();
             this.match.startMatch();
           }
@@ -2344,7 +2399,7 @@
           this._handleAction(turnSeat, { kind: "EXCHANGE", discards });
         } else if (phase === "PLAY") {
           const vista = this.match.getBotPlayVista(turnSeat);
-          const card = B.decidePlay(botType, vista);
+          const card = this.match.isClassic4 ? B.decidePlay2v2(vista) : B.decidePlay(botType, vista);
           this._handleAction(turnSeat, { kind: "PLAY_CARD", card });
         }
       });

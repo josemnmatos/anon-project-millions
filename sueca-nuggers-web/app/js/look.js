@@ -94,6 +94,33 @@
     ourodivino: { name: "Ouro Divino",   hex: "#ffe46b", grad: true, pass: true },
   };
 
+  // Estilos holográficos / foil nas cartas (estilo Balatro / Pokémon)
+  const HOLO_STYLES = {
+    nenhum:  { name: "Clássico",       hex: "#7c859e" },
+    foil:    { name: "Foil Prata",     hex: "#d8e4f5", pass: true },
+    prisma:  { name: "Prisma Holo",    hex: "#ff78dc", pass: true },
+    ouro:    { name: "Ouro Líquido",   hex: "#ffd64f", pass: true },
+    galaxia: { name: "Galáxia",        hex: "#b56bff", pass: true },
+    cyber:   { name: "Neon Cyber",     hex: "#4cf2ff", pass: true },
+  };
+
+  // Efeitos visuais ao ganhar vazas gordas ou a partida (visíveis online!)
+  const TRICK_FX = {
+    nenhum:  { name: "Clássico",         icon: "✨" },
+    raio:    { name: "Relâmpago",        icon: "⚡", pass: true },
+    fogo:    { name: "Chamas",           icon: "🔥", pass: true },
+    gelo:    { name: "Congelamento",     icon: "❄️", pass: true },
+    nuggets: { name: "Chuva de Nuggets", icon: "🍗", pass: true },
+  };
+
+  // Packs de som ao cortar um Ás ou Bisca (7) com trunfo!
+  const CUT_SOUNDS = {
+    nenhum:   { name: "Clássico" },
+    bonk:     { name: "Bonk 🏏",    pass: true },
+    vineboom: { name: "Vine Boom 💥", pass: true },
+    cinema:   { name: "Cinema 🎬",  pass: true },
+  };
+
   const DEFAULTS = {
     tableColor: "verde",
     tablePattern: "remoinho",
@@ -102,6 +129,10 @@
     paper: "creme",
     figures: "classico",
     nameColor: "branco",
+    holoStyle: "nenhum",
+    holoAll: false, // false = só Ases e 7s (Biscas); true = todas as cartas
+    trickFx: "nenhum",
+    cutSound: "nenhum",
     brawl: false, // baralho secreto desbloqueado
     nugger: false, // verso e fala secretos desbloqueados
     fourColors: false,
@@ -124,6 +155,9 @@
     if (key === "paper") return value in PAPERS;
     if (key === "figures") return value in FIGURE_SETS;
     if (key === "nameColor") return value in NAME_COLORS;
+    if (key === "holoStyle") return value in HOLO_STYLES;
+    if (key === "trickFx") return value in TRICK_FX;
+    if (key === "cutSound") return value in CUT_SOUNDS;
     if (key === "music" || key === "sfx") return typeof value === "number" && value >= 0 && value <= 1;
     return typeof value === typeof DEFAULTS[key];
   }
@@ -499,6 +533,9 @@
     FIGURE_SETS,
     PAPERS,
     NAME_COLORS,
+    HOLO_STYLES,
+    TRICK_FX,
+    CUT_SOUNDS,
     validNameColor: (id) => typeof id === "string" && id in NAME_COLORS,
     isGradColor: (id) => !!(typeof id === "string" && NAME_COLORS[id] && NAME_COLORS[id].grad),
   };

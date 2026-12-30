@@ -1937,3 +1937,143 @@ body.quake #app { animation: quake 0.4s steps(8); }
   white-space: nowrap;
 }
 .pass-status-tag.ok { color: #7ef2ad; font-weight: 700; }
+
+/* --- v37: Cartas Holográficas (5 Estilos), Efeitos de Vaza (Kill FX) & Mesa 4J (2v2) --- */
+.pcard.holo {
+  position: relative;
+  overflow: hidden;
+}
+.pcard.holo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background-size: 240% 240%;
+  animation: holoShimmer 3.4s linear infinite;
+  opacity: 0.62;
+  z-index: 3;
+}
+.pcard.holo-foil::after {
+  background-image: linear-gradient(120deg, transparent 15%, rgba(255, 255, 255, 0.72) 45%, rgba(190, 224, 255, 0.55) 55%, transparent 82%);
+  opacity: 0.55;
+}
+.pcard.holo-prisma::after {
+  background-image: linear-gradient(125deg, rgba(255, 70, 120, 0.55) 0%, rgba(255, 220, 70, 0.55) 22%, rgba(75, 255, 165, 0.55) 44%, rgba(75, 195, 255, 0.6) 66%, rgba(195, 95, 255, 0.55) 85%, rgba(255, 70, 120, 0.55) 100%);
+  opacity: 0.62;
+}
+.pcard.holo-ouro::after {
+  background-image: linear-gradient(115deg, rgba(255, 175, 20, 0.25) 0%, rgba(255, 240, 130, 0.85) 38%, rgba(255, 255, 255, 0.9) 48%, rgba(255, 185, 30, 0.7) 64%, rgba(180, 100, 0, 0.2) 100%);
+  opacity: 0.68;
+}
+.pcard.holo-galaxia::after {
+  background-image: linear-gradient(130deg, rgba(95, 35, 220, 0.55) 0%, rgba(220, 85, 255, 0.65) 35%, rgba(95, 245, 255, 0.75) 55%, rgba(55, 25, 160, 0.5) 100%);
+  opacity: 0.65;
+}
+.pcard.holo-cyber::after {
+  background-image: linear-gradient(110deg, rgba(0, 235, 255, 0.45) 0%, rgba(255, 255, 255, 0.8) 32%, rgba(255, 45, 185, 0.68) 62%, rgba(0, 235, 255, 0.45) 100%);
+  opacity: 0.66;
+}
+.pcard.holo-foil   { box-shadow: 0 0 0 2px rgba(215, 232, 255, 0.75), 0 4px 10px rgba(0, 0, 0, 0.45); }
+.pcard.holo-prisma { box-shadow: 0 0 0 2px rgba(255, 140, 230, 0.8), 0 0 14px rgba(120, 220, 255, 0.45); }
+.pcard.holo-ouro   { box-shadow: 0 0 0 2px #ffd84d, 0 0 16px rgba(255, 210, 70, 0.6); }
+.pcard.holo-galaxia{ box-shadow: 0 0 0 2px #c87bff, 0 0 16px rgba(155, 85, 255, 0.55); }
+.pcard.holo-cyber  { box-shadow: 0 0 0 2px #4cf2ff, 0 0 16px rgba(255, 55, 190, 0.5); }
+
+@keyframes holoShimmer {
+  0%   { background-position: 0% 0%; }
+  100% { background-position: 240% 240%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pcard.holo::after { animation: none; background-position: 50% 50%; }
+}
+
+/* Efeitos de Vaza (Kill Effects) na carta vencedora */
+.trick-fx-burst {
+  position: absolute;
+  inset: -14px;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 12;
+  animation: fxBurstPop 0.95s ease-out forwards;
+}
+.trick-fx-ring {
+  position: absolute;
+  inset: 6px;
+  border: 3px solid var(--fx-c, #ffd24c);
+  box-shadow: 0 0 18px var(--fx-c, #ffd24c);
+  animation: fxRingExpand 0.7s ease-out forwards;
+}
+.trick-fx-icon {
+  position: relative;
+  font-size: 2rem;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.75));
+  animation: fxIconFloat 0.95s ease-out forwards;
+}
+.trick-fx-burst.fx-raio    { --fx-c: #ffe44d; }
+.trick-fx-burst.fx-fogo    { --fx-c: #ff5e2b; }
+.trick-fx-burst.fx-gelo    { --fx-c: #7ceeff; }
+.trick-fx-burst.fx-nuggets { --fx-c: #ffcf40; }
+
+@keyframes fxBurstPop {
+  0%   { opacity: 0; transform: scale(0.5); }
+  20%  { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+@keyframes fxRingExpand {
+  0%   { transform: scale(0.65); opacity: 1; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@keyframes fxIconFloat {
+  0%   { transform: translateY(8px) scale(0.7); opacity: 0; }
+  25%  { transform: translateY(-6px) scale(1.18); opacity: 1; }
+  100% { transform: translateY(-28px) scale(0.95); opacity: 0; }
+}
+
+/* Sueca Clássica 4 Jogadores (2 vs 2) */
+.opponents-row.four-players {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.opponent-card.is-partner {
+  --fc: #4ef28b;
+  background: linear-gradient(180deg, #133b2a 0%, #0d271d 100%);
+}
+.role-tag.parceiro { background: #1d8a52; color: #fff; }
+.role-tag.rival    { background: #8f2d3e; color: #fff; }
+
+.trick-arena.four-players {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  justify-items: center;
+  gap: 6px 10px;
+}
+.trick-arena.four-players .slot-top    { grid-column: 2; grid-row: 1; }
+.trick-arena.four-players .slot-left   { grid-column: 1; grid-row: 2; }
+.trick-arena.four-players .slot-right  { grid-column: 3; grid-row: 2; }
+.trick-arena.four-players .slot-bottom { grid-column: 2; grid-row: 3; }
+.trick-slot { position: relative; }
+
+.mode-switch-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.mode-switch-btn {
+  padding: 9px 10px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: center;
+}
+.mode-switch-btn small {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 400;
+  opacity: 0.85;
+}

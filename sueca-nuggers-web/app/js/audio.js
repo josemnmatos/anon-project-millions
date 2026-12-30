@@ -171,6 +171,28 @@
         if (idx === 3) n(t + 0.12, hz(m) * 1.008, dur - 0.12, "sawtooth", 0.09, hz(endM) * 0.985);
       });
     }),
+    cutMeme: effect((n, z, pack) => {
+      const id = pack || prefs.cutSound || "nenhum";
+      if (id === "bonk") {
+        // Clássico "BONK!" cómico de desenho animado ao cortar um Ás ou 7
+        n(0, 290, 0.055, "triangle", 0.42, 640);
+        n(0.04, 580, 0.14, "sine", 0.36, 175);
+        z(0, 0.04, 0.26, "bandpass", 1400, 600);
+      } else if (id === "vineboom") {
+        // Sub-bass pesado estilo Vine Boom!
+        n(0, 128, 0.72, "sine", 0.78, 30);
+        n(0, 66, 0.65, "triangle", 0.55, 24);
+        n(0, 92, 0.22, "sawtooth", 0.14, 34);
+        z(0, 0.28, 0.48, "lowpass", 900, 80);
+      } else if (id === "cinema") {
+        // BWAAAM dramático de trailer de cinema!
+        [36, 43, 48, 55].forEach((m, i) => {
+          n(0, hz(m) * (i % 2 ? 1.005 : 0.995), 0.95, "sawtooth", 0.13, hz(m) * 0.985);
+        });
+        n(0, 74, 0.85, "sine", 0.55, 36);
+        z(0, 0.45, 0.25, "lowpass", 1200, 120);
+      }
+    }),
     trickWon: effect((n) => {
       [72, 76, 79, 84].forEach((m, i) => n(i * 0.05, hz(m), 0.12, "square", 0.07));
     }),
