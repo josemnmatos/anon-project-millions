@@ -19,7 +19,12 @@
 
   /** Fila de botões de escolha. thumb(id) devolve o CSS background da miniatura (ou null). */
   function choiceRow(label, pref, options, thumb, shape) {
-    const buttons = Object.keys(options).filter((id) => !options[id].secret || L.prefs[options[id].secret]).map((id) => {
+    const P = global.SuecaPasse;
+    const buttons = Object.keys(options).filter((id) => {
+      if (options[id].secret && !L.prefs[options[id].secret]) return false;
+      if (options[id].pass && !(P && P.isUnlocked && P.isUnlocked(pref, id))) return false;
+      return true;
+    }).map((id) => {
       const active = L.prefs[pref] === id;
       const bg = thumb && thumb(id);
       return (
@@ -60,6 +65,8 @@
     const acc = K && K.current ? K.current() : null;
     const isDev = !!(K && K.isDev && K.isDev());
     const equippedTitle = (K && K.currentTitle && K.currentTitle()) || "";
+    const equippedFrame = (K && K.currentFrame && K.currentFrame()) || "";
+    const P = global.SuecaPasse;
     const sampleName = ($("input-player-name") && $("input-player-name").value.trim()) || T("Jogador");
     const styledSample = global.SuecaUI.renderStyledName
       ? global.SuecaUI.renderStyledName(sampleName, { nameColor: p.nameColor, dev: isDev, forceSpan: true })
@@ -70,7 +77,7 @@
 
     let titlePickerHtml = "";
     if (C && C.unlockedTitles) {
-      const unlocked = acc ? C.unlockedTitles(acc.unlocked, isDev) : [];
+      const unlocked = acc ? C.unlockedTitles(acc.unlocked, isDev, acc) : [];
       const totalTitles = C.TITLES ? C.TITLES.filter((t) => !t.devOnly || isDev).length : unlocked.length;
       if (!acc) {
         titlePickerHtml =
@@ -86,8 +93,23 @@
         titlePickerHtml =
           '<div class="opt-group"><div class="field-label">' + T("Título de Maestria") + " (" + unlocked.length + "/" + totalTitles + ")</div>" +
           '<div class="opt-row">' + btns + "</div>" +
-          (unlocked.length < totalTitles ? '<p class="conta-note">' + T("Ganha conquistas em Conta → Conquistas para desbloquear mais títulos!") + "</p>" : "") +
+          (unlocked.length < totalTitles ? '<p class="conta-note">' + T("Ganha conquistas ou avança no Nugger Pass para desbloquear mais títulos!") + "</p>" : "") +
           "</div>";
+      }
+    }
+
+    let framePickerHtml = "";
+    if (P && P.unlockedFrames && acc) {
+      const frames = P.unlockedFrames(acc);
+      if (frames.length > 0) {
+        const fBtns =
+          '<button type="button" class="opt-btn' + (!equippedFrame ? " active" : "") + '" aria-pressed="' + (!equippedFrame) + '" data-frame=""><span>' + T("Sem moldura") + "</span></button>" +
+          frames.map((f) => {
+            const on = equippedFrame === f.id;
+            return '<button type="button" class="opt-btn' + (on ? " active" : "") + '" aria-pressed="' + on + '" data-frame="' + f.id + '"><span>' + f.icon + " " + T(f.name) + "</span></button>";
+          }).join("");
+        framePickerHtml =
+          '<div class="opt-group"><div class="field-label">' + T("Moldura (Nugger Pass)") + '</div><div class="opt-row">' + fBtns + "</div></div>";
       }
     }
 
@@ -97,7 +119,7 @@
 
     $("customize-body").innerHTML =
       T("<h4>Nome</h4>") +
-      '<div class="name-preview-card">' +
+      '<div class="name-preview-card' + (equippedFrame ? " frame-" + equippedFrame : "") + '">' +
         '<div><div class="name-preview-sample">' + styledSample + "</div>" + titlePreviewHtml + "</div>" +
         '<span class="name-preview-hint' + (isDev ? " dev-on" : "") + '">' +
           (isDev
@@ -107,6 +129,7 @@
       "</div>" +
       choiceRow(T("Cor do nome"), "nameColor", L.NAME_COLORS, (id) => flat(L.NAME_COLORS[id].hex), "name-swatch") +
       titlePickerHtml +
+      framePickerHtml +
       T("<h4>Mesa</h4>") +
       choiceRow(T("Cor"), "tableColor", L.TABLE_COLORS, (id) => tableThumb(p.tablePattern, id)) +
       choiceRow(T("Padrão"), "tablePattern", L.TABLE_PATTERNS, (id) => tableThumb(id, p.tableColor)) +
@@ -197,6 +220,14 @@
       if (titleBtn) {
         if (global.SuecaConta && global.SuecaConta.setTitle) {
           global.SuecaConta.setTitle(titleBtn.dataset.title || "");
+        }
+        render();
+        return;
+      }
+      const frameBtn = e.target.closest("[data-frame]");
+      if (frameBtn) {
+        if (global.SuecaConta && global.SuecaConta.setFrame) {
+          global.SuecaConta.setFrame(frameBtn.dataset.frame || "");
         }
         render();
         return;

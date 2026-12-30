@@ -36,7 +36,11 @@
       "VAMOOOOS!", "Miau.", "LEBRON!!!", "Say wallahi", "BOMBOCLAT", "Bruhh", "What the sigma?", "Emotional damage! 💔",
     ] },
     { name: "Brawl", secret: "brawl", lines: ["EL PRIMOOO! 👑", "HA HA HA, BOBO! 🃏", "Doce derrota 🍬"] },
-    { name: "Nugget dourado", secret: "nugger", lines: ["NIGGER! 🍗"] },
+    { name: "Nugget dourado", secret: "nugger", lines: ["NUGGER! 🍗"] },
+    { name: "Nugger Pass", pass: true, lines: [
+      "ABSOLUTELY COOKED 🍳", "CHAMEM O VAR! 📺", "NÃO CHORES, LENDÁRIO 👑",
+      "DEUS DO LEILÃO! 🔨", "NEM DEU SUOR 🧊", "ESTOU A COZINHAR! 👨‍🍳",
+    ] },
   ];
 
   const DEFAULT_DECK = [
@@ -101,14 +105,19 @@
     $("falas-deck").innerHTML = slots.join("");
     $("falas-count").textContent = deck.length + "/" + SLOTS;
 
-    $("falas-body").innerHTML = CATALOG.filter((c) => !c.secret || L.prefs[c.secret]).map((c) =>
-      "<h4>" + T(c.name) + '</h4><div class="opt-row">' +
-        c.lines.map((t) => {
+    const P = global.SuecaPasse;
+    $("falas-body").innerHTML = CATALOG.filter((c) => !c.secret || L.prefs[c.secret]).map((c) => {
+      const visibleLines = c.pass
+        ? c.lines.filter((t) => P && P.isUnlocked && P.isUnlocked("fala", t))
+        : c.lines;
+      if (!visibleLines.length) return "";
+      return "<h4>" + T(c.name) + '</h4><div class="opt-row">' +
+        visibleLines.map((t) => {
           const on = deck.includes(t);
           return '<button type="button" class="opt-btn' + (on ? " active" : "") + '" aria-pressed="' + on + '" data-fala="' + U.escapeHtml(t) + '"><span>' + U.escapeHtml(T(t)) + "</span></button>";
         }).join("") +
-      "</div>"
-    ).join("");
+      "</div>";
+    }).join("");
   }
 
   function openEditor() {

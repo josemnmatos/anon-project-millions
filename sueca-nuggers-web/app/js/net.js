@@ -620,6 +620,7 @@
     const isDev = !!p.dev;
     let title = typeof p.title === "string" ? p.title.trim().slice(0, 28) : "";
     if (title === "Criador" && !isDev) title = "";
+    const frame = typeof p.frame === "string" && ["", "gelo", "chamas", "diamante", "ouro"].includes(p.frame) ? p.frame : "";
     return {
       acc: !!p.acc,
       got: (Array.isArray(p.got) ? p.got : []).filter((x) => typeof x === "string" && /^[a-z0-9]{1,16}$/.test(x)).slice(0, 60),
@@ -630,6 +631,7 @@
       nameColor: typeof p.nameColor === "string" && /^[a-z]{1,16}$/.test(p.nameColor) ? p.nameColor : "branco",
       dev: isDev,
       title,
+      frame,
       eloOnline: elo(p.eloOnline),
       eloPractice: elo(p.eloPractice),
     };

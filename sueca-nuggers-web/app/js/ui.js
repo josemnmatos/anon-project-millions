@@ -172,16 +172,17 @@
       .replace(/"/g, "&quot;");
   }
 
-  /** Cor do nome, badge DEV e título de maestria de uma cadeira (própria ou recebida via perfil cifrado). */
+  /** Cor do nome, badge DEV, título de maestria e moldura de uma cadeira (própria ou recebida via perfil cifrado). */
   function seatStyle(state, seat) {
     if (!state || !state.seats || !state.seats[seat] || state.seats[seat].isBot) {
-      return { nameColor: "branco", dev: false, title: "" };
+      return { nameColor: "branco", dev: false, title: "", frame: "" };
     }
     if (seat === state.viewerSeat && !state.isSpectator) {
       return {
         nameColor: (L && L.prefs && L.prefs.nameColor) || "branco",
         dev: !!(global.SuecaConta && global.SuecaConta.isDev && global.SuecaConta.isDev()),
         title: (global.SuecaConta && global.SuecaConta.currentTitle && global.SuecaConta.currentTitle()) || "",
+        frame: (global.SuecaConta && global.SuecaConta.currentFrame && global.SuecaConta.currentFrame()) || "",
       };
     }
     const p = UI.session && UI.session.profiles && UI.session.profiles[seat];
@@ -189,6 +190,7 @@
       nameColor: (p && L && L.validNameColor(p.nameColor)) ? p.nameColor : "branco",
       dev: !!(p && p.dev),
       title: (p && p.title) ? p.title : "",
+      frame: (p && p.frame) ? p.frame : "",
     };
   }
 
@@ -197,17 +199,18 @@
     return '<span class="player-title' + (extraCls ? " " + extraCls : "") + '">«' + escapeHtml(T(title)) + "»</span>";
   }
 
-  /** Devolve HTML seguro do nome com cor estilo Brawl Stars e (se DEV) tag dourada + brilho metalizado. */
+  /** Devolve HTML seguro do nome com cor estilo Brawl Stars, gradiente do Passe ou (se DEV) tag dourada + metalizado. */
   function renderStyledName(text, opts) {
     opts = opts || {};
     const color = (L && L.validNameColor(opts.nameColor)) ? opts.nameColor : "branco";
     const dev = !!opts.dev;
+    const grad = !!(L && L.isGradColor && L.isGradColor(color));
     const safe = escapeHtml(text);
-    if (!dev && color === "branco" && !opts.forceSpan) return safe;
+    if (!dev && !grad && color === "branco" && !opts.forceSpan) return safe;
     const badge = dev
       ? '<span class="dev-badge' + (opts.compact ? " compact" : "") + '" title="' + T("Criador da Sueca Nuggers") + '">DEV</span>'
       : "";
-    const nameCls = "pname nc-" + color + (dev ? " pname-metal" : "");
+    const nameCls = "pname nc-" + color + (dev ? " pname-metal" : grad ? " pname-grad" : "");
     return '<span class="pname-wrap' + (opts.compact ? " compact" : "") + '">' + badge + '<span class="' + nameCls + '">' + safe + "</span></span>";
   }
 
@@ -869,6 +872,7 @@
       }
 
       const stLobby = seatStyle(state, seat);
+      if (stLobby.frame) row.classList.add("frame-" + stLobby.frame);
       row.innerHTML =
         '<div class="lobby-seat-info">' +
           '<span class="seat-dot ' + dotCls + '"></span>' +
@@ -1064,7 +1068,8 @@
     const cfg = state.seats[seat];
     const isTurn = state.currentTurn === seat;
     const isApostador = state.apostador === seat;
-    container.className = "opponent-card" + (isTurn ? " active-turn" : "") + (isApostador ? " is-apostador" : "");
+    const oppStyle = seatStyle(state, seat);
+    container.className = "opponent-card" + (isTurn ? " active-turn" : "") + (isApostador ? " is-apostador" : (oppStyle.frame ? " frame-" + oppStyle.frame : ""));
 
     const dealerHtml = state.dealer === seat ? T('<span class="dealer-badge" title="Dealer: começa o leilão e joga a 45 se ninguém apostar">D</span>') : "";
     let roleHtml = "";
@@ -1095,7 +1100,6 @@
       reconnectHtml = '<button class="btn-danger btn-sm btn-replace-bot" data-seat="' + seat + T('" type="button" style="margin-top:4px;font-size:0.7rem;padding:3px 7px">Desligado · Por Bot</button>');
     }
 
-    const oppStyle = seatStyle(state, seat);
     container.innerHTML =
       emoteHtml +
       '<div class="opp-top">' +
@@ -1509,7 +1513,7 @@
 
     const myStyle = seatStyle(state, me);
     const myRow = $("my-meta-row");
-    myRow.classList.toggle("is-apostador", state.apostador === me);
+    myRow.className = "player-meta-row" + (state.apostador === me ? " is-apostador" : (myStyle.frame ? " frame-" + myStyle.frame : ""));
     myRow.innerHTML =
       '<div class="my-name-group">' + dealerHtml + "<strong>" + styledSeat(state, me) + "</strong>" + titleTagHtml(myStyle.title) + roleHtml + turnHtml + emoteHtml + "</div>" +
       discardsHtml;

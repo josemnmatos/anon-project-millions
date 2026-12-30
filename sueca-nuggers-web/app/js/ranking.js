@@ -146,8 +146,9 @@
           : metric === "elo_practice"
           ? tierOf(r.elo_practice)
           : null;
+        const frameCls = r.frame && ["gelo", "chamas", "diamante", "ouro"].includes(r.frame) ? " frame-" + r.frame : "";
         return (
-          '<li class="rank-row rank-clickable' + (isMe ? " me" : "") + (!unranked && idx < 3 ? " podium" : "") + (unranked ? " unranked" : "") + '" data-rk-idx="' + rowIndex + '" tabindex="0" role="button" title="' + T("Ver perfil público") + '">' +
+          '<li class="rank-row rank-clickable' + (isMe ? " me" : "") + (!unranked && idx < 3 ? " podium" : "") + (unranked ? " unranked" : "") + frameCls + '" data-rk-idx="' + rowIndex + '" tabindex="0" role="button" title="' + T("Ver perfil público") + '">' +
             (unranked ? '<span class="rank-pos">—</span>' : medalHtml(idx)) +
             '<div class="rank-main">' +
               '<div class="rank-name">' + nameHtml + titleHtml + (isMe ? ' <span class="rank-me-tag">' + T("Tu") + "</span>" : "") + "</div>" +

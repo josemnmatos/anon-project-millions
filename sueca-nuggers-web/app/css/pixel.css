@@ -1785,3 +1785,155 @@ body.quake #app { animation: quake 0.4s steps(8); }
   font-weight: 800;
 }
 #modal-perfil { z-index: 85; }
+
+/* --- v36: Nugger Pass (Cores Animadas, Molduras Épicas & Interface do Passe) --- */
+.nc-gelo       { --nc-flat: #7ceeff; --metal-bg: linear-gradient(105deg, #1b82c4 0%, #99f3ff 30%, #ffffff 50%, #57d6ff 72%, #1368a8 100%); }
+.nc-fogo       { --nc-flat: #ff6b2b; --metal-bg: linear-gradient(105deg, #b81818 0%, #ff6b2b 30%, #fff08a 50%, #ff3d24 72%, #990f14 100%); }
+.nc-toxico     { --nc-flat: #52ff7a; --metal-bg: linear-gradient(105deg, #0b7a34 0%, #52ff7a 30%, #ebfff0 50%, #b7ff2e 72%, #0a6328 100%); }
+.nc-galaxia    { --nc-flat: #c47dff; --metal-bg: linear-gradient(105deg, #4b1cb8 0%, #d46bff 30%, #8ef6ff 52%, #ff5cc8 74%, #3c1496 100%); }
+.nc-plasma     { --nc-flat: #61ccff; --metal-bg: linear-gradient(105deg, #1c44d6 0%, #5ee0ff 28%, #ffffff 50%, #a56bff 74%, #1836b0 100%); }
+.nc-arcoiris   { --nc-flat: #ff6fd8; --metal-bg: linear-gradient(105deg, #ff5a67 0%, #ffd740 20%, #52ff7a 40%, #4fc3ff 60%, #c47dff 80%, #ff5a67 100%); }
+.nc-ourodivino { --nc-flat: #ffe46b; --metal-bg: linear-gradient(105deg, #a66200 0%, #ffe675 26%, #ffffff 48%, #ffb81c 70%, #854900 100%); }
+
+.pname-grad {
+  display: inline-block !important;
+  background-image: var(--metal-bg);
+  background-size: 240% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.78));
+  animation: metalSheen 3.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pname-grad { animation: none; background-position: 35% 50%; }
+}
+
+/* Molduras equipáveis do Nugger Pass */
+.frame-gelo     { box-shadow: inset 0 0 0 2px #7ceeff, 0 0 12px rgba(124, 238, 255, 0.45) !important; border-left-color: #7ceeff !important; }
+.frame-chamas   { box-shadow: inset 0 0 0 2px #ff6b2b, 0 0 14px rgba(255, 107, 43, 0.55) !important; border-left-color: #ff6b2b !important; }
+.frame-diamante { box-shadow: inset 0 0 0 2px #5ff5ff, 0 0 16px rgba(95, 245, 255, 0.6) !important; border-left-color: #5ff5ff !important; }
+.frame-ouro     {
+  box-shadow: inset 0 0 0 2px #ffd854, 0 0 18px rgba(255, 210, 76, 0.68) !important;
+  border-left-color: #ffd854 !important;
+  background-image: linear-gradient(135deg, rgba(255, 216, 84, 0.14), rgba(18, 24, 38, 0.92) 60%, rgba(255, 168, 38, 0.14)) !important;
+}
+
+.pass-home-btn {
+  border-color: rgba(255, 208, 64, 0.55) !important;
+  color: var(--gold-bright) !important;
+}
+.pass-home-btn.has-unclaimed {
+  background: rgba(255, 208, 64, 0.18) !important;
+  box-shadow: 0 0 12px rgba(255, 208, 64, 0.35);
+}
+.pass-btn-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.pass-hero {
+  background: var(--panel-deep);
+  border-top: 4px solid var(--gold-bright);
+  padding: 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pass-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pass-lvl {
+  display: block;
+  font-size: 1.35rem;
+  line-height: 1.05;
+  color: var(--gold-bright);
+}
+.pass-xp-note {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.pass-bar { height: 12px; }
+.pass-bar i { background: linear-gradient(90deg, #f5a623, #ffe46b); }
+.pass-formula {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.pass-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.pass-tier-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel-deep);
+  padding: 9px 10px;
+  border-left: 4px solid rgba(255, 255, 255, 0.14);
+}
+.pass-tier-row.milestone { border-left-color: var(--gold); }
+.pass-tier-row.ready {
+  background: rgba(255, 208, 64, 0.14);
+  border-left-color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(255, 208, 64, 0.45);
+}
+.pass-tier-row.claimed { border-left-color: var(--success); }
+.pass-tier-row.locked { opacity: 0.68; }
+.pass-tier-num {
+  min-width: 50px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.pass-tier-num b {
+  display: block;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--gold-bright);
+}
+.pass-tier-num small {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+.pass-tier-rewards {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pass-reward-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pass-reward-text { font-size: 0.9rem; color: var(--text); }
+.pass-mini-demo { font-size: 0.95rem; font-weight: 800; margin-left: 3px; }
+.pass-equip-btn { padding: 2px 8px; font-size: 0.74rem; }
+.pass-tier-action { flex-shrink: 0; }
+.pass-status-tag {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.pass-status-tag.ok { color: #7ef2ad; font-weight: 700; }

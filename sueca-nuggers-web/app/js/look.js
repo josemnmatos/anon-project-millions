@@ -9,39 +9,50 @@
 
   // 4 tons, do mais escuro ao mais claro
   const TABLE_COLORS = {
-    verde: { name: "Feltro", tones: ["#0b2e26", "#114238", "#195a4a", "#217560"] },
-    azul: { name: "Meia-noite", tones: ["#0f1836", "#182650", "#22386f", "#2f5093"] },
-    vermelho: { name: "Vinho", tones: ["#320f1b", "#4d1524", "#701f30", "#94303c"] },
-    roxo: { name: "Arcade", tones: ["#1c1136", "#2e1d56", "#462f7a", "#61459c"] },
-    laranja: { name: "Pôr do sol", tones: ["#35170f", "#5a2614", "#883e1a", "#b05b26"] },
-    carvao: { name: "Carvão", tones: ["#12151a", "#1c2128", "#2a313a", "#3b4550"] },
+    verde:    { name: "Feltro",     tones: ["#0b2e26", "#114238", "#195a4a", "#217560"] },
+    azul:     { name: "Meia-noite", tones: ["#0f1836", "#182650", "#22386f", "#2f5093"] },
+    vermelho: { name: "Vinho",      tones: ["#320f1b", "#4d1524", "#701f30", "#94303c"] },
+    roxo:     { name: "Arcade",     tones: ["#1c1136", "#2e1d56", "#462f7a", "#61459c"] },
+    laranja:  { name: "Pôr do sol", tones: ["#35170f", "#5a2614", "#883e1a", "#b05b26"] },
+    carvao:   { name: "Carvão",     tones: ["#12151a", "#1c2128", "#2a313a", "#3b4550"] },
+    sakura:   { name: "Sakura",     tones: ["#2e1024", "#4d1a3b", "#782b5c", "#ad4b88"], pass: true },
+    cyber:    { name: "Cyberpunk",  tones: ["#0a1026", "#13224a", "#154673", "#187a9e"], pass: true },
+    ouroreal: { name: "Ouro Real",  tones: ["#241806", "#3d290a", "#614110", "#8c5f18"], pass: true },
   };
 
   const TABLE_PATTERNS = {
     remoinho: { name: "Remoinho" },
-    ondas: { name: "Ondas" },
-    xadrez: { name: "Xadrez" },
+    ondas:    { name: "Ondas" },
+    xadrez:   { name: "Xadrez" },
     estrelas: { name: "Estrelas" },
-    liso: { name: "Liso" },
+    liso:     { name: "Liso" },
+    brasas:   { name: "Brasas",       pass: true },
+    matrix:   { name: "Chuva Matrix", pass: true },
+    nebulosa: { name: "Nebulosa",     pass: true },
   };
 
   const BACK_COLORS = {
     vermelho: { name: "Vermelho", a: "#d63f4b", b: "#8f2038" },
-    azul: { name: "Azul", a: "#3f7fd6", b: "#234a94" },
-    verde: { name: "Verde", a: "#37a06a", b: "#1b5e48" },
-    roxo: { name: "Roxo", a: "#8a5bd0", b: "#4f3090" },
-    dourado: { name: "Dourado", a: "#f0b13a", b: "#b06a1c" },
-    preto: { name: "Preto", a: "#4b5468", b: "#22273a" },
+    azul:     { name: "Azul",     a: "#3f7fd6", b: "#234a94" },
+    verde:    { name: "Verde",    a: "#37a06a", b: "#1b5e48" },
+    roxo:     { name: "Roxo",     a: "#8a5bd0", b: "#4f3090" },
+    dourado:  { name: "Dourado",  a: "#f0b13a", b: "#b06a1c" },
+    preto:    { name: "Preto",    a: "#4b5468", b: "#22273a" },
+    turquesa: { name: "Turquesa", a: "#2be3d4", b: "#126d78", pass: true },
   };
 
   const BACK_PATTERNS = {
-    pepita: { name: "Nugget" },
-    losangos: { name: "Losangos" },
-    xadrez: { name: "Xadrez" },
-    riscas: { name: "Riscas" },
-    naipes: { name: "Naipes" },
-    estrela: { name: "Brawl", secret: "brawl" },
-    dourado: { name: "Nugget dourado", secret: "nugger" },
+    pepita:    { name: "Nugget" },
+    losangos:  { name: "Losangos" },
+    xadrez:    { name: "Xadrez" },
+    riscas:    { name: "Riscas" },
+    naipes:    { name: "Naipes" },
+    relampago: { name: "Relâmpago",      pass: true },
+    diamante:  { name: "Diamante",       pass: true },
+    chamas:    { name: "Chamas",         pass: true },
+    coroa:     { name: "Coroa Real",     pass: true },
+    estrela:   { name: "Brawl",          secret: "brawl" },
+    dourado:   { name: "Nugget dourado", secret: "nugger" },
   };
 
   // Desenhos do Rei, da Dama e do Valete. "secret" diz que preferência os desbloqueia.
@@ -51,26 +62,36 @@
   };
 
   const PAPERS = {
-    creme: { name: "Creme", bg: "#f6ecd2", trump: "#ffe9a3", edge: "#2a2438", ink: "#2a2f45", red: "#cf2f42" },
-    branco: { name: "Branco", bg: "#ffffff", trump: "#fff0b8", edge: "#23283a", ink: "#20263c", red: "#d42a40" },
-    rosa: { name: "Rosa", bg: "#ffdfe2", trump: "#ffe7a6", edge: "#4a2338", ink: "#3a2342", red: "#c9243f" },
-    noite: { name: "Noite", bg: "#262c44", trump: "#4d4424", edge: "#0d1020", ink: "#e6ebfa", red: "#ff7281" },
+    creme:      { name: "Creme",       bg: "#f6ecd2", trump: "#ffe9a3", edge: "#2a2438", ink: "#2a2f45", red: "#cf2f42" },
+    branco:     { name: "Branco",      bg: "#ffffff", trump: "#fff0b8", edge: "#23283a", ink: "#20263c", red: "#d42a40" },
+    rosa:       { name: "Rosa",        bg: "#ffdfe2", trump: "#ffe7a6", edge: "#4a2338", ink: "#3a2342", red: "#c9243f" },
+    noite:      { name: "Noite",       bg: "#262c44", trump: "#4d4424", edge: "#0d1020", ink: "#e6ebfa", red: "#ff7281" },
+    esmeralda:  { name: "Esmeralda",   bg: "#16382b", trump: "#3f5924", edge: "#071a12", ink: "#e4fff1", red: "#ff7d8a", pass: true },
+    ouroantigo: { name: "Ouro Antigo", bg: "#f4d88c", trump: "#ffe96b", edge: "#452c08", ink: "#2b1b04", red: "#b81d2b", pass: true },
+    neon:       { name: "Cyber Neon",  bg: "#161433", trump: "#3a2461", edge: "#08061a", ink: "#7df9ff", red: "#ff5cb8", pass: true },
   };
 
-  // Cores do nome estilo Brawl Stars (para os criadores DEV ficam automaticamente metalizadas!)
+  // Cores do nome estilo Brawl Stars + 7 cores animadas exclusivas do Nugger Pass!
   const NAME_COLORS = {
-    branco:   { name: "Clássico", hex: "#f3f5fc" },
-    amarelo:  { name: "Amarelo",  hex: "#ffd740" },
-    rosa:     { name: "Rosa",     hex: "#ff6ec7" },
-    azul:     { name: "Azul",     hex: "#4fc3ff" },
-    verde:    { name: "Verde",    hex: "#4ef28b" },
-    vermelho: { name: "Vermelho", hex: "#ff5a67" },
-    roxo:     { name: "Roxo",     hex: "#b87cff" },
-    laranja:  { name: "Laranja",  hex: "#ff9b3d" },
-    turquesa: { name: "Turquesa", hex: "#3df2e6" },
-    lima:     { name: "Lima",     hex: "#b7ff3c" },
-    coral:    { name: "Coral",    hex: "#ff7d70" },
-    dourado:  { name: "Dourado",  hex: "#ffcf54" },
+    branco:     { name: "Clássico",      hex: "#f3f5fc" },
+    amarelo:    { name: "Amarelo",       hex: "#ffd740" },
+    rosa:       { name: "Rosa",          hex: "#ff6ec7" },
+    azul:       { name: "Azul",          hex: "#4fc3ff" },
+    verde:      { name: "Verde",         hex: "#4ef28b" },
+    vermelho:   { name: "Vermelho",      hex: "#ff5a67" },
+    roxo:       { name: "Roxo",          hex: "#b87cff" },
+    laranja:    { name: "Laranja",       hex: "#ff9b3d" },
+    turquesa:   { name: "Turquesa",      hex: "#3df2e6" },
+    lima:       { name: "Lima",          hex: "#b7ff3c" },
+    coral:      { name: "Coral",         hex: "#ff7d70" },
+    dourado:    { name: "Dourado",       hex: "#ffcf54" },
+    gelo:       { name: "Gelo Ártico",   hex: "#7ceeff", grad: true, pass: true },
+    fogo:       { name: "Fogo / Lava",   hex: "#ff6b2b", grad: true, pass: true },
+    toxico:     { name: "Tóxico",        hex: "#52ff7a", grad: true, pass: true },
+    galaxia:    { name: "Galáxia",       hex: "#c47dff", grad: true, pass: true },
+    plasma:     { name: "Plasma",        hex: "#61ccff", grad: true, pass: true },
+    arcoiris:   { name: "Arco-Íris",     hex: "#ff6fd8", grad: true, pass: true },
+    ourodivino: { name: "Ouro Divino",   hex: "#ffe46b", grad: true, pass: true },
   };
 
   const DEFAULTS = {
@@ -162,6 +183,23 @@
     replay: ["...X.....", "..XX.....", ".XXXXXX..", "..XX...X.", "...X...X.", ".X.....X.", ".X....XX.", "..XXXXX.."],
   };
 
+  const BOLT_ART = [
+    ".....GGGG..", "....GGLLG..", "...GGLLG...", "..GGLLG....", ".GGLLLLGGG.",
+    ".GGGGLLGG..", "....GGLLG..", "...GGLLG...", "..GGLLG....", ".GGG.......",
+  ];
+  const GEM_ART = [
+    "...CCCCCC..", "..CCLLLLCC.", ".CCLLWWLLCC", "CCLLWWLLLLCC", ".CCLLLLLLCC",
+    "..CCLLLLCC.", "...CCLLCC..", "....CCCC...", ".....CC....",
+  ];
+  const FLAME_ART = [
+    ".....RR....", "....RRRR...", "...RROORR..", "..RROYYORR.", ".RROYYYYORR",
+    ".RROYYYYORR", "..RROYYORR.", "...RRYYRR..", "....RRRR...",
+  ];
+  const CROWN_ART = [
+    ".G...GG...G.", ".G..GLLG..G.", ".GG.GLLG.GG.", ".GGGGGGGGGG.", ".GGRGLLGRGG.",
+    ".GGGGGGGGGG.", "..GGGGGGGG..", "..DDDDDDDD..",
+  ];
+
   const NUGGET_ART = [
     "....DDDDDD....", "..DDGGGGGGDD..", ".DGGLLGGGGGGD.", ".DGLLGGGGGGGDD", "DGGLGGGGLGGGGD",
     "DGGGGGGLLGGGGD", "DGGGGGGGGGGGDD", ".DGGGDGGGGGDD.", ".DDGGGGGGDDD..", "...DDDDDDD....",
@@ -248,7 +286,9 @@
         else if (patternId === "riscas") on = ((x + y) >> 2) % 2 === 0;
         else if (patternId === "naipes") on = false;
         else if (patternId === "dourado") on = Math.floor((Math.atan2(cy, cx) + Math.PI) / (Math.PI / 12)) % 2 === 0;
-        else if (patternId === "estrela") on = Math.floor((Math.atan2(cy, cx) + Math.PI) / (Math.PI / 8)) % 2 === 0;
+        else if (patternId === "estrela" || patternId === "coroa" || patternId === "relampago") on = Math.floor((Math.atan2(cy, cx) + Math.PI) / (Math.PI / 8)) % 2 === 0;
+        else if (patternId === "diamante") on = (Math.abs((x + 2) % 10 - 5) + Math.abs((y + 2) % 10 - 5)) % 5 < 2;
+        else if (patternId === "chamas") on = ((x * 2 + y) >> 2) % 2 === 0 && y > 18;
         else on = (x + y) % 4 === 0 && (x - y + 60) % 4 === 0 && Math.abs(cx) + Math.abs(cy) > 14;
         if (on) dot(x, y, a);
       }
@@ -283,6 +323,10 @@
       }
     }
     if (patternId === "estrela") stamp(STAR_ART, 11, 19, (ch) => (ch === "L" ? "#fff2b0" : "#ffd21f"));
+    if (patternId === "relampago") stamp(BOLT_ART, 11, 19, (ch) => (ch === "L" ? "#ffffff" : "#ffe042"));
+    if (patternId === "diamante") stamp(GEM_ART, 11, 20, (ch) => (ch === "W" ? "#ffffff" : ch === "L" ? "#9ef4ff" : "#35b8e8"));
+    if (patternId === "chamas") stamp(FLAME_ART, 11, 20, (ch) => (ch === "Y" ? "#fff394" : ch === "O" ? "#ff9824" : "#e6352e"));
+    if (patternId === "coroa") stamp(CROWN_ART, 11, 20, (ch) => (ch === "L" ? "#fff6bd" : ch === "R" ? "#ff4d6d" : ch === "D" ? "#9c5e08" : "#ffd036"));
     return cv.toDataURL();
   }
 
@@ -318,8 +362,12 @@
           level = (on ? 1.6 : 0.7) + 0.4 - (u * u + v * v);
         } else if (patternId === "ondas") {
           level = 1.45 + 1.35 * Math.sin(v * 11 + Math.sin(u * 5 + t * 0.5) * 1.5 + t * 0.6);
-        } else if (patternId === "liso" || patternId === "estrelas") {
-          level = (patternId === "liso" ? 2 : 0.9) - (u * u + v * v) * 1.5;
+        } else if (patternId === "liso" || patternId === "estrelas" || patternId === "brasas" || patternId === "matrix") {
+          level = (patternId === "liso" ? 2 : patternId === "brasas" ? 0.8 + (y / h) * 1.4 : 0.85) - (u * u + v * v) * 1.4;
+        } else if (patternId === "nebulosa") {
+          const w1 = Math.sin(u * 4.2 + t * 0.35) + Math.cos(v * 3.8 - t * 0.28);
+          const w2 = Math.sin((u + v) * 5.0 - t * 0.22);
+          level = 1.55 + 0.9 * w1 + 0.65 * w2;
         } else {
           // Remoinho: roda o plano conforme a distância ao centro e dobra-o três vezes
           const d = Math.sqrt(u * u + v * v);
@@ -337,14 +385,35 @@
       }
     }
 
-    if (patternId === "estrelas") {
-      const count = Math.round((w * h) / 130);
+    if (patternId === "estrelas" || patternId === "nebulosa") {
+      const count = Math.round((w * h) / (patternId === "nebulosa" ? 160 : 130));
       for (let i = 0; i < count; i++) {
         const speed = 1 + (i % 3);
         const sx = Math.floor((i * 97.31 + t * speed * 1.6) % w);
         const sy = Math.floor((i * 53.77 + i * i * 0.37) % h);
         const twinkle = Math.sin(t * 1.5 + i) > -0.6;
-        if (twinkle) buf[sy * w + sx] = i % 9 === 0 ? toPixel("#ffe08a") : pal[Math.min(3, speed + 1)];
+        if (twinkle) buf[sy * w + sx] = i % 9 === 0 ? toPixel("#ffe08a") : i % 7 === 0 && patternId === "nebulosa" ? toPixel("#8ef4ff") : pal[Math.min(3, speed + 1)];
+      }
+    } else if (patternId === "brasas") {
+      const count = Math.round((w * h) / 110);
+      for (let i = 0; i < count; i++) {
+        const speed = 2 + (i % 4);
+        const sx = ((Math.floor(i * 73.1 + Math.sin(t * 1.8 + i) * 3) % w) + w) % w;
+        const sy = ((Math.floor(h - ((i * 41.7 + t * speed * 3.8) % h)) % h) + h) % h;
+        buf[sy * w + sx] = i % 3 === 0 ? toPixel("#ffdd66") : toPixel("#ff6a2b");
+      }
+    } else if (patternId === "matrix") {
+      const cols = Math.max(12, Math.floor(w / 4));
+      for (let c = 0; c < cols; c++) {
+        const x = (c * 4 + (c % 2)) % w;
+        const speed = 5 + (c * 7) % 8;
+        const head = Math.floor((c * 29.3 + t * speed) % (h + 14));
+        for (let k = 0; k < 10; k++) {
+          const y = head - k;
+          if (y >= 0 && y < h) {
+            buf[y * w + x] = k === 0 ? toPixel("#caffd6") : k < 4 ? toPixel("#3ef07a") : toPixel("#146b36");
+          }
+        }
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -382,7 +451,7 @@
   function apply() {
     const root = document.documentElement;
     const paper = PAPERS[prefs.paper];
-    const dark = prefs.paper === "noite";
+    const dark = prefs.paper === "noite" || prefs.paper === "esmeralda" || prefs.paper === "neon";
     const set = (k, v) => root.style.setProperty(k, v);
     set("--card-bg", paper.bg);
     set("--card-trump", paper.trump);
@@ -431,5 +500,6 @@
     PAPERS,
     NAME_COLORS,
     validNameColor: (id) => typeof id === "string" && id in NAME_COLORS,
+    isGradColor: (id) => !!(typeof id === "string" && NAME_COLORS[id] && NAME_COLORS[id].grad),
   };
 })(window);

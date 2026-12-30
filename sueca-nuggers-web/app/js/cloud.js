@@ -217,6 +217,13 @@
       out.title = acc.title.trim().slice(0, 28);
       out.titleAt = Number(acc.titleAt) || 0;
     }
+    if (typeof acc.frame === "string" && ["", "gelo", "chamas", "diamante", "ouro"].includes(acc.frame)) {
+      out.frame = acc.frame;
+      out.frameAt = Number(acc.frameAt) || 0;
+    }
+    if (Array.isArray(acc.passClaimed)) {
+      out.passClaimed = [...new Set(acc.passClaimed.filter((n) => Number.isInteger(n) && n >= 1 && n <= 30))].sort((a, b) => a - b);
+    }
     if (Number.isFinite(acc.eloOnline)) {
       out.eloOnline = Math.max(100, Math.min(4000, Math.round(acc.eloOnline)));
     }
@@ -347,7 +354,7 @@
         ? (onlyOnline ? "online_points.desc,online_wins.desc,online_win_rate.desc" : "total_points.desc,wins.desc,win_rate.desc")
         : (onlyOnline ? "online_wins.desc,online_win_rate.desc,online_points.desc" : "wins.desc,win_rate.desc,total_points.desc");
     const select =
-      "display_name,username_key,is_dev,name_color,title,code_hash," +
+      "display_name,username_key,is_dev,name_color,title,frame,code_hash," +
       "matches_played,wins,total_points,win_rate," +
       "online_played,online_wins,online_points,online_win_rate," +
       "elo_online,elo_practice,elo_peak_online,elo_peak_practice,unlocked_ids,updated_at";

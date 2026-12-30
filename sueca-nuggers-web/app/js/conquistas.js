@@ -226,13 +226,23 @@
     { id: "viciado",     label: "Viciado em Nuggets", ach: "j50" },
     { id: "milagre",     label: "Milagreiro",         ach: "milagre" },
     { id: "semtrunfo",   label: "Sem Trunfo",         ach: "semtrunfo" },
-    { id: "capote",      label: "Rei do Capote",      ach: "capote" },
-    { id: "nugger",      label: "Nugget Dourado",     ach: "nugger" },
+    { id: "capote",      label: "Rei do Capote",        ach: "capote" },
+    { id: "nugger",      label: "Nugget Dourado",       ach: "nugger" },
+    { id: "recruta",     label: "Recruta Nugger",       pass: true },
+    { id: "maoquente",   label: "Mão Quente",           pass: true },
+    { id: "tubarao",     label: "Tubarão da Mesa",      pass: true },
+    { id: "milionario",  label: "Milionário de Pontos", pass: true },
+    { id: "lendapasse",  label: "Lenda do Nugger Pass", pass: true },
   ];
 
-  function unlockedTitles(unlockedMap, isDev) {
+  function unlockedTitles(unlockedMap, isDev, acc) {
     const got = unlockedMap || {};
-    return TITLES.filter((t) => (t.devOnly ? !!isDev : !!got[t.ach]));
+    const P = global.SuecaPasse;
+    return TITLES.filter((t) => {
+      if (t.devOnly) return !!isDev;
+      if (t.pass) return !!(P && P.isUnlocked && P.isUnlocked("title", t.label, acc));
+      return !!got[t.ach];
+    });
   }
 
   function cleanTitle(raw, isDev) {

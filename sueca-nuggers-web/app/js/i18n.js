@@ -917,7 +917,29 @@
     "Alerta e vibração na tua vez": "Turn chime & vibration",
     "Toque mais nítido + vibração curta no telemóvel quando chega o teu turno": "Crisp chime + gentle mobile vibration when it is your turn",
     "📣 Airhorn": "📣 Airhorn",
-    "🎺 Trompete Triste": "🎺 Sad Trombone"
+    "🎺 Trompete Triste": "🎺 Sad Trombone",
+    "Patamar": "Tier",
+    "Faltam ": "Need ",
+    " XP para o Patamar ": " XP for Tier ",
+    "Nugger Pass Completo!": "Nugger Pass Complete!",
+    "Resgatar Tudo": "Claim All",
+    "1 pt no Treino = 1 XP · 1 pt Online = 1,5 XP (All-Time)": "1 Practice pt = 1 XP · 1 Online pt = 1.5 XP (All-Time)",
+    "Entra na tua Conta para guardar XP e resgatar todas as 30 recompensas do Nugger Pass!": "Sign in to your Account to save XP and claim all 30 Nugger Pass rewards!",
+    "Resgatar": "Claim",
+    "Resgatado": "Claimed",
+    "Equipar": "Equip",
+    "Equipado ✓": "Equipped ✓",
+    "Cor equipada!": "Colour equipped!",
+    "Recompensa equipada!": "Reward equipped!",
+    "Moldura equipada!": "Frame equipped!",
+    "Título equipado!": "Title equipped!",
+    "Fala desbloqueada! Vai a Falas para a pôr no teu deck.": "Phrase unlocked! Open Phrases to add it to your deck.",
+    "patamares resgatados no Nugger Pass!": "Nugger Pass tiers claimed!",
+    "Patamar ": "Tier ",
+    " resgatado!": " claimed!",
+    "Sem moldura": "No frame",
+    "Moldura (Nugger Pass)": "Frame (Nugger Pass)",
+    "Ganha conquistas ou avança no Nugger Pass para desbloquear mais títulos!": "Unlock achievements or progress in the Nugger Pass for more titles!"
   };
 
   // Erros do motor que levam nomes ou números pelo meio

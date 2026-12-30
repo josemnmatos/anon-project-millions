@@ -264,6 +264,33 @@
     if (U.shareProfile) U.shareProfile();
   }
 
+  function currentFrame() {
+    const acc = current();
+    const f = (acc && acc.frame) || "";
+    if (!f || !["gelo", "chamas", "diamante", "ouro"].includes(f)) return "";
+    if (global.SuecaPasse && global.SuecaPasse.isUnlocked && !global.SuecaPasse.isUnlocked("frame", f, acc)) return "";
+    return f;
+  }
+
+  function setFrame(frameId) {
+    const acc = current();
+    if (!acc) return;
+    const clean = ["gelo", "chamas", "diamante", "ouro"].includes(frameId) ? frameId : "";
+    if (clean && global.SuecaPasse && global.SuecaPasse.isUnlocked && !global.SuecaPasse.isUnlocked("frame", clean, acc)) return;
+    update((a) => { a.frame = clean; a.frameAt = Date.now(); });
+    if (U.refreshActiveView) U.refreshActiveView();
+    if (U.shareProfile) U.shareProfile();
+  }
+
+  function claimPassTiers(tierNums) {
+    const nums = (Array.isArray(tierNums) ? tierNums : []).filter((n) => Number.isInteger(n) && n >= 1 && n <= 30);
+    if (!nums.length) return false;
+    return update((a) => {
+      const merged = new Set((Array.isArray(a.passClaimed) ? a.passClaimed : []).concat(nums));
+      a.passClaimed = [...merged].sort((x, y) => x - y);
+    });
+  }
+
   function currentKey() {
     try { return localStorage.getItem(SESSION_KEY) || ""; } catch (_) { return ""; }
   }
@@ -310,6 +337,9 @@
       nameColorAt: Number(p.nameColorAt) || 0,
       title: typeof p.title === "string" ? p.title.trim().slice(0, 28) : "",
       titleAt: Number(p.titleAt) || 0,
+      frame: typeof p.frame === "string" && ["", "gelo", "chamas", "diamante", "ouro"].includes(p.frame) ? p.frame : "",
+      frameAt: Number(p.frameAt) || 0,
+      passClaimed: Array.isArray(p.passClaimed) ? p.passClaimed.filter((n) => Number.isInteger(n) && n >= 1 && n <= 30) : [],
       eloOnline: Number.isFinite(p.eloOnline) ? p.eloOnline : undefined,
       eloPractice: Number.isFinite(p.eloPractice) ? p.eloPractice : undefined,
       eloPeakOnline: Number.isFinite(p.eloPeakOnline) ? p.eloPeakOnline : undefined,
@@ -344,6 +374,22 @@
       merged.title = fallbackLocal.title || "";
       merged.titleAt = locTAt;
     }
+    const locFAt = Number(fallbackLocal.frameAt) || 0;
+    const remFAt = Number(remoteAcc.frameAt) || 0;
+    if (locFAt > remFAt) {
+      merged.frame = fallbackLocal.frame || "";
+      merged.frameAt = locFAt;
+    } else if (remFAt > 0 || remoteAcc.frame) {
+      merged.frame = remoteAcc.frame || "";
+      merged.frameAt = remFAt;
+    } else {
+      merged.frame = fallbackLocal.frame || "";
+      merged.frameAt = locFAt;
+    }
+    merged.passClaimed = [...new Set(
+      (Array.isArray(remoteAcc.passClaimed) ? remoteAcc.passClaimed : [])
+        .concat(Array.isArray(fallbackLocal.passClaimed) ? fallbackLocal.passClaimed : [])
+    )].sort((x, y) => x - y);
     // Se uma das cópias tem mais partidas recentes, usa o ELO dela (ou inicializa se ainda não tiver)
     const locLen = (fallbackLocal.matches || []).length;
     const remLen = (remoteAcc.matches || []).length;
@@ -583,6 +629,7 @@
       created: Math.min(a.created || Infinity, b.created || Infinity) || Date.now(),
       matches: [...matches.values()].sort((x, y) => x.at - y.at).slice(-MAX_MATCHES),
       unlocked,
+      passClaimed: [...new Set((a.passClaimed || []).concat(b.passClaimed || []))].sort((x, y) => x - y),
       friendCode: main.friendCode,
       friends: [...friends.values()],
       requests: [...requests.values()],
@@ -766,6 +813,7 @@
     if (acc.matches.length > MAX_MATCHES) acc.matches.shift();
     const savedOk = writeAll(all);
     if (savedOk && acc.cloudId) scheduleCloudSync();
+    if (global.SuecaPasse && global.SuecaPasse.renderButton) global.SuecaPasse.renderButton();
     const sign = eloRes.delta >= 0 ? "+" : "";
     pending.push({
       text: savedOk
@@ -809,6 +857,7 @@
 
   function renderButton() {
     const acc = current();
+    if (global.SuecaPasse && global.SuecaPasse.renderButton) global.SuecaPasse.renderButton();
     const btn = $("btn-home-conta");
     if (acc && U.renderStyledName) {
       btn.innerHTML = U.renderStyledName(acc.name, {
@@ -1011,7 +1060,7 @@
   async function getProfile(room) {
     const acc = current();
     const nameColor = (global.SuecaLook && global.SuecaLook.prefs.nameColor) || "branco";
-    if (!acc) return { acc: false, nameColor, dev: false, title: "", eloOnline: ELO_START, eloPractice: ELO_START };
+    if (!acc) return { acc: false, nameColor, dev: false, title: "", frame: "", eloOnline: ELO_START, eloPractice: ELO_START };
     ensureElos(acc);
     const s = summary(acc.matches);
     return {
@@ -1020,6 +1069,7 @@
       nameColor,
       dev: isDevAccount(acc),
       title: currentTitle(),
+      frame: currentFrame(),
       eloOnline: acc.eloOnline,
       eloPractice: acc.eloPractice,
     };
@@ -1429,7 +1479,7 @@
   global.SuecaConta = {
     mergeAccounts, cleanCopy, computeHeadToHead, track, announce, foundSecret, renderLobbyFriends,
     current, conquistasList, ensureCode, getProfile, refreshAmigos, isDev, isDevAccount, setNameColor, DEV_USERS,
-    currentTitle, setTitle, computeEloDelta, tierForElo, ELO_START, ELO_TIERS,
+    currentTitle, setTitle, currentFrame, setFrame, claimPassTiers, computeEloDelta, tierForElo, ELO_START, ELO_TIERS,
     lastEloChange: (matchId) => (lastElo && (!matchId || lastElo.matchId === matchId) ? lastElo : null),
   };
 })(window);

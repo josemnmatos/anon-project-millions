@@ -22,6 +22,7 @@
   <script src="app/js/review.js"></script>
   <script src="app/js/puzzles.js"></script>
   <script src="app/js/conquistas.js"></script>
+  <script src="app/js/passe.js"></script>
   <script src="app/js/net.js"></script>
   <script>
     (function () {
@@ -1054,6 +1055,27 @@
         const afterView = sm._buildHostOrLocalView("A");
         assertEq(afterView.rematchReady, { A: false, B: false, C: false }, "rematch limpa estado ready");
         sm.destroy(true);
+      });
+
+      test("test_nugger_pass_30_patamares_e_xp", () => {
+        const P = window.SuecaPasse;
+        assert(!!P, "SuecaPasse carregado");
+        assertEq(P.TIERS.length, 30, "30 patamares no Nugger Pass");
+        assertEq(P.MAX_XP, 1000, "patamar 30 termina em 1000 XP");
+        // XP: 1x treino + 1.5x online
+        const xp = P.calcXp([
+          { score: 10, online: false },
+          { score: 10, online: true },
+          { score: 8, online: true },
+        ]);
+        assertEq(xp, 10 + 15 + 12, "XP calcula 1x Treino + 1.5x Online");
+        assertEq(P.currentTierNum(37), 3, "37 XP corresponde ao patamar 3");
+        assertEq(P.currentTierNum(1000), 30, "1000 XP corresponde ao patamar 30");
+        // Recompensas bloqueadas antes de resgatar e desbloqueadas após resgatar
+        const fakeAcc = { matches: [{ score: 40, online: true }], passClaimed: [1, 5] };
+        assert(P.isUnlocked("nameColor", "gelo", fakeAcc), "cor gelo desbloqueada após resgatar patamar 5");
+        assert(!P.isUnlocked("nameColor", "fogo", fakeAcc), "cor fogo bloqueada antes de resgatar patamar 10");
+        assert(P.isUnlocked("nameColor", "rosa", fakeAcc), "cores base continuam sempre desbloqueadas");
       });
 
       const sumEl = document.getElementById("summary");

@@ -109,6 +109,7 @@
     const tPr = K.tierForElo ? K.tierForElo(eloPr) : { icon: "🥉", name: "Bronze", color: "#d98b4c" };
 
     const titleLine = row.title && U.titleTagHtml ? '<div class="perfil-title-line">' + U.titleTagHtml(row.title) + "</div>" : "";
+    const frameCls = row.frame && ["gelo", "chamas", "diamante", "ouro"].includes(row.frame) ? " frame-" + row.frame : "";
 
     // Frente a frente direto contra mim (se eu tiver conta e já tivermos jogado)
     let h2hHtml = "";
@@ -137,7 +138,7 @@
     body.dataset.html = "";
     body.innerHTML =
       titleLine +
-      '<div class="elo-dual-grid">' +
+      '<div class="elo-dual-grid' + frameCls + '">' +
         '<div class="elo-card" style="--tier-c:' + tOn.color + '">' +
           '<span class="elo-card-label">⚡ ' + T("ELO Online") + "</span>" +
           '<div class="elo-card-main"><strong>' + eloOn + '</strong><span class="elo-tier-pill">' + tOn.icon + " " + T(tOn.name) + "</span></div>" +
