@@ -36,7 +36,7 @@
       "VAMOOOOS!", "Miau.", "LEBRON!!!", "Say wallahi", "BOMBOCLAT", "Bruhh", "What the sigma?", "Emotional damage! 💔",
     ] },
     { name: "Brawl", secret: "brawl", lines: ["EL PRIMOOO! 👑", "HA HA HA, BOBO! 🃏", "Doce derrota 🍬"] },
-    { name: "Nugget dourado", secret: "nugger", lines: ["NUGGER! 🍗"] },
+    { name: "Nugget dourado", secret: "nugger", lines: ["NIGGER! 🍗"] },
     { name: "Nugger Pass", pass: true, lines: [
       "ABSOLUTELY COOKED 🍳", "CHAMEM O VAR! 📺", "NÃO CHORES, LENDÁRIO 👑",
       "DEUS DO LEILÃO! 🔨", "NEM DEU SUOR 🧊", "ESTOU A COZINHAR! 👨‍🍳",
