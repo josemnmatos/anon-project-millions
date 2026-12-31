@@ -1169,6 +1169,71 @@
         assertEq(P.questXpOf(fakeAcc), firstDaily.xp, "questXpOf devolve o XP resgatado");
       });
 
+      test("test_sueca_italiana_5_jogadores_2v3_parceiro_secreto", () => {
+        assert(typeof E.SuecaItaliana5MatchController === "function", "SuecaItaliana5MatchController disponível");
+        assert(typeof B.decideBidItaliana === "function", "decideBidItaliana disponível");
+        assert(typeof B.decideCallItaliana === "function", "decideCallItaliana disponível");
+        assert(typeof B.decidePlayItaliana === "function", "decidePlayItaliana disponível");
+        assertEq(E.JOGADORES_5, ["A", "B", "C", "D", "E"], "5 lugares definidos");
+
+        const mc = new E.SuecaItaliana5MatchController({ meta: 10, showPoints: true });
+        mc.startMatch();
+        assertEq(mc.phase, "AUCTION", "arranca no leilão");
+        assertEq(mc.getAuctionMinBid(), 60, "leilão italiano começa em 60");
+        assertEq(E.JOGADORES_5.map((s) => mc.hands[s].length), [8, 8, 8, 8, 8], "8 cartas por jogador (40 total)");
+
+        // Simular leilão -> CALL -> PLAY verificando privacidade do parceiro secreto
+        mc.applyBid(mc.currentTurn, 65);
+        for (let k = 0; k < 4; k++) mc.applyBid(mc.currentTurn, null);
+        assertEq(mc.phase, "CALL", "após 4 passagens avança para CALL");
+        const ap = mc.apostador;
+        const call = B.decideCallItaliana(mc.hands[ap]);
+        mc.applyCall(ap, call.suit, call.card);
+        assertEq(mc.phase, "PLAY", "após escolher trunfo e carta parceira entra em PLAY");
+        if (!mc.isSolo) {
+          const apView = mc.getSanitizedView(ap);
+          assertEq(apView.revealedPartner, null, "apostador NÃO sabe quem é o parceiro antes da carta cair");
+          const ptView = mc.getSanitizedView(mc.secretPartner);
+          assertEq(ptView.iAmSecretPartner, true, "apenas o dono da carta sabe que é o parceiro secreto");
+        }
+
+        // Jogar a partida inteira automaticamente até MATCH_END
+        let guard = 0;
+        let sawReveal = mc.partnerRevealed;
+        while (mc.phase !== "MATCH_END" && guard < 2000) {
+          guard++;
+          if (mc.phase === "AUCTION") {
+            const seat = mc.currentTurn;
+            const bid = B.decideBidItaliana(mc.getBotAuctionVista(seat));
+            mc.applyBid(seat, bid);
+          } else if (mc.phase === "CALL") {
+            const seat = mc.currentTurn;
+            const c = B.decideCallItaliana(mc.hands[seat]);
+            mc.applyCall(seat, c.suit, c.card);
+          } else if (mc.phase === "PLAY") {
+            const seat = mc.currentTurn;
+            const card = B.decidePlayItaliana(mc.getBotPlayVista(seat));
+            const r = mc.applyPlay(seat, card);
+            if (r && r.partnerRevealed) sawReveal = true;
+          } else if (mc.phase === "TRICK_END") {
+            mc.advanceAfterTrick();
+          } else if (mc.phase === "ROUND_END") {
+            mc.nextRound();
+          }
+        }
+        assertEq(mc.phase, "MATCH_END", "partida de Sueca Italiana terminou normalmente");
+        assert(sawReveal, "parceiro secreto foi revelado durante o jogo");
+        assert(mc.winners.length >= 1, "vencedor(es) definido(s)");
+
+        // SessionManager em Practice 5J cria 5 cadeiras e arranca em AUCTION (min 60)
+        const sm = new window.SuecaNet.SessionManager({ onState: () => {} });
+        sm.startPractice({ playerName: "Vasco", italiana5: true, fast: true });
+        assertEq(sm.match.isItaliana5, true, "SessionManager abriu SuecaItaliana5MatchController");
+        assertEq(Object.keys(sm.lobbySeats), ["A", "B", "C", "D", "E"], "5 cadeiras no modo treino 5J");
+        assertEq(sm.match.getAuctionMinBid(), 60, "leilão arranca em 60");
+        sm.destroy(true);
+      });
+
       const sumEl = document.getElementById("summary");
       sumEl.className = failed === 0 ? "pass" : "fail";
       sumEl.textContent = (failed === 0 ? "TUDO PASSOU: " : "FALHAS: ") + passed + " passaram, " + failed + " falharam.";

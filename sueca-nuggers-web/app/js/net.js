@@ -600,17 +600,20 @@
   function configFrom(opts) {
     const fast = !!opts.fast;
     const rawSeries = Number(opts.seriesTotal);
-    const classic4 = !!opts.classic4;
+    const italiana5 = !!opts.italiana5;
+    const classic4 = !italiana5 && !!opts.classic4;
+    const altMode = classic4 || italiana5;
     return {
       classic4,
+      italiana5,
       desempate: opts.desempate || "maior",
       showPoints: !!opts.showPoints,
       fast,
       isPublic: !!opts.isPublic,
       turnSeconds: fast ? FAST.card : opts.turnSeconds || 0,
-      review: classic4 ? false : !!opts.review,
-      arcade: classic4 ? false : !!opts.arcade,
-      seriesTotal: classic4 ? 1 : (rawSeries === 3 || rawSeries === 5 ? rawSeries : 1),
+      review: altMode ? false : !!opts.review,
+      arcade: altMode ? false : !!opts.arcade,
+      seriesTotal: altMode ? 1 : (rawSeries === 3 || rawSeries === 5 ? rawSeries : 1),
     };
   }
 
@@ -663,12 +666,12 @@
             if (rooms.delete(m.code)) emit();
             return;
           }
-          const maxOpen = m.classic4 ? 3 : 2;
+          const maxOpen = m.italiana5 ? 4 : m.classic4 ? 3 : 2;
           if (m.type !== "ROOM" || !Number.isInteger(m.n) || m.n < 1 || m.n > maxOpen) return;
           const old = rooms.get(m.code);
           if (!old && rooms.size >= 40) return;
           rooms.set(m.code, {
-            code: m.code, name: String(m.name || "").trim().slice(0, 18) || "Anfitrião", n: m.n, maxN: m.classic4 ? 4 : 3, classic4: !!m.classic4, fast: !!m.fast,
+            code: m.code, name: String(m.name || "").trim().slice(0, 18) || "Anfitrião", n: m.n, maxN: m.italiana5 ? 5 : m.classic4 ? 4 : 3, classic4: !!m.classic4, italiana5: !!m.italiana5, fast: !!m.fast,
             at: Date.now(), since: old ? old.since : Date.now(),
           });
           emit();
@@ -749,7 +752,9 @@
     }
 
     _seats() {
-      return this.lobbyConfig && this.lobbyConfig.classic4 ? E.JOGADORES_4 : E.JOGADORES;
+      if (this.lobbyConfig && this.lobbyConfig.italiana5) return E.JOGADORES_5;
+      if (this.lobbyConfig && this.lobbyConfig.classic4) return E.JOGADORES_4;
+      return E.JOGADORES;
     }
 
     _guestSeats() {
@@ -758,7 +763,7 @@
 
     _resetSocial() {
       this.profiles = {}; // seat -> perfil público de cada pessoa
-      this.rematchReady = { A: false, B: false, C: false, D: false };
+      this.rematchReady = { A: false, B: false, C: false, D: false, E: false };
       this._banned = new Set(); // clientId e aparelho de quem o anfitrião tirou
       this._out = {}; // clientId -> { seat, matchId, final } de quem saiu por estar ausente
       this._device = "";
@@ -767,7 +772,7 @@
 
     _resetIdle() {
       this._idle = {};
-      for (const seat of E.JOGADORES_4) this._idle[seat] = { tricks: 0, bids: 0, back: false };
+      for (const seat of E.JOGADORES_5) this._idle[seat] = { tricks: 0, bids: 0, back: false };
     }
 
     _topic(suffix) {
@@ -945,6 +950,8 @@
           phase: "LOBBY",
           isClassic4: !!this.lobbyConfig.classic4,
           classic4: !!this.lobbyConfig.classic4,
+          isItaliana5: !!this.lobbyConfig.italiana5,
+          italiana5: !!this.lobbyConfig.italiana5,
           desempate: this.lobbyConfig.desempate,
           showPoints: this.lobbyConfig.showPoints,
           arcade: !!this.lobbyConfig.arcade,
@@ -969,6 +976,8 @@
       view.rematchReady = rr;
       view.isClassic4 = !!this.match.isClassic4;
       view.classic4 = !!this.match.isClassic4;
+      view.isItaliana5 = !!this.match.isItaliana5;
+      view.italiana5 = !!this.match.isItaliana5;
       view.canSpecGuess = isSpec && this._canSpectatorGuess();
       view.series = seriesSnap;
       view.seriesTotal = this.lobbyConfig.seriesTotal || 1;
@@ -1004,7 +1013,7 @@
     _updateTurnClock() {
       const m = this.match;
       const limit = m ? this._turnLimit(m.phase) : 0;
-      const waiting = limit && ["AUCTION", "TRUMP", "EXCHANGE", "PLAY"].includes(m.phase) && !this.lobbySeats[m.currentTurn].isBot && !this.lobbySeats[m.currentTurn].away;
+      const waiting = limit && ["AUCTION", "TRUMP", "CALL", "EXCHANGE", "PLAY"].includes(m.phase) && !this.lobbySeats[m.currentTurn].isBot && !this.lobbySeats[m.currentTurn].away;
       const key = waiting
         ? [m.matchId, m.roundNumber, m.phase, m.currentTurn, (m.auctionHistory ? m.auctionHistory.length : 0), m.allPlaysFlat.length].join("|")
         : "";
@@ -1022,11 +1031,20 @@
     _timeUp(seat) {
       const m = this.match;
       const phase = m.phase;
+      const callAuto = m.phase === "CALL" ? B.decideCallItaliana(m.hands[seat]) : null;
       const action =
         m.phase === "AUCTION" ? { kind: "PASS" } :
         m.phase === "TRUMP" ? { kind: "TRUMP", suit: B.decideTrump("HA-B", m.hands[seat]) } :
+        m.phase === "CALL" ? { kind: "CALL_PARTNER", suit: callAuto.suit, card: callAuto.card } :
         m.phase === "EXCHANGE" ? { kind: "EXCHANGE", discards: [] } :
-        { kind: "PLAY_CARD", card: m.isClassic4 ? B.decidePlay2v2(m.getBotPlayVista(seat)) : B.decidePlay("HA-B", m.getBotPlayVista(seat)) };
+        {
+          kind: "PLAY_CARD",
+          card: m.isItaliana5
+            ? B.decidePlayItaliana(m.getBotPlayVista(seat))
+            : m.isClassic4
+            ? B.decidePlay2v2(m.getBotPlayVista(seat))
+            : B.decidePlay("HA-B", m.getBotPlayVista(seat)),
+        };
       const idle = this._idle[seat];
       // Aviso na penúltima oportunidade
       const last = phase === "PLAY" && this.mode === "ONLINE_HOST" && seat !== "A" && idle.tricks + 2 === (idle.back ? IDLE_TRICKS_BACK : IDLE_TRICKS);
@@ -1136,7 +1154,7 @@
         return;
       }
       this._shown = true;
-      this.mqtt.publish(PUBLIC_TOPIC, { type: "ROOM", code: this.roomCode, name: this.lobbySeats.A.name, n, classic4: !!this.lobbyConfig.classic4, fast: !!this.lobbyConfig.fast });
+      this.mqtt.publish(PUBLIC_TOPIC, { type: "ROOM", code: this.roomCode, name: this.lobbySeats.A.name, n, classic4: !!this.lobbyConfig.classic4, italiana5: !!this.lobbyConfig.italiana5, fast: !!this.lobbyConfig.fast });
     }
 
     _hidePublic() {
@@ -1287,11 +1305,11 @@
         if (cipher !== this.cipher || !body) return;
         if (msg.type === "PROFILES") {
           this.profiles = {};
-          for (const seat of E.JOGADORES_4) if (cleanProfile(body[seat])) this.profiles[seat] = cleanProfile(body[seat]);
+          for (const seat of E.JOGADORES_5) if (cleanProfile(body[seat])) this.profiles[seat] = cleanProfile(body[seat]);
           if (this.cb.onProfiles) this.cb.onProfiles();
           return;
         }
-        if ((E.JOGADORES_4.includes(body.seat) || body.seat === "SPEC") && typeof body.text === "string" && this.cb.onChat) {
+        if ((E.JOGADORES_5.includes(body.seat) || body.seat === "SPEC") && typeof body.text === "string" && this.cb.onChat) {
           const style = (typeof body.nameColor === "string" || body.dev)
             ? { nameColor: /^[a-z]{1,16}$/.test(body.nameColor || "") ? body.nameColor : "branco", dev: !!body.dev }
             : null;
@@ -1414,7 +1432,23 @@
       this.lobbyConfig = configFrom(opts);
       const pickB = defaultBotName(botB, "B", []);
       const pickC = defaultBotName(botC, "C", [pickB.baseName]);
-      if (this.lobbyConfig.classic4) {
+      if (this.lobbyConfig.italiana5) {
+        const pickD = defaultBotName(botD, "D", [pickB.baseName, pickC.baseName]);
+        const pickE = defaultBotName(opts.botE || botC, "E", [pickB.baseName, pickC.baseName, pickD.baseName]);
+        this.lobbySeats = {
+          A: { name: playerName, isBot: false, botType: null, botBaseName: null, connected: true },
+          B: { name: pickB.fullName, isBot: true, botType: botB, botBaseName: pickB.baseName, connected: true },
+          C: { name: pickC.fullName, isBot: true, botType: botC, botBaseName: pickC.baseName, connected: true },
+          D: { name: pickD.fullName, isBot: true, botType: botD, botBaseName: pickD.baseName, connected: true },
+          E: { name: pickE.fullName, isBot: true, botType: opts.botE || botC, botBaseName: pickE.baseName, connected: true },
+        };
+        this.series = null;
+        this.match = new E.SuecaItaliana5MatchController({
+          showPoints: this.lobbyConfig.showPoints,
+          meta: this.lobbyConfig.fast ? FAST.meta : E.META,
+          seats: this._publicSeats(),
+        });
+      } else if (this.lobbyConfig.classic4) {
         const pickD = defaultBotName(botD, "D", [pickB.baseName, pickC.baseName]);
         this.lobbySeats = {
           A: { name: playerName, isBot: false, botType: null, botBaseName: null, connected: true },
@@ -1470,7 +1504,9 @@
       if (!saved) return false;
       let match;
       try {
-        match = (saved.lobbyConfig && saved.lobbyConfig.classic4) || (saved.match && saved.match.isClassic4)
+        match = (saved.lobbyConfig && saved.lobbyConfig.italiana5) || (saved.match && saved.match.isItaliana5)
+          ? E.SuecaItaliana5MatchController.restore(saved.match)
+          : (saved.lobbyConfig && saved.lobbyConfig.classic4) || (saved.match && saved.match.isClassic4)
           ? E.Sueca4MatchController.restore(saved.match)
           : E.MatchController.restore(saved.match);
       } catch (_) {
@@ -1511,8 +1547,11 @@
         B: { name: "À espera...", isBot: false, botType: null, connected: false, clientId: null },
         C: { name: "À espera...", isBot: false, botType: null, connected: false, clientId: null },
       };
-      if (this.lobbyConfig.classic4) {
+      if (this.lobbyConfig.classic4 || this.lobbyConfig.italiana5) {
         this.lobbySeats.D = { name: "À espera...", isBot: false, botType: null, connected: false, clientId: null };
+      }
+      if (this.lobbyConfig.italiana5) {
+        this.lobbySeats.E = { name: "À espera...", isBot: false, botType: null, connected: false, clientId: null };
       }
       this.match = null;
 
@@ -1967,7 +2006,14 @@
         this._emitStatus(T("Faltam jogadores! Convida amigos ou coloca um Bot nas cadeiras livres."), true);
         return;
       }
-      if (this.lobbyConfig.classic4) {
+      if (this.lobbyConfig.italiana5) {
+        this.series = null;
+        this.match = new E.SuecaItaliana5MatchController({
+          showPoints: this.lobbyConfig.showPoints,
+          meta: this.lobbyConfig.fast ? FAST.meta : E.META,
+          seats: this._publicSeats(),
+        });
+      } else if (this.lobbyConfig.classic4) {
         this.series = null;
         this.match = new E.Sueca4MatchController({
           showPoints: this.lobbyConfig.showPoints,
@@ -2156,7 +2202,7 @@
         }
       } else if (msg.type === "EMOTE") {
         this._emitEmote(msg.seat, msg.text);
-      } else if (msg.type === "FRIEND" && E.JOGADORES_4.includes(msg.from) && typeof msg.data === "string") {
+      } else if (msg.type === "FRIEND" && E.JOGADORES_5.includes(msg.from) && typeof msg.data === "string") {
         this._onFriend(msg.from, msg.data);
       } else if (msg.type === "CHAT" || msg.type === "CHAT_KEY" || msg.type === "PROFILES") {
         this._onChatPacket(msg);
@@ -2249,7 +2295,8 @@
     }
 
     _scheduleTrickAdvance() {
-      const delay = this.match.trickNumber === 10 ? 1500 : 1200;
+      const lastNum = this.match.isItaliana5 ? 8 : 10;
+      const delay = this.match.trickNumber === lastNum ? 1500 : 1200;
       this._after(delay, () => {
         if (!this.match) return;
         this.match.advanceAfterTrick();
@@ -2273,6 +2320,8 @@
           this.match.setAuctionSkip(seat, false);
         } else if (action.kind === "TRUMP") {
           this.match.applyTrump(seat, action.suit, action.raiseTo);
+        } else if (action.kind === "CALL_PARTNER") {
+          this.match.applyCall(seat, action.suit, action.card);
         } else if (action.kind === "EXCHANGE") {
           this.match.applyExchange(seat, action.discards || []);
         } else if (action.kind === "PLAY_CARD") {
@@ -2347,7 +2396,7 @@
         }
         return;
       }
-      if (phase !== "AUCTION" && phase !== "TRUMP" && phase !== "EXCHANGE" && phase !== "PLAY") {
+      if (phase !== "AUCTION" && phase !== "TRUMP" && phase !== "CALL" && phase !== "EXCHANGE" && phase !== "PLAY") {
         return;
       }
       const turnSeat = this.match.currentTurn;
@@ -2381,9 +2430,18 @@
           return;
         }
         if (phase === "AUCTION") {
-          const vista = this.match.getBotAuctionVista(turnSeat);
-          const bid = B.decideBid(botType, vista, this.match.config.desempate);
-          this._handleAction(turnSeat, bid === null ? { kind: "PASS" } : { kind: "BID", bid });
+          if (this.match.isItaliana5) {
+            const vista = this.match.getBotAuctionVista(turnSeat);
+            const bid = B.decideBidItaliana(vista);
+            this._handleAction(turnSeat, bid === null ? { kind: "PASS" } : { kind: "BID", bid });
+          } else {
+            const vista = this.match.getBotAuctionVista(turnSeat);
+            const bid = B.decideBid(botType, vista, this.match.config.desempate);
+            this._handleAction(turnSeat, bid === null ? { kind: "PASS" } : { kind: "BID", bid });
+          }
+        } else if (phase === "CALL") {
+          const call = B.decideCallItaliana(this.match.hands[turnSeat]);
+          this._handleAction(turnSeat, { kind: "CALL_PARTNER", suit: call.suit, card: call.card });
         } else if (phase === "TRUMP") {
           const suit = B.decideTrump(botType, this.match.hands[turnSeat]);
           const raiseTo = B.decideRaise(
@@ -2399,7 +2457,11 @@
           this._handleAction(turnSeat, { kind: "EXCHANGE", discards });
         } else if (phase === "PLAY") {
           const vista = this.match.getBotPlayVista(turnSeat);
-          const card = this.match.isClassic4 ? B.decidePlay2v2(vista) : B.decidePlay(botType, vista);
+          const card = this.match.isItaliana5
+            ? B.decidePlayItaliana(vista)
+            : this.match.isClassic4
+            ? B.decidePlay2v2(vista)
+            : B.decidePlay(botType, vista);
           this._handleAction(turnSeat, { kind: "PLAY_CARD", card });
         }
       });

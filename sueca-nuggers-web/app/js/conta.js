@@ -759,12 +759,22 @@
       }
     }
 
-    if (state.isClassic4) {
+    if (state.isClassic4 || state.isItaliana5) {
       if ((state.phase === "ROUND_END" || state.phase === "MATCH_END") && state.resolution) {
         const rKey = [state.matchId, state.roundNumber].join("|");
         if (lastQuestRoundKey !== rKey) {
           lastQuestRoundKey = rKey;
-          emitQuestEvents({ round: 1 });
+          const qEv = { round: 1 };
+          if (state.isItaliana5) {
+            const res = state.resolution;
+            if (res.apostador === me && res.ganhou) {
+              qEv.bid_made = 1;
+              if (res.aposta >= 60) qEv.bid_60 = 1;
+            } else if (res.apostador !== me && res.partner !== me && !res.ganhou) {
+              qEv.def_win = 1;
+            }
+          }
+          emitQuestEvents(qEv);
         }
         if (state.phase === "MATCH_END") {
           recordMatch(state, null);
@@ -833,6 +843,45 @@
     ensureElos(acc);
     const id = state.matchId || JSON.stringify([state.roomCode, state.roundHistory]);
     if (acc.matches.some((m) => m.id === id)) return;
+
+    // Sueca Italiana 5J (2v3): guarda partida + dá pontos no Nugger Pass sem mexer no ELO 3J
+    if (state.isItaliana5) {
+      const myPts = Math.max(0, Number(state.scores && state.scores[me]) || 0);
+      const passPts = Math.min(12, myPts);
+      const others5 = (E.JOGADORES_5 || ["A", "B", "C", "D", "E"]).filter((s) => s !== me);
+      acc.matches.push({
+        id,
+        at: Date.now(),
+        online: state.mode !== "LOCAL",
+        fast: !!state.fast,
+        italiana5: true,
+        won: (state.winners || []).includes(me),
+        score: passPts,
+        rivals: others5.slice(0, 2).map((s) => ({ name: state.seats[s] ? state.seats[s].name : s, score: state.scores[s] || 0 })),
+        rounds: state.roundNumber,
+        bids: 0,
+        made: 0,
+        bullseyes: 0,
+        lucky: 0,
+      });
+      if (acc.matches.length > MAX_MATCHES) acc.matches.shift();
+      const savedOk = writeAll(all);
+      if (savedOk && acc.cloudId) scheduleCloudSync();
+      emitQuestEvents({
+        match: 1,
+        win: (state.winners || []).includes(me) ? 1 : 0,
+        online: state.mode !== "LOCAL" ? 1 : 0,
+        fast: state.fast ? 1 : 0,
+        match_pts: passPts,
+      });
+      if (global.SuecaPasse && global.SuecaPasse.renderButton) global.SuecaPasse.renderButton();
+      pending.push({
+        text: savedOk
+          ? T("Sueca Italiana guardada! +") + passPts + T(" pts no Nugger Pass")
+          : T("Sem espaço para guardar a partida."),
+      });
+      return;
+    }
 
     // Sueca Clássica 4J (2v2): guarda partida + dá pontos no Nugger Pass sem mexer no ELO 3J
     if (state.isClassic4) {
@@ -1085,7 +1134,7 @@
   }
 
   function computeXRay(matches) {
-    const list = (Array.isArray(matches) ? matches : []).filter((m) => m && !m.classic4);
+    const list = (Array.isArray(matches) ? matches : []).filter((m) => m && !m.classic4 && !m.italiana5);
     const raw = {
       played: list.length,
       wins: 0,

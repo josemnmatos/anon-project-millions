@@ -1346,6 +1346,134 @@
     return legais.slice().sort(byValAsc)[0];
   }
 
+  /** Avaliação de mão (8 cartas) + escolha de Trunfo e Carta Parceira para Sueca Italiana (5J · 2v3). */
+  function decideCallItaliana(mao) {
+    const handSet = new Set(mao || []);
+    let bestSuit = "C";
+    let bestScore = -1;
+    for (const s of E.NAIPES) {
+      const cards = (mao || []).filter((c) => c[1] === s);
+      const pts = cards.reduce((acc, c) => acc + E.VALOR[c[0]], 0);
+      // Valoriza comprimento no naipe + pontos + bónus por poder chamar o Ás ou 7 que falta nesse naipe!
+      const missingAce = !handSet.has("A" + s) ? 10 : 0;
+      const missing7 = !handSet.has("7" + s) ? 7 : 0;
+      const sc = cards.length * 14 + pts * 1.15 + missingAce + missing7;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestSuit = s;
+      }
+    }
+    // Escolher a carta mais forte que falta no naipe de trunfo (ou Ás de outro naipe se tiver todos os trunfos altos!)
+    let partnerCard = null;
+    for (const r of E.ORDEM) {
+      const cand = r + bestSuit;
+      if (!handSet.has(cand)) {
+        partnerCard = cand;
+        break;
+      }
+    }
+    if (!partnerCard) {
+      for (const s of E.NAIPES) {
+        for (const r of E.ORDEM) {
+          const cand = r + s;
+          if (!handSet.has(cand)) {
+            partnerCard = cand;
+            break;
+          }
+        }
+        if (partnerCard) break;
+      }
+    }
+    return { suit: bestSuit, card: partnerCard || "A" + bestSuit };
+  }
+
+  function decideBidItaliana(vista) {
+    const mao = vista.mao || [];
+    const call = decideCallItaliana(mao);
+    const tr = call.suit;
+    const trCards = mao.filter((c) => c[1] === tr);
+    const totalPts = mao.reduce((acc, c) => acc + E.VALOR[c[0]], 0);
+    const sideAces = mao.filter((c) => c[1] !== tr && c[0] === "A").length;
+    const voids = E.NAIPES.filter((n) => n !== tr && !mao.some((c) => c[1] === n)).length;
+    const partnerCardVal = E.VALOR[call.card[0]];
+
+    // Estimativa realista de pontos da dupla (Apostador + Parceiro com a carta chamada)
+    const expected = 44 + trCards.length * 6.5 + totalPts * 0.48 + sideAces * 5 + voids * 3.5 + partnerCardVal * 0.65;
+    const maxWilling = Math.min(102, Math.floor(expected));
+    const minB = vista.minBid || 60;
+    if (maxWilling < minB) return null;
+    // Sobe de forma natural (1 a 3 pontos acima do mínimo, sem saltar demasiado)
+    const jump = maxWilling - minB >= 12 ? 3 : maxWilling - minB >= 6 ? 2 : 1;
+    return Math.min(maxWilling, minB === 60 && vista.atual === null ? Math.min(maxWilling, 60 + (maxWilling >= 72 ? 5 : 0)) : minB + jump - 1);
+  }
+
+  function decidePlayItaliana(vista) {
+    const mao = vista.mao || [];
+    const tr = vista.trunfo;
+    const mesa = (vista.mesa || []).map(([seat, card]) => ({ seat, card }));
+    const legais = E.legais(mao, mesa);
+    if (legais.length <= 1) return legais[0];
+
+    const byValAsc = (a, b) => E.VALOR[a[0]] - E.VALOR[b[0]] || E.PESO[a] - E.PESO[b];
+    const byValDesc = (a, b) => E.VALOR[b[0]] - E.VALOR[a[0]] || E.PESO[b] - E.PESO[a];
+
+    const iAmAttack = vista.eu === vista.apostador || vista.eu === vista.knownPartner;
+    const isAlly = (s) => {
+      if (s === vista.eu) return true;
+      if (iAmAttack) return s === vista.apostador || (vista.knownPartner && s === vista.knownPartner);
+      // Como defensor: quem NÃO é o apostador nem o parceiro revelado é provavelmente aliado
+      if (s === vista.apostador) return false;
+      if (vista.partnerRevealed && s === vista.knownPartner) return false;
+      return true;
+    };
+
+    // 1. Saída
+    if (mesa.length === 0) {
+      if (vista.eu === vista.apostador) {
+        // Apostador puxa trunfo para arrancar trunfos ou encontrar o parceiro se tiver boa força
+        const trunfos = legais.filter((c) => c[1] === tr);
+        if (trunfos.length >= 3) return trunfos.sort(byValDesc)[0];
+      }
+      const asesNaoTr = legais.filter((c) => c[0] === "A" && c[1] !== tr);
+      if (asesNaoTr.length) return asesNaoTr[0];
+      const zeros = legais.filter((c) => c[1] !== tr && E.VALOR[c[0]] === 0);
+      if (zeros.length) return zeros.sort(byValAsc)[0];
+      return legais.slice().sort(byValAsc)[0];
+    }
+
+    // 2. Meio / Fim da vaza (5 cartas)
+    const curWinner = E.ganhar(mesa, tr);
+    const allyWinning = isAlly(curWinner);
+    const trickPts = mesa.reduce((s, p) => s + E.VALOR[p.card[0]], 0);
+    const isLast = mesa.length === 4;
+    const winCard = mesa.find((p) => p.seat === curWinner).card;
+    const safeAlly = allyWinning && (isLast || winCard[0] === "A" || (winCard[1] === tr && (winCard[0] === "7" || winCard[0] === "K")));
+
+    if (safeAlly) {
+      const naoTr = legais.filter((c) => c[1] !== tr);
+      if (naoTr.length) return naoTr.sort(byValDesc)[0];
+      return legais.slice().sort(byValDesc)[0];
+    }
+
+    const winners = legais.filter((c) => E.ganhar(mesa.concat({ seat: vista.eu, card: c }), tr) === vista.eu);
+    if (winners.length) {
+      const leadSuit = mesa[0].card[1];
+      const sameSuitWins = winners.filter((c) => c[1] === leadSuit);
+      if (sameSuitWins.length) {
+        return trickPts >= 10 || isLast
+          ? sameSuitWins.sort(byValDesc)[0]
+          : sameSuitWins.sort(byValAsc)[0];
+      }
+      if (trickPts >= 10 || (isLast && trickPts >= 4) || (!allyWinning && trickPts >= 6)) {
+        return winners.sort(byValAsc)[0];
+      }
+    }
+
+    const naoTr = legais.filter((c) => c[1] !== tr);
+    if (naoTr.length) return naoTr.sort(byValAsc)[0];
+    return legais.slice().sort(byValAsc)[0];
+  }
+
   function decidePlay(botType, vista) {
     return jogarCarta(vista);
   }
@@ -1372,6 +1500,9 @@
     decideExchange,
     decidePlay,
     decidePlay2v2,
+    decideCallItaliana,
+    decideBidItaliana,
+    decidePlayItaliana,
     avaliarJogadasCarta,
     pontuarDescartes,
     analisarLeilao,

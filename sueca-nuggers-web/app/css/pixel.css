@@ -2061,8 +2061,8 @@ body.quake #app { animation: quake 0.4s steps(8); }
 
 .mode-switch-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
   margin-bottom: 14px;
 }
 .mode-switch-btn {
@@ -2325,4 +2325,91 @@ body.quake #app { animation: quake 0.4s steps(8); }
 }
 @media (hover: none), (max-width: 680px) {
   .kb-hint-bar { display: none; }
+}
+
+/* --- v41: Sueca Italiana (5 Jogadores · 2 vs 3 · Parceiro Secreto) --- */
+.opponents-row.five-players {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+@media (max-width: 720px) {
+  .opponents-row.five-players {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.role-tag.secreto {
+  background: #6d3fb8;
+  color: #fff;
+  box-shadow: 0 2px 0 rgba(45, 16, 86, 0.7);
+}
+.role-tag.misterio {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-muted);
+}
+
+.trick-arena.five-players {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  justify-items: center;
+  gap: 5px 8px;
+}
+.trick-arena.five-players .slot-top-left  { grid-column: 2; grid-row: 1; }
+.trick-arena.five-players .slot-top-right { grid-column: 3; grid-row: 1; }
+.trick-arena.five-players .slot-left      { grid-column: 1; grid-row: 2; }
+.trick-arena.five-players .slot-right     { grid-column: 4; grid-row: 2; }
+.trick-arena.five-players .slot-bottom    { grid-column: 2 / span 2; grid-row: 3; }
+
+.call-section {
+  margin-bottom: 10px;
+}
+.call-label {
+  font-size: 0.78rem;
+  color: var(--gold-bright);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 5px;
+}
+.call-suit-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.call-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 6px;
+}
+.call-rank-btn {
+  padding: 6px 4px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.call-rank-btn.in-hand {
+  opacity: 0.72;
+  border-bottom: 2px solid #ff6b7b;
+}
+.call-solo-warn {
+  background: rgba(255, 107, 123, 0.16);
+  border-left: 3px solid #ff6b7b;
+  padding: 6px 9px;
+  font-size: 0.8rem;
+  color: #ffc5cb;
+  margin: 8px 0;
+}
+.call-confirm-btn {
+  width: 100%;
+  margin-top: 6px;
+}
+.res-scores-grid.five-cols {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+@media (max-width: 520px) {
+  .res-scores-grid.five-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

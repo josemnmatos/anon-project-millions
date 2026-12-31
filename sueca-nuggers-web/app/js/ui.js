@@ -35,6 +35,10 @@
     kbCardIdx: 0,
     kbTrumpIdx: 0,
     stepAuctionBid: null,
+    callSuit: "C",
+    callCardSuit: "C",
+    callCardRank: "A",
+    lastRevealKey: null,
   };
 
   const RANK_NAME = { A: T("Ás"), K: T("Rei"), J: T("Valete"), Q: T("Dama") };
@@ -75,23 +79,28 @@
     if (!prev || prev.phase === "LOBBY") return;
 
     const me = state.viewerSeat;
-    const nSeats = state.isClassic4 ? 4 : 3;
+    const nSeats = state.isItaliana5 ? 5 : state.isClassic4 ? 4 : 3;
     const count = (s) => (s.trickNumber || 0) * nSeats + (s.currentTrick ? s.currentTrick.length : 0);
     if (!state.isClassic4 && state.auctionHistory && prev.auctionHistory && state.auctionHistory.length > prev.auctionHistory.length) {
       const last = state.auctionHistory[state.auctionHistory.length - 1];
       if (last.bid === null) SFX.pass();
-      else SFX.bid(E.premio(last.bid));
+      else SFX.bid(state.isItaliana5 ? E.premioItaliana(last.bid) * 2 : E.premio(last.bid));
     }
     if (!state.isClassic4 && state.trump && !prev.trump) {
       SFX.trump();
       if (state.raisedFrom) setTimeout(() => SFX.bid(state.premio), 380);
+    }
+    if (state.isItaliana5 && state.partnerRevealed && !prev.partnerRevealed && !state.isSolo) {
+      SFX.verdict(true, true, false);
     }
     if (prev.phase === "EXCHANGE" && state.phase === "PLAY" && state.exchangeCount > 0) SFX.card();
     if (state.currentTrick.length > 0 && count(state) > count(prev)) SFX.card();
     if (state.phase === "TRICK_END" && !samePhase && state.lastTrick) {
       const lt = state.lastTrick;
       const w = lt.winner;
-      const mySide = state.isClassic4
+      const mySide = state.isItaliana5
+        ? (w === me || (me === state.apostador && state.revealedPartner === w) || (state.iAmSecretPartner && w === state.apostador))
+        : state.isClassic4
         ? (E.teamOf4 && E.teamOf4(w) === E.teamOf4(me))
         : (w === me || (me !== state.apostador && w !== state.apostador));
       // Som especial ao cortar Ás (A) ou Bisca (7) com trunfo!
@@ -181,7 +190,7 @@
     const html = rooms.length
       ? '<ul class="hist-list">' + rooms.map((r) =>
           '<li><b class="room-count">' + r.n + "/" + (r.maxN || 3) + '</b><span class="hist-main"><strong>' + T("Mesa de ") + escapeHtml(r.name) + "</strong><small>" +
-            (r.classic4 ? T("Sueca Clássica 2v2") + " · " : "") +
+            (r.italiana5 ? T("Sueca Italiana 5J") + " · " : r.classic4 ? T("Sueca Clássica 2v2") + " · " : "") +
             (r.fast ? T("Modo rápido") : T("Partida normal")) + "</small></span>" +
             '<button type="button" class="btn-primary btn-sm" data-room="' + r.code + '">' + T("Entrar") + "</button></li>").join("") + "</ul>"
       : '<p class="conta-note">' + (connected ? T("Não há mesas públicas abertas agora. Cria tu uma!") : T("À procura de mesas...")) + "</p>";
@@ -280,13 +289,26 @@
     return seatName(state, seat).replace(/\s*\([^)]*\)$/, "");
   }
 
-  function relativeSeats(mySeat, isClassic4) {
+  function relativeSeats(mySeat, isClassic4, isItaliana5) {
+    if (isItaliana5) {
+      const me = E.JOGADORES_5.includes(mySeat) ? mySeat : "A";
+      return {
+        bottom: me,
+        right: E.seguinte5(me),
+        topRight: E.seguinte5(E.seguinte5(me)),
+        topLeft: E.anterior5(E.anterior5(me)),
+        left: E.anterior5(me),
+        top: null,
+      };
+    }
     if (isClassic4) {
       const me = E.JOGADORES_4.includes(mySeat) ? mySeat : "A";
       return {
         bottom: me,
         right: E.seguinte4(me),
         top: E.parceiro4(me),
+        topLeft: null,
+        topRight: null,
         left: E.anterior4(me),
       };
     }
@@ -296,6 +318,8 @@
       bottom: me,
       right: E.seguinte(me),
       top: null,
+      topLeft: null,
+      topRight: null,
       left: E.anterior(me),
     };
   }
@@ -393,6 +417,12 @@
     if (room) {
       $("resume-title").textContent = T("Estavas na sala ") + room;
       $("resume-desc").textContent = T("Volta a entrar para recuperar a tua cadeira.");
+    } else if (saved.match.isItaliana5 || (saved.lobbyConfig && saved.lobbyConfig.italiana5)) {
+      const sc = saved.match.scores || {};
+      $("resume-title").textContent = T("Tens uma Sueca Italiana (5J) a meio");
+      $("resume-desc").textContent =
+        T("Ronda ") + saved.match.roundNumber + " · " +
+        E.JOGADORES_5.map((s) => shortName({ seats: saved.lobbySeats }, s).slice(0, 8) + " " + (sc[s] || 0)).join(" · ");
     } else if (saved.match.isClassic4 || (saved.lobbyConfig && saved.lobbyConfig.classic4)) {
       const ts = saved.match.teamScores || { AC: 0, BD: 0 };
       $("resume-title").textContent = T("Tens uma Sueca Clássica (2v2) a meio");
@@ -498,17 +528,21 @@
       });
     }
 
-    // Seletor 3J (Sueca Nuggers) vs 4J (Sueca Clássica 2v2) no Modo Treino e Criar Mesa
+    // Seletor 3J (Sueca Nuggers) vs 4J (Sueca Clássica 2v2) vs 5J (Sueca Italiana 2v3)
     const syncPracticeModeUI = (mode) => {
-      UI.practiceMode = mode === "4p" ? "4p" : "3p";
+      UI.practiceMode = mode === "5p" ? "5p" : mode === "4p" ? "4p" : "3p";
+      const is3 = UI.practiceMode === "3p";
       const is4 = UI.practiceMode === "4p";
+      const is5 = UI.practiceMode === "5p";
       document.querySelectorAll("[data-gamemode-practice]").forEach((b) => {
         b.classList.toggle("active", b.dataset.gamemodePractice === UI.practiceMode);
       });
-      document.querySelectorAll("[data-practice-3p]").forEach((el) => el.classList.toggle("hidden", is4));
+      document.querySelectorAll("[data-practice-3p]").forEach((el) => el.classList.toggle("hidden", !is3));
       const intro = $("practice-mode-intro");
       if (intro) {
-        intro.textContent = is4
+        intro.textContent = is5
+          ? T("Sueca Italiana a 5 jogadores (2 vs 3)! Leilão a partir de 60, escolhes o trunfo e a carta do Parceiro Secreto — só se descobre quem é quando a carta cai na mesa!")
+          : is4
           ? T("Sueca Portuguesa clássica 2 vs 2! Tu e 1 bot parceiro contra 2 bots rivais — sem leilão, até aos 4 jogos (2 no rápido).")
           : T("Treina sozinho contra bots, no telemóvel ou no PC, até sem internet.");
       }
@@ -518,22 +552,30 @@
           ? T("Rápido: 5 s por carta, partida até aos 2 jogos")
           : T("Rápido: 5 s por carta, 10 s para o resto, até aos 5 pontos");
       }
-      $("btn-start-practice").textContent = is4 ? T("Jogar Sueca Clássica (2v2)") : T("Jogar Contra Bots");
+      $("btn-start-practice").textContent = is5
+        ? T("Jogar Sueca Italiana (5J)")
+        : is4
+        ? T("Jogar Sueca Clássica (2v2)")
+        : T("Jogar Contra Bots");
     };
     document.querySelectorAll("[data-gamemode-practice]").forEach((btn) => {
       btn.addEventListener("click", () => syncPracticeModeUI(btn.dataset.gamemodePractice));
     });
 
     const syncOnlineModeUI = (mode) => {
-      UI.onlineMode = mode === "4p" ? "4p" : "3p";
+      UI.onlineMode = mode === "5p" ? "5p" : mode === "4p" ? "4p" : "3p";
+      const is3 = UI.onlineMode === "3p";
       const is4 = UI.onlineMode === "4p";
+      const is5 = UI.onlineMode === "5p";
       document.querySelectorAll("[data-gamemode-online]").forEach((b) => {
         b.classList.toggle("active", b.dataset.gamemodeOnline === UI.onlineMode);
       });
-      document.querySelectorAll("[data-online-3p]").forEach((el) => el.classList.toggle("hidden", is4));
+      document.querySelectorAll("[data-online-3p]").forEach((el) => el.classList.toggle("hidden", !is3));
       const intro = $("online-mode-intro");
       if (intro) {
-        intro.innerHTML = is4
+        intro.innerHTML = is5
+          ? T("Cria uma sala de <strong>Sueca Italiana (5 cadeiras · 2v3)</strong> com Parceiro Secreto! Podem jogar <strong>até 5 amigos</strong> ou completar as vagas com bots!")
+          : is4
           ? T("Cria uma sala de <strong>Sueca Clássica 2 vs 2</strong> (4 cadeiras). Podem jogar <strong>4 amigos</strong> ou completar as vagas com bots!")
           : T("Cria uma sala online e envia o link no WhatsApp. Podem jogar <strong>3 amigos</strong> ou <strong>2 amigos + 1 bot</strong>!");
       }
@@ -543,7 +585,11 @@
           ? T("Rápido: 5 s por carta, partida até aos 2 jogos")
           : T("Rápido: 5 s por carta, 10 s para o resto, até aos 5 pontos");
       }
-      $("btn-create-room").textContent = is4 ? T("Criar Mesa 4J (2v2)") : T("Criar Mesa Online");
+      $("btn-create-room").textContent = is5
+        ? T("Criar Mesa Italiana (5J)")
+        : is4
+        ? T("Criar Mesa 4J (2v2)")
+        : T("Criar Mesa Online");
     };
     document.querySelectorAll("[data-gamemode-online]").forEach((btn) => {
       btn.addEventListener("click", () => syncOnlineModeUI(btn.dataset.gamemodeOnline));
@@ -557,6 +603,7 @@
       UI.session.startPractice({
         playerName: name,
         classic4: UI.practiceMode === "4p",
+        italiana5: UI.practiceMode === "5p",
         botB: $("select-bot-b").value,
         botC: $("select-bot-c").value,
         desempate: $("select-practice-rule").value,
@@ -577,6 +624,7 @@
       UI.session.createOnlineRoom({
         playerName: name,
         classic4: UI.onlineMode === "4p",
+        italiana5: UI.onlineMode === "5p",
         desempate: $("select-online-rule").value,
         showPoints: $("select-online-points").value === "visible",
         turnSeconds: Number($("select-online-time").value),
@@ -854,17 +902,23 @@
     if (!prev || prev.phase !== state.phase) {
       UI.selectedDiscards.clear();
       if (state.phase === "AUCTION") {
-        UI.draftBid = state.minBid || 45;
+        UI.draftBid = state.minBid || (state.isItaliana5 ? 60 : 45);
         UI.revealedKey = null;
         UI.raiseTo = null;
         if (state.roundNumber === 1) {
           UI.lastResolutionKey = null;
           UI.lastBannerKey = null;
+          UI.lastRevealKey = null;
           UI.dealtRound = null;
         }
+      } else if (state.phase === "CALL" && state.apostador === state.viewerSeat && state.myHand && state.myHand.length) {
+        const rec = B.decideCallItaliana ? B.decideCallItaliana(state.myHand) : { suit: "C", card: "AC" };
+        UI.callSuit = rec.suit;
+        UI.callCardSuit = rec.card[1];
+        UI.callCardRank = rec.card[0];
       }
     } else if (state.phase === "AUCTION") {
-      const minB = state.minBid || 45;
+      const minB = state.minBid || (state.isItaliana5 ? 60 : 45);
       if (UI.draftBid < minB) UI.draftBid = minB;
     }
 
@@ -887,7 +941,7 @@
 
     // Alguém saiu e ficou um bot, ou voltou
     if (prev && prev.matchId === state.matchId) {
-      const seatList = state.isClassic4 ? E.JOGADORES_4 : E.JOGADORES;
+      const seatList = state.isItaliana5 ? E.JOGADORES_5 : state.isClassic4 ? E.JOGADORES_4 : E.JOGADORES;
       for (const seat of seatList) {
         const was = prev.seats && prev.seats[seat];
         const now = state.seats && state.seats[seat];
@@ -903,12 +957,20 @@
       }
     }
 
-    // Toasts de eventos importantes (ex.: Todos Passam -> Sorteio 45)
-    if (state.bannerEvent && state.bannerEvent.type === "FORCED_45") {
-      const bKey = state.roundNumber + "-FORCED_45";
+    // Toasts de eventos importantes (ex.: Todos Passam -> 45 / 60, Parceiro Secreto revelado!)
+    if (state.bannerEvent && (state.bannerEvent.type === "FORCED_45" || state.bannerEvent.type === "FORCED_60")) {
+      const minForced = state.bannerEvent.type === "FORCED_60" ? 60 : 45;
+      const bKey = state.roundNumber + "-" + state.bannerEvent.type;
       if (UI.lastBannerKey !== bKey) {
         UI.lastBannerKey = bKey;
-        showToast(T("Todos passaram! ") + (state.bannerEvent.seat === state.viewerSeat ? T("És o dealer: jogas") : shortName(state, state.bannerEvent.seat) + T(" é o dealer: joga")) + T(" a 45."));
+        showToast(T("Todos passaram! ") + (state.bannerEvent.seat === state.viewerSeat ? T("És o dealer: jogas") : shortName(state, state.bannerEvent.seat) + T(" é o dealer: joga")) + T(" a ") + minForced + ".");
+      }
+    }
+    if (state.isItaliana5 && state.partnerRevealed && state.revealedPartner && !state.isSolo) {
+      const rKey = state.matchId + "-" + state.roundNumber + "-REV";
+      if (UI.lastRevealKey !== rKey) {
+        UI.lastRevealKey = rKey;
+        showToast("🕵️ " + T("PARCEIRO REVELADO! ") + shortName(state, state.revealedPartner) + T(" jogou ") + E.formatCardText(state.partnerCard) + "!", false, "conquista");
       }
     }
 
@@ -923,13 +985,23 @@
 
   function renderLobby(state) {
     const is4 = !!state.isClassic4;
-    const seatList = is4 ? E.JOGADORES_4 : E.JOGADORES;
+    const is5 = !!state.isItaliana5;
+    const seatList = is5 ? E.JOGADORES_5 : is4 ? E.JOGADORES_4 : E.JOGADORES;
     $("lobby-room-code").textContent = state.roomCode || "-----";
     const titleEl = $("lobby-seats-title");
     if (titleEl) {
-      titleEl.textContent = is4 ? T("Jogadores na Mesa (4 cadeiras · 2v2)") : T("Jogadores na Mesa (3 cadeiras)");
+      titleEl.textContent = is5
+        ? T("Jogadores na Mesa (5 cadeiras · 2v3)")
+        : is4
+        ? T("Jogadores na Mesa (4 cadeiras · 2v2)")
+        : T("Jogadores na Mesa (3 cadeiras)");
     }
-    $("lobby-rule-pill").textContent = is4
+    $("lobby-rule-pill").textContent = is5
+      ? T("Sueca Italiana 5J (2v3)") +
+        (state.showPoints ? T(" · Pts visíveis") : T(" · Pts escondidos")) +
+        (state.fast ? T(" · Rápido, até aos 5") : state.turnSeconds ? " · " + state.turnSeconds + " s" : "") +
+        (state.isPublic ? T(" · Pública") : "")
+      : is4
       ? T("Sueca Clássica 2v2") +
         (state.showPoints ? T(" · Pts visíveis") : T(" · Pts escondidos")) +
         (state.fast ? T(" · Rápido (2 jogos)") : T(" · 4 jogos") + (state.turnSeconds ? " · " + state.turnSeconds + " s" : "")) +
@@ -1031,15 +1103,16 @@
 
   function renderTable(state) {
     // Enquanto a carta do monte não é revelada, o marcador mostra os pontos antigos (sem spoilers)
-    if (!state.isClassic4 && state.resolution && UI.revealedKey !== state.roundNumber + "-" + state.phase) {
+    if (!state.isClassic4 && !state.isItaliana5 && state.resolution && UI.revealedKey !== state.roundNumber + "-" + state.phase) {
       state = Object.assign({}, state, { scores: state.resolution.scoresBefore });
     }
     const is4 = !!state.isClassic4;
-    const rel = relativeSeats(state.viewerSeat, is4);
+    const is5 = !!state.isItaliana5;
+    const rel = relativeSeats(state.viewerSeat, is4, is5);
 
     // 1. Topbar
     const seriesPrefix = state.series ? "🏆 " + state.series.current + "/" + state.series.total + " · " : "";
-    $("hud-round").textContent = (is4 ? "🤝 2v2 · " : seriesPrefix) + T("Ronda ") + state.roundNumber;
+    $("hud-round").textContent = (is5 ? "🎭 5J · " : is4 ? "🤝 2v2 · " : seriesPrefix) + T("Ronda ") + state.roundNumber;
     const roomTag = $("hud-room-tag");
     if (state.roomCode) {
       roomTag.textContent = T("Sala ") + state.roomCode;
@@ -1060,13 +1133,14 @@
         '<div class="score-pill me' + (myPts >= state.meta - 1 ? " danger-near" : "") + '"><span>🤝 ' + T("Nós") + '</span><span class="sc-val">' + myPts + "/" + state.meta + "</span></div>" +
         '<div class="score-pill' + (oppPts >= state.meta - 1 ? " danger-near" : "") + '"><span>⚔️ ' + T("Rivais") + '</span><span class="sc-val">' + oppPts + "/" + state.meta + "</span></div>";
     } else {
-      sb.innerHTML = E.JOGADORES.map((seat) => {
-        const pts = state.scores[seat];
+      const sbSeats = is5 ? E.JOGADORES_5 : E.JOGADORES;
+      sb.innerHTML = sbSeats.map((seat) => {
+        const pts = state.scores[seat] || 0;
         const isMe = seat === state.viewerSeat;
         const cls = "score-pill" + (isMe ? " me" : "") + (pts >= state.meta - 2 ? " danger-near" : "");
         let rawName = shortName(state, seat);
-        if (isNarrow) {
-          rawName = rawName.replace(/^Bot\s+/i, "").slice(0, 6);
+        if (isNarrow || is5) {
+          rawName = rawName.replace(/^Bot\s+/i, "").slice(0, is5 ? 5 : 6);
         } else {
           rawName = rawName.slice(0, 12);
         }
@@ -1077,13 +1151,22 @@
     // Botão Última Vaza
     $("btn-last-trick").classList.toggle("hidden", !state.lastTrick || state.phase === "AUCTION");
 
-    // 2. Adversários (e Parceiro no topo em 4J)
+    // 2. Adversários (3J: 2 | 4J: 3 | 5J: 4)
     const oppRow = $("opponents-row");
-    if (oppRow) oppRow.classList.toggle("four-players", is4);
+    if (oppRow) {
+      oppRow.classList.toggle("four-players", is4);
+      oppRow.classList.toggle("five-players", is5);
+    }
     const oppTop = $("opp-top");
+    const oppTopL = $("opp-top-left");
+    const oppTopR = $("opp-top-right");
     if (oppTop) oppTop.classList.toggle("hidden", !is4);
+    if (oppTopL) oppTopL.classList.toggle("hidden", !is5);
+    if (oppTopR) oppTopR.classList.toggle("hidden", !is5);
     renderOpponent($("opp-left"), state, rel.left);
     if (is4 && oppTop && rel.top) renderOpponent(oppTop, state, rel.top);
+    if (is5 && oppTopL && rel.topLeft) renderOpponent(oppTopL, state, rel.topLeft);
+    if (is5 && oppTopR && rel.topRight) renderOpponent(oppTopR, state, rel.topRight);
     renderOpponent($("opp-right"), state, rel.right);
 
     // 3. Modificador Arcade e Faixa de Espectadores / Rei da Mesa
@@ -1150,22 +1233,26 @@
 
     renderTrumpWidget(state);
 
-    // 4. Monte (escondido na Sueca Clássica 4J porque todas as 40 cartas estão nas mãos)
-    const showMonte = state.phase !== "LOBBY" && !is4;
+    // 4. Monte (escondido em 4J e 5J porque todas as 40 cartas estão nas mãos)
+    const showMonte = state.phase !== "LOBBY" && !is4 && !is5;
     $("monte-widget").classList.toggle("hidden", !showMonte);
     $("monte-count").textContent = T("Monte: ") + state.monteRemaining;
 
-    // 5. Painel Central (Pass / Auction / Trump / Exchange / Trick)
+    // 5. Painel Central (Pass / Auction / Trump / Call / Exchange / Trick)
     $("panel-auction").classList.toggle("hidden", state.phase !== "AUCTION");
-    $("panel-trump").classList.toggle("hidden", state.phase !== "TRUMP");
+    $("panel-trump").classList.toggle("hidden", state.phase !== "TRUMP" && state.phase !== "CALL");
     $("panel-exchange").classList.toggle("hidden", state.phase !== "EXCHANGE" && state.phase !== "PASS");
     const isTrickPhase = state.phase === "PLAY" || state.phase === "TRICK_END";
     $("panel-trick").classList.toggle("hidden", !isTrickPhase);
     $("panel-trick").classList.toggle("four-players", is4);
+    $("panel-trick").classList.toggle("five-players", is5);
     if ($("trick-slot-top")) $("trick-slot-top").classList.toggle("hidden", !is4);
+    if ($("trick-slot-top-left")) $("trick-slot-top-left").classList.toggle("hidden", !is5);
+    if ($("trick-slot-top-right")) $("trick-slot-top-right").classList.toggle("hidden", !is5);
 
     if (state.phase === "PASS") renderPassPanel(state);
     else if (state.phase === "AUCTION") renderAuctionPanel(state);
+    else if (state.phase === "CALL") renderCallPartnerPanel(state);
     else if (state.phase === "TRUMP") renderTrumpPanel(state);
     else if (state.phase === "EXCHANGE") renderExchangePanel(state);
     else if (isTrickPhase) renderTrickArena(state, rel);
@@ -1197,10 +1284,13 @@
     const cfg = state.seats[seat];
     if (!cfg) return;
     const is4 = !!state.isClassic4;
+    const is5 = !!state.isItaliana5;
     const isTurn = state.currentTurn === seat;
     const isApostador = !is4 && state.apostador === seat;
     const mySeatRef = is4 ? (E.JOGADORES_4.includes(state.viewerSeat) ? state.viewerSeat : "A") : state.viewerSeat;
-    const isPartner = is4 && E.teamOf4(seat) === E.teamOf4(mySeatRef);
+    const isPartner = is4
+      ? E.teamOf4(seat) === E.teamOf4(mySeatRef)
+      : (is5 && state.partnerRevealed && state.revealedPartner === seat);
     const oppStyle = seatStyle(state, seat);
     container.className = "opponent-card" + (isTurn ? " active-turn" : "") + (isPartner ? " is-partner" : isApostador ? " is-apostador" : (oppStyle.frame ? " frame-" + oppStyle.frame : ""));
 
@@ -1212,6 +1302,11 @@
       roleHtml = isPartner
         ? '<span class="role-tag parceiro">🤝 ' + T("Parceiro") + "</span>"
         : '<span class="role-tag rival">' + T("Rival") + "</span>";
+    } else if (is5 && state.apostador) {
+      if (state.apostador === seat) roleHtml = T('<span class="role-tag apostador">Apostador</span>');
+      else if (state.partnerRevealed && state.revealedPartner === seat) roleHtml = '<span class="role-tag parceiro">🤝 ' + T("Parceiro") + "</span>";
+      else if (state.partnerRevealed || state.isSolo) roleHtml = T('<span class="role-tag defensor">Defesa</span>');
+      else roleHtml = '<span class="role-tag misterio">🕵️ ?</span>';
     } else if (state.apostador) {
       roleHtml = state.apostador === seat
         ? T('<span class="role-tag apostador">Apostador</span>')
@@ -1219,14 +1314,15 @@
     }
 
     const lastAct = lastAuctionActionFor(state, seat);
-    const oppSkipped = state.phase === "AUCTION" && state.auctionSkipped && state.auctionSkipped[seat];
+    const oppSkipped = state.phase === "AUCTION" && ((state.auctionSkipped && state.auctionSkipped[seat]) || (is5 && state.auctionPassed && state.auctionPassed[seat]));
     let bubbleHtml = "";
     if (oppSkipped) {
       bubbleHtml = T('<div class="bid-bubble pass">Fora do leilão</div>');
     } else if (lastAct) {
+      const prVal = is5 ? E.premioItaliana(lastAct.bid) : E.premio(lastAct.bid);
       bubbleHtml = lastAct.bid === null
         ? T('<div class="bid-bubble pass">Passou</div>')
-        : T('<div class="bid-bubble">Licitou ') + lastAct.bid + " (" + E.premio(lastAct.bid) + " pt" + (E.premio(lastAct.bid) > 1 ? "s" : "") + ")</div>";
+        : T('<div class="bid-bubble">Licitou ') + lastAct.bid + " (" + (is5 ? "×" + prVal : prVal + " pt" + (prVal > 1 ? "s" : "")) + ")</div>";
     }
 
     const emote = UI.activeEmotes[seat];
@@ -1265,6 +1361,33 @@
 
   function renderContractStrip(state) {
     const strip = $("contract-strip");
+    if (state.isItaliana5) {
+      if (!state.apostador) {
+        strip.classList.add("hidden");
+        return;
+      }
+      strip.classList.remove("hidden");
+      const parts = [];
+      parts.push('<span class="contract-item">🎭 ' + styledSeat(state, state.apostador, { short: true, compact: true }) + ': <strong style="color:var(--gold-bright)">' + state.aposta + "</strong> (×" + (state.premio || 1) + ")</span>");
+      if (state.partnerCard) {
+        parts.push('<span class="contract-item">' + T("Chama:") + ' <strong style="color:#ffe46b">' + E.formatCardText(state.partnerCard) + "</strong></span>");
+      }
+      if (state.isSolo) {
+        parts.push('<span class="contract-item" style="color:#ff8f9b">🔥 <strong>1 vs 4</strong></span>');
+      } else if (state.partnerRevealed && state.revealedPartner) {
+        parts.push('<span class="contract-item" style="color:#7ef2ad">🤝 ' + T("Parceiro:") + " <strong>" + styledSeat(state, state.revealedPartner, { short: true, compact: true }) + "</strong></span>");
+      } else if (state.partnerCard) {
+        parts.push('<span class="contract-item" style="color:#c8a4ff">🕵️ ' + T("Parceiro secreto") + "</span>");
+      }
+      if (state.phase === "PLAY" || state.phase === "TRICK_END") {
+        parts.push('<span class="contract-item">' + T("Vaza ") + state.trickNumber + "/8</span>");
+        if (state.visibleTrickPoints !== null) {
+          parts.push('<span class="contract-item" style="color:#7ef2ad">' + T("Pts ataque:") + " <strong>" + state.visibleTrickPoints + "</strong></span>");
+        }
+      }
+      strip.innerHTML = parts.join("");
+      return;
+    }
     if (state.isClassic4) {
       strip.classList.remove("hidden");
       const s = state.trump ? E.SUIT_INFO[state.trump] : null;
@@ -1337,12 +1460,14 @@
 
   function renderAuctionPanel(state) {
     const panel = $("panel-auction");
+    const is5 = !!state.isItaliana5;
     const myTurn = state.currentTurn === state.viewerSeat;
-    const iSkipped = !!(state.auctionSkipped && state.auctionSkipped[state.viewerSeat]);
-    const banned = !!state.auctionBanned[state.viewerSeat];
+    const iSkipped = !!((state.auctionSkipped && state.auctionSkipped[state.viewerSeat]) || (is5 && state.auctionPassed && state.auctionPassed[state.viewerSeat]));
+    const banned = !!(state.auctionBanned && state.auctionBanned[state.viewerSeat]);
     const minBid = state.minBid;
     const curBid = state.currentBid;
     const curLeader = state.currentLeader;
+    const prBadge = (b) => is5 ? "×" + E.premioItaliana(b) : E.premio(b) + " pt" + (E.premio(b) > 1 ? "s" : "");
 
     const trail = state.auctionHistory.slice(-6).map((h) => {
       const name = shortName(state, h.seat).split(" ")[0];
@@ -1354,7 +1479,7 @@
     const statusHtml =
       '<div class="auction-status-box">' +
         '<span>' + (curBid ? T("Aposta atual: <strong style=\"color:var(--gold-bright)\">") + curBid + "</strong> (" + styledSeat(state, curLeader, { short: true, compact: true }) + ")" : T("Se ninguém apostar, ") + (state.dealer === state.viewerSeat ? T("<strong>jogas tu</strong>") : T("joga <strong>") + styledSeat(state, state.dealer, { short: true, compact: true }) + "</strong>") + T(" a ") + minBid) + "</span>" +
-        '<span class="pill-badge">' + (curBid ? E.premio(curBid) + " pt" + (E.premio(curBid) > 1 ? "s" : "") : E.premio(minBid) + " pt" + (E.premio(minBid) > 1 ? "s" : "")) + "</span>" +
+        '<span class="pill-badge">' + prBadge(curBid || minBid) + "</span>" +
       "</div>";
 
     if (!myTurn || iSkipped) {
@@ -1362,6 +1487,8 @@
         ? ""
         : banned
         ? T('<div class="skip-active-bar"><span>Faltaste a 4 apostas seguidas: voltas a apostar na próxima ronda</span></div>')
+        : is5 && state.auctionPassed && state.auctionPassed[state.viewerSeat]
+        ? '<div class="skip-active-bar"><span>' + T("Passaste — fora do leilão desta ronda") + "</span></div>"
         : iSkipped
         ? T('<div class="skip-active-bar"><span>A passar até ao fim do leilão</span><button type="button" class="btn-ghost btn-sm" id="btn-auction-cancel-skip">Voltar</button></div>')
         : T('<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>');
@@ -1389,20 +1516,21 @@
 
     const draft = Math.max(minBid, Math.min(E.APOSTA_MAX, UI.draftBid));
     UI.draftBid = draft;
-    const draftPremio = E.premio(draft);
-    const crossedTier = curBid !== null && draftPremio > E.premio(curBid);
-    const nextTierBid = E.LIMIARES.find((x) => x > minBid);
+    const draftPremio = is5 ? E.premioItaliana(draft) : E.premio(draft);
+    const curPremio = curBid !== null ? (is5 ? E.premioItaliana(curBid) : E.premio(curBid)) : null;
+    const crossedTier = curPremio !== null && draftPremio > curPremio;
+    const nextTierBid = is5 ? [75, 90, 105].find((x) => x > minBid) : E.LIMIARES.find((x) => x > minBid);
 
     const quickBtns = [];
     quickBtns.push({ label: T("Mín ") + minBid, val: minBid });
     if (minBid + 2 <= E.APOSTA_MAX) quickBtns.push({ label: "+2 (" + (minBid + 2) + ")", val: minBid + 2 });
     if (minBid + 5 <= E.APOSTA_MAX) quickBtns.push({ label: "+5 (" + (minBid + 5) + ")", val: minBid + 5 });
     if (nextTierBid && nextTierBid !== minBid) {
-      quickBtns.push({ label: nextTierBid + " (" + E.premio(nextTierBid) + " pts)", val: nextTierBid });
+      quickBtns.push({ label: nextTierBid + " (" + prBadge(nextTierBid) + ")", val: nextTierBid });
     }
 
     panel.innerHTML =
-      T('<div class="panel-title-row"><h3 class="panel-title">A tua vez no leilão</h3><span class="turn-pill">Licita ou Passa</span></div>') +
+      '<div class="panel-title-row"><h3 class="panel-title">' + (is5 ? "🎭 " + T("Leilão Italiano (60+)") : T("A tua vez no leilão")) + '</h3><span class="turn-pill">' + T("Licita ou Passa") + "</span></div>" +
       statusHtml +
       (trail ? '<div class="auction-trail">' + trail + "</div>" : "") +
       '<div class="bid-stepper-row">' +
@@ -1410,7 +1538,7 @@
         '<div class="bid-value-display">' +
           '<div class="bid-big-num" id="bid-num-label">' + draft + "</div>" +
           '<div class="bid-tier-sub' + (crossedTier ? " tier-jump" : "") + '" id="bid-tier-label">' +
-            T("Prémio: ") + draftPremio + " pt" + (draftPremio > 1 ? "s" : "") + (crossedTier ? T(" · Novo escalão!") : "") +
+            (is5 ? T("Multiplicador: ×") + draftPremio + " (+" + (draftPremio * 2) + "/+" + draftPremio + ")" : T("Prémio: ") + draftPremio + " pt" + (draftPremio > 1 ? "s" : "")) + (crossedTier ? T(" · Novo escalão!") : "") +
           "</div>" +
         "</div>" +
         '<button type="button" class="step-btn" id="btn-bid-plus">+</button>' +
@@ -1423,16 +1551,16 @@
         T('<button type="button" class="btn-secondary" id="btn-auction-pass">Passar</button>') +
         T('<button type="button" class="btn-primary" id="btn-auction-bid">Licitar ') + draft + "</button>" +
       "</div>" +
-      T('<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>');
+      (is5 ? "" : T('<button type="button" class="btn-ghost btn-skip-auction" id="btn-auction-pass-all">Passar até ao fim do leilão</button>'));
 
     const syncDraft = (val) => {
       const clamped = Math.max(minBid, Math.min(E.APOSTA_MAX, val));
       UI.draftBid = clamped;
-      const pr = E.premio(clamped);
-      const jump = curBid !== null && pr > E.premio(curBid);
+      const pr = is5 ? E.premioItaliana(clamped) : E.premio(clamped);
+      const jump = curPremio !== null && pr > curPremio;
       $("bid-num-label").textContent = clamped;
       const tLbl = $("bid-tier-label");
-      tLbl.textContent = T("Prémio: ") + pr + " pt" + (pr > 1 ? "s" : "") + (jump ? T(" · Novo escalão!") : "");
+      tLbl.textContent = (is5 ? T("Multiplicador: ×") + pr + " (+" + (pr * 2) + "/+" + pr + ")" : T("Prémio: ") + pr + " pt" + (pr > 1 ? "s" : "")) + (jump ? T(" · Novo escalão!") : "");
       tLbl.className = "bid-tier-sub" + (jump ? " tier-jump" : "");
       $("bid-slider").value = clamped;
       $("btn-auction-bid").textContent = T("Licitar ") + clamped;
@@ -1455,8 +1583,91 @@
     $("btn-auction-bid").addEventListener("click", () => {
       sendGuardedAction({ kind: "BID", bid: UI.draftBid });
     });
-    $("btn-auction-pass-all").addEventListener("click", () => {
-      sendGuardedAction({ kind: "PASS_ALL" });
+    const paBtn = $("btn-auction-pass-all");
+    if (paBtn) {
+      paBtn.addEventListener("click", () => {
+        sendGuardedAction({ kind: "PASS_ALL" });
+      });
+    }
+  }
+
+  // --- Painel de Trunfo + Carta Parceira (Sueca Italiana 5J) ---
+
+  function renderCallPartnerPanel(state) {
+    const panel = $("panel-trump");
+    const isMine = state.apostador === state.viewerSeat && !state.isSpectator;
+    if (!isMine) {
+      panel.innerHTML =
+        '<div class="panel-title-row"><h3 class="panel-title">🎭 ' + T("Trunfo & Parceiro Secreto") + "</h3></div>" +
+        '<p class="pane-intro" style="text-align:center"><strong>' + styledSeat(state, state.apostador) + T("</strong> venceu o leilão a <strong>") + state.aposta + "</strong> " + T("e está a escolher o trunfo e a carta do parceiro...") + "</p>";
+      return;
+    }
+
+    const handSet = new Set(state.myHand || []);
+    const counts = { C: 0, E: 0, O: 0, P: 0 };
+    for (const c of state.myHand || []) counts[c[1]] += 1;
+
+    const chosenCard = UI.callCardRank + UI.callCardSuit;
+    const isSolo = handSet.has(chosenCard);
+    const trumpInfo = E.SUIT_INFO[UI.callSuit];
+
+    panel.innerHTML =
+      '<div class="panel-title-row"><h3 class="panel-title">🎭 ' + T("Trunfo & Parceiro Secreto") + '</h3><span class="pill-badge">' + T("Aposta ") + state.aposta + "</span></div>" +
+      '<div class="call-section">' +
+        '<div class="call-label">1. ' + T("Escolhe o Trunfo") + "</div>" +
+        '<div class="call-suit-row">' +
+          E.NAIPES.map((n) => {
+            const s = E.SUIT_INFO[n];
+            return '<button type="button" class="chip-btn suit-' + n + (UI.callSuit === n ? " active" : "") + '" data-call-trump="' + n + '">' + L.suitSvg(n) + " " + counts[n] + "</button>";
+          }).join("") +
+        "</div>" +
+      "</div>" +
+      '<div class="call-section">' +
+        '<div class="call-label">2. ' + T("Carta do Parceiro (só se revela quando cair na mesa!)") + "</div>" +
+        '<div class="call-suit-row">' +
+          E.NAIPES.map((n) => {
+            return '<button type="button" class="chip-btn suit-' + n + (UI.callCardSuit === n ? " active" : "") + '" data-call-csuit="' + n + '">' + L.suitSvg(n) + " " + T(E.SUIT_INFO[n].name).slice(0, 3) + "</button>";
+          }).join("") +
+        "</div>" +
+        '<div class="call-rank-grid">' +
+          E.ORDEM.map((r) => {
+            const c = r + UI.callCardSuit;
+            const inH = handSet.has(c);
+            return '<button type="button" class="chip-btn call-rank-btn' + (UI.callCardRank === r ? " active" : "") + (inH ? " in-hand" : "") + '" data-call-rank="' + r + '"' + (inH ? ' title="' + T("Tens esta carta na mão (1 vs 4)") + '"' : "") + ">" + r + (inH ? "•" : "") + "</button>";
+          }).join("") +
+        "</div>" +
+      "</div>" +
+      (isSolo
+        ? '<div class="call-solo-warn">🔥 ' + T("Tens esta carta na mão — vais jogar 1 vs 4 sozinho (prémio a dobrar)!") + "</div>"
+        : "") +
+      '<button type="button" class="btn-primary btn-lg call-confirm-btn" id="btn-confirm-call">' +
+        T("Confirmar: Trunfo ") + trumpInfo.symbol + " · " + T("Parceiro ") + E.formatCardText(chosenCard) +
+      "</button>";
+
+    panel.querySelectorAll("[data-call-trump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        UI.callSuit = btn.dataset.callTrump;
+        UI.callCardSuit = UI.callSuit;
+        // Sugere automaticamente a carta mais forte que falta nesse naipe
+        const bestMissing = E.ORDEM.find((r) => !handSet.has(r + UI.callCardSuit));
+        if (bestMissing) UI.callCardRank = bestMissing;
+        renderCallPartnerPanel(state);
+      });
+    });
+    panel.querySelectorAll("[data-call-csuit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        UI.callCardSuit = btn.dataset.callCsuit;
+        renderCallPartnerPanel(state);
+      });
+    });
+    panel.querySelectorAll("[data-call-rank]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        UI.callCardRank = btn.dataset.callRank;
+        renderCallPartnerPanel(state);
+      });
+    });
+    $("btn-confirm-call").addEventListener("click", () => {
+      sendGuardedAction({ kind: "CALL_PARTNER", suit: UI.callSuit, card: UI.callCardRank + UI.callCardSuit });
     });
   }
 
@@ -1621,9 +1832,15 @@
     if (state.isClassic4 && rel.top && $("trick-slot-top")) {
       slots[rel.top] = $("trick-slot-top");
     }
+    if (state.isItaliana5) {
+      if (rel.topLeft && $("trick-slot-top-left")) slots[rel.topLeft] = $("trick-slot-top-left");
+      if (rel.topRight && $("trick-slot-top-right")) slots[rel.topRight] = $("trick-slot-top-right");
+    }
     for (const key in slots) if (slots[key]) slots[key].innerHTML = "";
     const sideOf = { [rel.left]: "left", [rel.right]: "right", [rel.bottom]: "bottom" };
     if (rel.top) sideOf[rel.top] = "left";
+    if (rel.topLeft) sideOf[rel.topLeft] = "left";
+    if (rel.topRight) sideOf[rel.topRight] = "right";
     const onTable = new Set(state.currentTrick.map((p) => p.card));
 
     const winnerSeat = state.phase === "TRICK_END" && state.lastTrick ? state.lastTrick.winner : null;
@@ -1664,7 +1881,8 @@
 
   function renderMyMeta(state) {
     const is4 = !!state.isClassic4;
-    const validSeats = is4 ? E.JOGADORES_4 : E.JOGADORES;
+    const is5 = !!state.isItaliana5;
+    const validSeats = is5 ? E.JOGADORES_5 : is4 ? E.JOGADORES_4 : E.JOGADORES;
     const me = validSeats.includes(state.viewerSeat) ? state.viewerSeat : "A";
     const isTurn = !state.isSpectator && state.currentTurn === me;
     const dealerHtml = state.dealer === me ? T('<span class="dealer-badge" title="Dealer">D</span>') : "";
@@ -1672,6 +1890,16 @@
     let roleHtml = "";
     if (is4) {
       roleHtml = '<span class="role-tag parceiro">🤝 ' + T("Equipa ") + (E.teamOf4(me) === "AC" ? "1" : "2") + "</span>";
+    } else if (is5 && state.apostador) {
+      if (state.apostador === me) {
+        roleHtml = T('<span class="role-tag apostador">Apostador</span>');
+      } else if (state.iAmSecretPartner && !state.partnerRevealed) {
+        roleHtml = '<span class="role-tag secreto">🤫 ' + T("Parceiro Secreto") + "</span>";
+      } else if (state.partnerRevealed && state.revealedPartner === me) {
+        roleHtml = '<span class="role-tag parceiro">🤝 ' + T("Parceiro") + "</span>";
+      } else {
+        roleHtml = T('<span class="role-tag defensor">Defesa</span>');
+      }
     } else if (state.apostador) {
       roleHtml = state.apostador === me
         ? T('<span class="role-tag apostador">Apostador</span>')
@@ -1682,6 +1910,7 @@
     if (isTurn) {
       const label =
         state.phase === "AUCTION" ? T("Tua vez no leilão") :
+        state.phase === "CALL" ? T("Escolhe trunfo e parceiro") :
         state.phase === "TRUMP" ? T("Escolhe o trunfo") :
         state.phase === "EXCHANGE" ? T("Troca cartas") :
         T("A tua vez de jogar!");
@@ -1877,6 +2106,8 @@
       bar.innerHTML = "⌨️ " + k("A") + "/" + k("D") + " " + T("ou") + " " + k("←") + "/" + k("→") + " " + T("aposta (±5 c/ Shift)") + " · " + k("Espaço") + " " + T("licitar") + " · " + k("P") + " " + T("passar") + " · " + k("K") + " " + T("saltar leilão");
     } else if (state.phase === "AUCTION") {
       bar.innerHTML = "⌨️ " + k("K") + " " + T("passar até ao fim do leilão") + " · " + k("F") + " " + T("folha") + " · " + k("M") + " " + T("som");
+    } else if (state.phase === "CALL" && state.apostador === state.viewerSeat && !state.isSpectator) {
+      bar.innerHTML = "⌨️ " + k("Enter") + "/" + k("Espaço") + " " + T("confirmar trunfo e parceiro") + " · " + k("F") + " " + T("folha");
     } else if (state.phase === "TRUMP" && state.apostador === state.viewerSeat && !state.isSpectator) {
       bar.innerHTML = "⌨️ " + k("A") + "/" + k("D") + " " + T("ou") + " " + k("←") + "/" + k("→") + " " + T("trunfo") + " · " + k("W") + "/" + k("S") + " " + T("subir escalão") + " · " + k("Espaço") + " " + T("confirmar");
     } else if (state.phase === "EXCHANGE" && state.apostador === state.viewerSeat && !state.isSpectator) {
@@ -1995,7 +2226,14 @@
       return;
     }
 
-    // 2. ESCOLHA DE TRUNFO (+ SUBIR ESCALÃO)
+    // 2. ESCOLHA DE TRUNFO (+ PARCEIRO NA ITALIANA)
+    if (state.phase === "CALL" && state.apostador === state.viewerSeat) {
+      if (isSpace || isEnter) {
+        const b = $("btn-confirm-call");
+        if (b) { e.preventDefault(); b.click(); }
+      }
+      return;
+    }
     if (state.phase === "TRUMP" && state.apostador === state.viewerSeat) {
       const btns = Array.from($("panel-trump").querySelectorAll(".trump-btn"));
       if (!btns.length) return;
@@ -2183,6 +2421,30 @@
 
   function renderSheet(state) {
     const rounds = state.roundHistory || [];
+    if (state.isItaliana5) {
+      const head =
+        "<tr><th>#</th><th>" + T("Aposta") + "</th>" +
+        E.JOGADORES_5.map((s) => "<th>" + styledSeat(state, s, { text: shortName(state, s).slice(0, 6), compact: true }) + "</th>").join("") +
+        "</tr>";
+      const rows = rounds.map((r) => {
+        const trump = r.trunfo ? E.SUIT_INFO[r.trunfo] : null;
+        return (
+          "<tr><td>" + r.ronda + '</td><td class="sheet-bid"><strong>' +
+            styledSeat(state, r.apostador, { text: shortName(state, r.apostador).slice(0, 7), compact: true }) +
+            " " + r.aposta + (trump ? " " + trump.symbol : "") + "</strong>" +
+            '<small class="' + (r.ganhou ? "win" : "lose") + '">' + (r.partnerCard ? E.formatCardText(r.partnerCard) + " · " : "") + r.attackPoints + " pts</small></td>" +
+            E.JOGADORES_5.map((s) => {
+              const d = r.deltas ? (r.deltas[s] || 0) : 0;
+              return "<td" + (d > 0 ? ' class="gained"' : "") + ">" + (r.depois ? r.depois[s] : 0) + (d > 0 ? "<small>+" + d + "</small>" : "") + "</td>";
+            }).join("") +
+          "</tr>"
+        );
+      }).join("");
+      $("sheet-body").innerHTML = rounds.length
+        ? '<table class="sheet-table"><thead>' + head + "</thead><tbody>" + rows + "</tbody></table>"
+        : T('<p class="pane-intro">Ainda não terminou nenhuma ronda. Aqui vais ver as apostas, parceiros e pontos dos 5 jogadores.</p>');
+      return;
+    }
     if (state.isClassic4) {
       const me = E.JOGADORES_4.includes(state.viewerSeat) ? state.viewerSeat : "A";
       const myTeam = E.teamOf4(me);
@@ -2391,7 +2653,7 @@
   function syncRematchReadyUI(state) {
     const box = $("rematch-ready-box");
     if (!box || !state || state.phase !== "MATCH_END" || state.mode === "LOCAL") return;
-    const seatList = state.isClassic4 ? E.JOGADORES_4 : E.JOGADORES;
+    const seatList = state.isItaliana5 ? E.JOGADORES_5 : state.isClassic4 ? E.JOGADORES_4 : E.JOGADORES;
     const readyMap = state.rematchReady || {};
     const humans = seatList.filter((s) => state.seats[s] && !state.seats[s].isBot && state.seats[s].connected);
     const readyCount = humans.filter((s) => !!readyMap[s]).length;
@@ -2559,7 +2821,134 @@
     if (homeBtn) homeBtn.addEventListener("click", leaveToHome);
   }
 
+  function renderItaliana5ResolutionModal(state) {
+    const modal = $("modal-round-end");
+    const box = $("round-end-content");
+    const res = state.resolution;
+    if (!res) return;
+
+    const key = state.roundNumber + "-" + state.phase;
+    const alreadyRendered = UI.lastResolutionKey === key && !modal.classList.contains("hidden");
+    if (alreadyRendered) {
+      syncRematchReadyUI(state);
+      return;
+    }
+    UI.lastResolutionKey = key;
+    clearPackTimers();
+
+    const isMatchEnd = state.phase === "MATCH_END";
+    const me = E.JOGADORES_5.includes(state.viewerSeat) ? state.viewerSeat : "A";
+    const myDelta = res.deltas ? (res.deltas[me] || 0) : 0;
+    const iWonRound = myDelta > 0;
+    const iWonMatch = (state.winners || []).includes(me);
+
+    box.className = "modal-card resolution-modal reveal-done" + (isMatchEnd ? " is-match-end" : "") + (iWonRound || (isMatchEnd && iWonMatch) ? " theme-lucky" : " theme-unlucky");
+
+    const plainName = (seat) => {
+      const name = seatName(state, seat);
+      return state.seats[seat] && state.seats[seat].isBot ? name.replace(/ \([^)]*\)$/, "") : name;
+    };
+    const styledPlain = (seat) => styledSeat(state, seat, { text: plainName(seat), compact: true });
+
+    const duoHtml = res.solo
+      ? styledPlain(res.apostador) + " (🔥 1 vs 4)"
+      : styledPlain(res.apostador) + " &amp; " + styledPlain(res.partner);
+
+    let headline = res.ganhou
+      ? (res.solo ? "🔥 " + T("VITÓRIA A SOLO (1 vs 4)!") : "🎭 " + T("A DUPLA CUMPRIU A APOSTA!"))
+      : "🛡️ " + T("A DEFESA (3J) TRAVOU A APOSTA!");
+    if (isMatchEnd) {
+      const wNames = (state.winners || []).map((s) => plainName(s)).join(" & ");
+      headline = "🏆 " + wNames + T(" venceu a Sueca Italiana!");
+    }
+
+    const canAdvance = state.mode === "LOCAL" || state.mode === "ONLINE_HOST";
+    const talkHtml = T('<button type="button" class="btn-ghost" id="btn-res-talk">Mandar uma fala</button>');
+    const readyBoxHtml = isMatchEnd && state.mode !== "LOCAL" ? '<div class="rematch-ready-box" id="rematch-ready-box"></div>' : "";
+    const postGameChatHtml = isMatchEnd && state.mode !== "LOCAL"
+      ? '<div class="postgame-chat" id="postgame-chat">' +
+          '<div class="postgame-chat-head"><span>💬 ' + T("Chat Pós-Jogo") + '</span><small>' + T("Combinem se jogam outra!") + "</small></div>" +
+          '<ul id="postgame-chat-log" class="chat-log postgame-chat-log" aria-live="polite"></ul>' +
+          '<div class="postgame-quick-row">' +
+            '<button type="button" class="chip-btn postgame-quick-btn" data-quick-chat="' + T("Bora outra! 🔥") + '">' + T("🔥 Bora outra!") + "</button>" +
+            '<button type="button" class="chip-btn postgame-quick-btn" data-quick-chat="' + T("Só mais uma!") + '">' + T("✋ Só mais uma") + "</button>" +
+            '<button type="button" class="chip-btn postgame-quick-btn" data-quick-chat="' + T("Tenho de ir, bom jogo! 👋") + '">' + T("👋 Tenho de ir") + "</button>" +
+          "</div>" +
+          '<form id="postgame-chat-form" class="chat-form">' +
+            '<input id="postgame-chat-input" type="text" maxlength="200" autocomplete="off" placeholder="' + T("Escreve uma mensagem") + '" aria-label="' + T("Mensagem") + '" />' +
+            '<button id="postgame-chat-send" class="btn-primary" type="submit">' + T("Enviar") + "</button>" +
+          "</form>" +
+        "</div>"
+      : "";
+
+    const actionsHtml = isMatchEnd
+      ? '<div class="res-actions">' +
+          (canAdvance ? '<button type="button" class="btn-primary btn-lg" id="btn-rematch">' + T("Jogar Nova Partida") + "</button>" : T('<p class="pane-intro">A aguardar nova partida do anfitrião...</p>')) +
+          T('<button type="button" class="btn-ghost" id="btn-res-home">Voltar ao Menu</button>') +
+          talkHtml +
+        "</div>"
+      : '<div class="res-actions">' +
+          (canAdvance ? T('<button type="button" class="btn-primary btn-lg" id="btn-next-round">Próxima Ronda →</button>') : T('<p class="pane-intro">A aguardar que o anfitrião inicie a próxima ronda...</p>')) +
+          talkHtml +
+        "</div>";
+
+    const scoresGridHtml =
+      '<div class="res-scores-grid five-cols">' +
+        E.JOGADORES_5.map((s) => {
+          const d = res.deltas ? (res.deltas[s] || 0) : 0;
+          const tag = s === res.apostador ? "🔨" : s === res.partner ? "🤝" : "🛡️";
+          return (
+            '<div class="res-score-box' + (d > 0 ? " gained" : "") + '">' +
+              '<div class="rs-name">' + tag + " " + styledPlain(s) + "</div>" +
+              '<div class="rs-pts">' + res.scoresAfter[s] + "</div>" +
+              '<div class="rs-delta">' + (d > 0 ? "+" + d + " pt" + (d > 1 ? "s" : "") : "—") + "</div>" +
+            "</div>"
+          );
+        }).join("") +
+      "</div>";
+
+    box.innerHTML =
+      '<div class="pack-topbar">' +
+        "<span></span>" +
+        '<span class="res-badge ' + (res.ganhou ? "lucky" : "unlucky") + '">🎭 ' + T("Sueca Italiana") + " · " + E.formatCardText(res.partnerCard) + "</span>" +
+        "<span></span>" +
+      "</div>" +
+      '<div class="res-reveal-details">' +
+        '<h3 class="res-title ' + (isMatchEnd ? "champion" : res.ganhou ? "win" : "lose") + '">' + escapeHtml(headline) + "</h3>" +
+        '<p class="res-sub">' + duoHtml + " · " + T("Fizeram") + " <strong>" + res.attackPoints + "</strong> / " + res.aposta + " pts (" + T("Defesa:") + " " + res.defensePoints + ")</p>" +
+        scoresGridHtml +
+        readyBoxHtml +
+        actionsHtml +
+        postGameChatHtml +
+      "</div>";
+
+    modal.classList.remove("hidden");
+    if (readyBoxHtml) syncRematchReadyUI(state);
+    if (postGameChatHtml && global.SuecaChat && global.SuecaChat.mountPostGame) {
+      global.SuecaChat.mountPostGame(state);
+    }
+    SFX.verdict(iWonRound, res.solo && res.ganhou, !iWonRound);
+    if (isMatchEnd) UI.packTimers.push(setTimeout(() => SFX.matchEnd(iWonMatch), 900));
+    global.SuecaConta.announce();
+
+    const nextBtn = $("btn-next-round");
+    if (nextBtn) nextBtn.addEventListener("click", () => UI.session.sendAction({ kind: "NEXT_ROUND" }));
+    const rematchBtn = $("btn-rematch");
+    if (rematchBtn) {
+      rematchBtn.addEventListener("click", () => {
+        UI.lastResolutionKey = null;
+        UI.session.sendAction({ kind: "REMATCH" });
+      });
+    }
+    const homeBtn = $("btn-res-home");
+    if (homeBtn) homeBtn.addEventListener("click", leaveToHome);
+  }
+
   function renderResolutionModal(state) {
+    if (state.isItaliana5) {
+      renderItaliana5ResolutionModal(state);
+      return;
+    }
     if (state.isClassic4) {
       renderClassic4ResolutionModal(state);
       return;
@@ -3257,7 +3646,7 @@
     openRoom: () => {
       const s = UI.state;
       if (!s || s.phase !== "LOBBY" || s.mode !== "ONLINE_HOST") return "";
-      const list = s.isClassic4 ? E.JOGADORES_4 : E.JOGADORES;
+      const list = s.isItaliana5 ? E.JOGADORES_5 : s.isClassic4 ? E.JOGADORES_4 : E.JOGADORES;
       return list.some((seat) => s.seats[seat] && !s.seats[seat].isBot && !s.seats[seat].connected) ? s.roomCode : "";
     },
     /** Aceitar um convite: um treino a meio fica guardado para continuar depois. */

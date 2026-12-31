@@ -20,8 +20,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=40" />
-  <link rel="stylesheet" href="css/pixel.css?v=40" />
+  <link rel="stylesheet" href="css/styles.css?v=41" />
+  <link rel="stylesheet" href="css/pixel.css?v=41" />
 </head>
 <body>
   <div id="app">
@@ -38,7 +38,7 @@
         <header class="home-header">
           <div class="home-logo" data-px="nugget"></div>
           <h1>Sueca Nuggers</h1>
-          <p class="subtitle">Sueca Nuggers (3J) · Sueca Clássica (4J · 2v2)</p>
+          <p class="subtitle">Nuggers (3J) · Clássica (4J · 2v2) · Italiana (5J · 2v3)</p>
           <div class="home-header-actions">
             <button id="btn-home-customize" class="btn-ghost" type="button">Personalizar</button>
             <button id="btn-home-puzzles" class="btn-ghost" type="button">Puzzles</button>
@@ -77,8 +77,9 @@
         <!-- TAB 1: PRACTICE MODE -->
         <div id="tab-practice" class="card-panel tab-pane active">
           <div class="mode-switch-row" role="group" aria-label="Modo de jogo">
-            <button type="button" class="mode-switch-btn active" data-gamemode-practice="3p">🍗 Sueca Nuggers (3J)</button>
-            <button type="button" class="mode-switch-btn" data-gamemode-practice="4p">🤝 Sueca Clássica (4J · 2v2)</button>
+            <button type="button" class="mode-switch-btn active" data-gamemode-practice="3p">🍗 Nuggers<small>3J · Leilão</small></button>
+            <button type="button" class="mode-switch-btn" data-gamemode-practice="4p">🤝 Clássica<small>4J · 2v2</small></button>
+            <button type="button" class="mode-switch-btn" data-gamemode-practice="5p">🎭 Italiana<small>5J · 2v3</small></button>
           </div>
           <p class="pane-intro" id="practice-mode-intro">Treina sozinho contra bots, no telemóvel ou no PC, até sem internet.</p>
 
@@ -182,8 +183,9 @@
         <!-- TAB 2: CRIAR MESA ONLINE -->
         <div id="tab-create" class="card-panel tab-pane">
           <div class="mode-switch-row" role="group" aria-label="Modo de jogo online">
-            <button type="button" class="mode-switch-btn active" data-gamemode-online="3p">🍗 Sueca Nuggers (3J)</button>
-            <button type="button" class="mode-switch-btn" data-gamemode-online="4p">🤝 Sueca Clássica (4J · 2v2)</button>
+            <button type="button" class="mode-switch-btn active" data-gamemode-online="3p">🍗 Nuggers<small>3J · Leilão</small></button>
+            <button type="button" class="mode-switch-btn" data-gamemode-online="4p">🤝 Clássica<small>4J · 2v2</small></button>
+            <button type="button" class="mode-switch-btn" data-gamemode-online="5p">🎭 Italiana<small>5J · 2v3</small></button>
           </div>
           <p class="pane-intro" id="online-mode-intro">Cria uma sala online e envia o link no WhatsApp. Podem jogar <strong>3 amigos</strong> ou <strong>2 amigos + 1 bot</strong>!</p>
 
@@ -359,10 +361,12 @@
 
       <!-- Mesa de feltro -->
       <main class="felt-table">
-        <!-- Linha de adversários (3J: Esquerda + Direita | 4J: Esquerda + Parceiro à frente + Direita) -->
+        <!-- Linha de adversários (3J: 2 · 4J: 3 · 5J: 4) -->
         <div class="opponents-row" id="opponents-row">
           <div id="opp-left" class="opponent-card"></div>
+          <div id="opp-top-left" class="opponent-card hidden"></div>
           <div id="opp-top" class="opponent-card hidden"></div>
+          <div id="opp-top-right" class="opponent-card hidden"></div>
           <div id="opp-right" class="opponent-card"></div>
         </div>
 
@@ -397,10 +401,12 @@
           <!-- Painel de Troca com o Monte -->
           <div id="panel-exchange" class="center-panel hidden"></div>
 
-          <!-- Arena das cartas da Vaza (3 ou 4 lugares) -->
+          <!-- Arena das cartas da Vaza (3, 4 ou 5 lugares) -->
           <div id="panel-trick" class="trick-arena hidden">
             <div class="trick-slot slot-left" id="trick-slot-left"></div>
+            <div class="trick-slot slot-top-left hidden" id="trick-slot-top-left"></div>
             <div class="trick-slot slot-top hidden" id="trick-slot-top"></div>
+            <div class="trick-slot slot-top-right hidden" id="trick-slot-top-right"></div>
             <div class="trick-slot slot-right" id="trick-slot-right"></div>
             <div class="trick-slot slot-bottom" id="trick-slot-bottom"></div>
             <div id="trick-banner" class="trick-banner hidden"></div>
@@ -649,6 +655,8 @@
           <p>Se o resultado final for <strong>≥ B</strong>, o apostador ganha o prémio sozinho (ficar em cheio na aposta por causa da carta não dá o ponto extra). Se falhar, <strong>ambos os defensores</strong> ganham o prémio! Sob a regra <strong>Maior</strong>, quando alguém chega à meta, vence isoladamente quem tiver o maior total.</p>
           <h4>5. Sueca Clássica (4 Jogadores · 2 vs 2)</h4>
           <p>Também podes jogar a <strong>Sueca Portuguesa tradicional</strong> (2 equipas cruzadas: tu + parceiro à frente contra os 2 rivais). Todas as 40 cartas são distribuídas (10 cada), a última carta do dealer vira para definir o <strong>trunfo</strong> e jogam-se 10 vazas: <strong>61–90 pts</strong> = 1 jogo, <strong>91–119 pts</strong> = 2 jogos (<strong>Risca!</strong>), <strong>120 pts</strong> = 4 jogos (<strong>Bandeira!</strong>) e <strong>60–60</strong> = empate. Vence a primeira equipa a chegar aos <strong>4 jogos</strong> (2 no modo rápido)!</p>
+          <h4>6. Sueca Italiana (5 Jogadores · 2 vs 3 · Parceiro Secreto)</h4>
+          <p><strong>5 jogadores · 8 cartas cada (40 cartas, 8 vazas).</strong> O leilão começa em <strong>60 pontos</strong> (passar elimina dessa ronda). Quem ganha escolhe o <strong>trunfo</strong> e anuncia uma <strong>carta parceira</strong> (ex.: Ás de Espadas). Quem tiver essa carta na mão é o <strong>Parceiro Secreto</strong> — ninguém sabe quem é até a carta cair na mesa! Se a dupla atingir a aposta, o Apostador ganha <strong>+2×</strong> e o Parceiro <strong>+1×</strong>; se falharem, cada um dos 3 Defensores ganha <strong>+1×</strong> (multiplicador sobe em 75, 90 e 105). Chamar uma carta da própria mão é jogar <strong>1 vs 4 sozinho</strong>!</p>
         </div>
         <div id="rules-pane-arcade" class="rules-body hidden"></div>
       </div>
@@ -659,30 +667,30 @@
   <script src="js/models-data.js?v=38"></script>
   <!-- Ao publicar alterações, aumenta o ?v= de todos os ficheiros para ninguém ficar com a versão antiga em cache -->
   <!-- Motor, Bots, Revisão, Rede (MQTT/WSS nativo, 0 dependências externas) e Interface -->
-  <script src="js/i18n.js?v=40"></script>
-  <script src="js/engine.js?v=38"></script>
-  <script src="js/bots.js?v=38"></script>
-  <script src="js/review.js?v=38"></script>
-  <script src="js/net.js?v=38"></script>
-  <script src="js/brawl-art.js?v=38"></script>
-  <script src="js/look.js?v=38"></script>
-  <script src="js/audio.js?v=38"></script>
-  <script src="js/ui.js?v=40"></script>
-  <script src="js/puzzles.js?v=38"></script>
-  <script src="js/chat.js?v=38"></script>
-  <script src="js/customize.js?v=38"></script>
-  <script src="js/falas.js?v=38"></script>
-  <script src="js/conquistas.js?v=38"></script>
-  <script src="js/amigos.js?v=38"></script>
-  <script src="js/cloud.js?v=38"></script>
-  <script src="js/conta.js?v=38"></script>
-  <script src="js/passe.js?v=38"></script>
-  <script src="js/ranking.js?v=38"></script>
-  <script src="js/perfil.js?v=38"></script>
+  <script src="js/i18n.js?v=41"></script>
+  <script src="js/engine.js?v=41"></script>
+  <script src="js/bots.js?v=41"></script>
+  <script src="js/review.js?v=41"></script>
+  <script src="js/net.js?v=41"></script>
+  <script src="js/brawl-art.js?v=41"></script>
+  <script src="js/look.js?v=41"></script>
+  <script src="js/audio.js?v=41"></script>
+  <script src="js/ui.js?v=41"></script>
+  <script src="js/puzzles.js?v=41"></script>
+  <script src="js/chat.js?v=41"></script>
+  <script src="js/customize.js?v=41"></script>
+  <script src="js/falas.js?v=41"></script>
+  <script src="js/conquistas.js?v=41"></script>
+  <script src="js/amigos.js?v=41"></script>
+  <script src="js/cloud.js?v=41"></script>
+  <script src="js/conta.js?v=41"></script>
+  <script src="js/passe.js?v=41"></script>
+  <script src="js/ranking.js?v=41"></script>
+  <script src="js/perfil.js?v=41"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("./sw.js?v=40").catch(function () {});
+        navigator.serviceWorker.register("./sw.js?v=41").catch(function () {});
       });
     }
   </script>
