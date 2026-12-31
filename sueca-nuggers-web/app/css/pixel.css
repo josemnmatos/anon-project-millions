@@ -2063,13 +2063,41 @@ body.quake #app { animation: quake 0.4s steps(8); }
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 .mode-switch-btn {
-  padding: 9px 10px;
-  font-size: 0.9rem;
+  --b1: #3a4466;
+  --b2: #222840;
+  appearance: none;
+  border: none;
+  border-radius: 0;
+  background: var(--b1);
+  color: #e4e9f7;
+  font-family: inherit;
+  font-size: 0.96rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 10px 10px;
   text-align: center;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--b2);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  transition: none;
+}
+.mode-switch-btn:hover {
+  filter: brightness(1.14);
+  color: #fff;
+}
+.mode-switch-btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--b2);
+}
+.mode-switch-btn.active {
+  --b1: #e2701c;
+  --b2: #97400f;
+  background: var(--b1);
+  color: #fff;
+  box-shadow: 0 4px 0 var(--b2), inset 0 0 0 2px rgba(255, 228, 128, 0.55);
 }
 .mode-switch-btn small {
   display: block;
