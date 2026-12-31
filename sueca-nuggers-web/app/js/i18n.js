@@ -1054,7 +1054,27 @@
     "Agressividade": "Aggression",
     "Salvo:": "Saved:",
     "Tramado:": "Betrayed:",
-    "Salvo pela Lucky:": "Saved by Lucky:"
+    "Salvo pela Lucky:": "Saved by Lucky:",
+    "continuar / saltar": "continue / skip",
+    "folha": "score sheet",
+    "som": "sound",
+    "ou": "or",
+    "aposta (±5 c/ Shift)": "bid (±5 w/ Shift)",
+    "licitar": "bid",
+    "passar": "pass",
+    "saltar leilão": "skip auction",
+    "passar até ao fim do leilão": "pass for rest of auction",
+    "trunfo": "trump",
+    "subir escalão": "raise tier",
+    "confirmar": "confirm",
+    "navegar": "navigate",
+    "marcar": "select",
+    "confirmar troca": "confirm swap",
+    "marcar (2)": "select (2)",
+    "escolher carta": "pick card",
+    "jogar": "play",
+    "última vaza": "last trick",
+    "falas": "phrases"
   };
 
   // Erros do motor que levam nomes ou números pelo meio

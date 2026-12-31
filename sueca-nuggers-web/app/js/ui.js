@@ -31,6 +31,10 @@
     autoPlayKey: "",
     practiceMode: "3p",
     onlineMode: "3p",
+    kbActive: false,
+    kbCardIdx: 0,
+    kbTrumpIdx: 0,
+    stepAuctionBid: null,
   };
 
   const RANK_NAME = { A: T("Ás"), K: T("Rei"), J: T("Valete"), Q: T("Dama") };
@@ -676,20 +680,13 @@
       if (e.target.closest("button")) SFX.click();
     });
 
-    // Teclado: Enter/Espaço joga a carta focada, Esc fecha janelas de consulta
-    $("my-hand").addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      const el = e.target.closest(".pcard.playable");
-      if (!el) return;
-      e.preventDefault();
-      const card = el.dataset.card;
-      el.click();
-      const again = $("my-hand").querySelector('.pcard.playable[data-card="' + card + '"]');
-      if (again) again.focus();
-    });
+    // Controlos completos por teclado (Setas / WASD / Espaço / Enter / Atalhos)
     document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      for (const id of ["modal-rules", "modal-last-trick", "modal-sheet"]) $(id).classList.add("hidden");
+      if (e.key === "Escape") {
+        for (const id of ["modal-rules", "modal-last-trick", "modal-sheet"]) $(id).classList.add("hidden");
+        return;
+      }
+      handleTableKeydown(e);
     });
 
     const openRulesModal = (tabName) => {
@@ -1173,9 +1170,11 @@
     else if (state.phase === "EXCHANGE") renderExchangePanel(state);
     else if (isTrickPhase) renderTrickArena(state, rel);
 
-    // 6. Minha zona e mão
+    // 6. Minha zona, mão e barra de atalhos de teclado
     renderMyMeta(state);
     renderMyHand(state);
+    renderKbHint(state);
+    syncKbSelection();
 
     // 7. Chat da mesa (online) e Modal de fim de ronda / partida
     if (global.SuecaChat) global.SuecaChat.render(state);
@@ -1438,6 +1437,11 @@
       $("bid-slider").value = clamped;
       $("btn-auction-bid").textContent = T("Licitar ") + clamped;
     };
+    UI.stepAuctionBid = (delta) => {
+      if (!UI.state || UI.state.phase !== "AUCTION" || UI.state.currentTurn !== UI.state.viewerSeat) return;
+      syncDraft(UI.draftBid + delta);
+      SFX.select(delta > 0);
+    };
 
     $("btn-bid-minus").addEventListener("click", () => syncDraft(UI.draftBid - 1));
     $("btn-bid-plus").addEventListener("click", () => syncDraft(UI.draftBid + 1));
@@ -1529,6 +1533,7 @@
         sendGuardedAction(action);
       });
     });
+    syncKbSelection();
   }
 
   // --- Painel de Passe à Direita (Modo Arcade) ---
@@ -1830,6 +1835,266 @@
       };
       el.addEventListener("click", handler);
     });
+    syncKbSelection();
+  }
+
+  // --- Controlos Keyboard-Only (Setas + WASD + Espaço/Enter + Atalhos) ---
+
+  function syncKbSelection() {
+    document.querySelectorAll(".kb-selected").forEach((el) => el.classList.remove("kb-selected"));
+    if (!UI.kbActive || !UI.state) return;
+    const state = UI.state;
+    const isMyTurn = !state.isSpectator && (
+      (state.phase === "PLAY" && state.currentTurn === state.viewerSeat) ||
+      (state.phase === "EXCHANGE" && state.apostador === state.viewerSeat) ||
+      (state.phase === "PASS" && !state.myPassDone)
+    );
+    if (isMyTurn) {
+      const cards = Array.from($("my-hand").querySelectorAll(".pcard.playable"));
+      if (cards.length > 0) {
+        UI.kbCardIdx = ((UI.kbCardIdx % cards.length) + cards.length) % cards.length;
+        cards[UI.kbCardIdx].classList.add("kb-selected");
+      }
+      return;
+    }
+    if (state.phase === "TRUMP" && state.apostador === state.viewerSeat && !state.isSpectator) {
+      const btns = Array.from($("panel-trump").querySelectorAll(".trump-btn"));
+      if (btns.length > 0) {
+        UI.kbTrumpIdx = ((UI.kbTrumpIdx % btns.length) + btns.length) % btns.length;
+        btns[UI.kbTrumpIdx].classList.add("kb-selected");
+      }
+    }
+  }
+
+  function renderKbHint(state) {
+    const bar = $("kb-hint-bar");
+    if (!bar || !state) return;
+    const k = (x) => "<kbd>" + x + "</kbd>";
+    const isMine = !state.isSpectator && state.currentTurn === state.viewerSeat;
+    if (state.phase === "ROUND_END" || state.phase === "MATCH_END") {
+      bar.innerHTML = "⌨️ " + k("Espaço") + "/" + k("Enter") + " " + T("continuar / saltar") + " · " + k("F") + " " + T("folha") + " · " + k("M") + " " + T("som");
+    } else if (state.phase === "AUCTION" && isMine && !(state.auctionSkipped && state.auctionSkipped[state.viewerSeat])) {
+      bar.innerHTML = "⌨️ " + k("A") + "/" + k("D") + " " + T("ou") + " " + k("←") + "/" + k("→") + " " + T("aposta (±5 c/ Shift)") + " · " + k("Espaço") + " " + T("licitar") + " · " + k("P") + " " + T("passar") + " · " + k("K") + " " + T("saltar leilão");
+    } else if (state.phase === "AUCTION") {
+      bar.innerHTML = "⌨️ " + k("K") + " " + T("passar até ao fim do leilão") + " · " + k("F") + " " + T("folha") + " · " + k("M") + " " + T("som");
+    } else if (state.phase === "TRUMP" && state.apostador === state.viewerSeat && !state.isSpectator) {
+      bar.innerHTML = "⌨️ " + k("A") + "/" + k("D") + " " + T("ou") + " " + k("←") + "/" + k("→") + " " + T("trunfo") + " · " + k("W") + "/" + k("S") + " " + T("subir escalão") + " · " + k("Espaço") + " " + T("confirmar");
+    } else if (state.phase === "EXCHANGE" && state.apostador === state.viewerSeat && !state.isSpectator) {
+      bar.innerHTML = "⌨️ " + k("A") + "/" + k("D") + " " + T("ou") + " " + k("←") + "/" + k("→") + " " + T("navegar") + " · " + k("Espaço") + " " + T("marcar") + " · " + k("Enter") + " " + T("confirmar troca");
+    } else if (state.phase === "PASS" && !state.isSpectator && !state.myPassDone) {
+      bar.innerHTML = "⌨️ " + k("A") + "/" + k("D") + " " + T("ou") + " " + k("←") + "/" + k("→") + " " + T("navegar") + " · " + k("Espaço") + " " + T("marcar (2)") + " · " + k("Enter") + " " + T("passar");
+    } else if (state.phase === "PLAY" && isMine) {
+      bar.innerHTML = "⌨️ " + k("A") + "/" + k("D") + " " + T("ou") + " " + k("←") + "/" + k("→") + " " + T("escolher carta") + " · " + k("Espaço") + "/" + k("Enter") + " " + T("jogar") + " · " + k("L") + " " + T("última vaza") + " · " + k("F") + " " + T("folha");
+    } else {
+      bar.innerHTML = "⌨️ " + k("L") + " " + T("última vaza") + " · " + k("F") + " " + T("folha") + " · " + k("C") + " chat · " + k("M") + " " + T("som") + " · " + k("1–8") + " " + T("falas");
+    }
+  }
+
+  function handleTableKeydown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target && e.target.isContentEditable)) return;
+    if (!$("screen-table").classList.contains("active") || !UI.state) return;
+
+    const code = e.code;
+    const key = e.key;
+
+    // Se algum modal de menu/chat estiver aberto, só tratamos toggles L / F
+    const blocking = [
+      "modal-customize", "modal-falas", "modal-conta", "modal-perfil",
+      "modal-passe", "modal-ranking", "modal-puzzles", "modal-review",
+      "modal-rules", "modal-table-chat",
+    ];
+    for (const id of blocking) {
+      if ($(id) && !$(id).classList.contains("hidden")) return;
+    }
+
+    // Atalhos rápidos da mesa: L (última vaza), F (folha de jogo), M (som), C (chat online)
+    if (code === "KeyL") {
+      const m = $("modal-last-trick");
+      if (m && !m.classList.contains("hidden")) {
+        m.classList.add("hidden");
+        e.preventDefault();
+      } else if ($("btn-last-trick") && !$("btn-last-trick").classList.contains("hidden")) {
+        openLastTrickModal();
+        e.preventDefault();
+      }
+      return;
+    }
+    if (code === "KeyF") {
+      const m = $("modal-sheet");
+      if (m && !m.classList.contains("hidden")) m.classList.add("hidden");
+      else openSheetModal();
+      e.preventDefault();
+      return;
+    }
+    if (code === "KeyM") {
+      setMuted(!UI.sfxMuted);
+      renderSoundButton();
+      showToast(UI.sfxMuted ? "🔇 " + T("Sem som") : "🔊 " + T("Som ligado"));
+      e.preventDefault();
+      return;
+    }
+    if (code === "KeyC" && $("btn-table-chat") && !$("btn-table-chat").classList.contains("hidden")) {
+      $("btn-table-chat").click();
+      e.preventDefault();
+      return;
+    }
+
+    // Se Folha ou Última Vaza estiverem abertas, não interagir com a mesa por trás
+    if (!$("modal-sheet").classList.contains("hidden") || !$("modal-last-trick").classList.contains("hidden")) return;
+
+    // Modal de fim de ronda / partida: Espaço ou Enter salta animação ou avança!
+    const roundModal = $("modal-round-end");
+    if (roundModal && !roundModal.classList.contains("hidden")) {
+      if (key === " " || key === "Enter") {
+        e.preventDefault();
+        const skip = $("btn-pack-skip");
+        if (skip && skip.style.visibility !== "hidden") {
+          skip.click();
+          return;
+        }
+        const btn = $("btn-next-round") || $("btn-rematch") || $("btn-rematch-ready");
+        if (btn && !btn.disabled) btn.click();
+      }
+      return;
+    }
+
+    const state = UI.state;
+    if (state.isSpectator) return;
+
+    const isLeft  = key === "ArrowLeft"  || code === "KeyA";
+    const isRight = key === "ArrowRight" || code === "KeyD";
+    const isUp    = key === "ArrowUp"    || code === "KeyW";
+    const isDown  = key === "ArrowDown"  || code === "KeyS";
+    const isSpace = key === " ";
+    const isEnter = key === "Enter";
+
+    // 1. LEILÃO
+    if (state.phase === "AUCTION") {
+      if (code === "KeyK") {
+        const b = $("btn-auction-pass-all") || $("btn-auction-cancel-skip");
+        if (b) { e.preventDefault(); b.click(); }
+        return;
+      }
+      if (state.currentTurn !== state.viewerSeat || (state.auctionSkipped && state.auctionSkipped[state.viewerSeat])) return;
+      const step = e.shiftKey ? 5 : 1;
+      if (isLeft || isDown) {
+        e.preventDefault();
+        if (UI.stepAuctionBid) UI.stepAuctionBid(-step);
+      } else if (isRight || isUp) {
+        e.preventDefault();
+        if (UI.stepAuctionBid) UI.stepAuctionBid(step);
+      } else if (isSpace || isEnter) {
+        const b = $("btn-auction-bid");
+        if (b) { e.preventDefault(); b.click(); }
+      } else if (code === "KeyP" || code === "KeyX" || key === "Backspace") {
+        const b = $("btn-auction-pass");
+        if (b) { e.preventDefault(); b.click(); }
+      }
+      return;
+    }
+
+    // 2. ESCOLHA DE TRUNFO (+ SUBIR ESCALÃO)
+    if (state.phase === "TRUMP" && state.apostador === state.viewerSeat) {
+      const btns = Array.from($("panel-trump").querySelectorAll(".trump-btn"));
+      if (!btns.length) return;
+      if (isLeft || isRight) {
+        e.preventDefault();
+        if (!UI.kbActive) {
+          UI.kbActive = true;
+          UI.kbTrumpIdx = 0;
+        } else {
+          UI.kbTrumpIdx = (UI.kbTrumpIdx + (isRight ? 1 : -1) + btns.length) % btns.length;
+        }
+        syncKbSelection();
+        SFX.select(true);
+      } else if (isUp) {
+        const up = $("btn-raise-up");
+        if (up && !up.disabled) { e.preventDefault(); up.click(); }
+      } else if (isDown) {
+        const dn = $("btn-raise-down");
+        if (dn && !dn.disabled) { e.preventDefault(); dn.click(); }
+      } else if (isSpace || isEnter) {
+        e.preventDefault();
+        if (!UI.kbActive) {
+          UI.kbActive = true;
+          UI.kbTrumpIdx = 0;
+          syncKbSelection();
+          SFX.select(true);
+          return;
+        }
+        const pick = btns[UI.kbTrumpIdx];
+        if (pick) pick.click();
+      }
+      return;
+    }
+
+    // 3. TROCA COM O MONTE & PASSE À DIREITA
+    if ((state.phase === "EXCHANGE" && state.apostador === state.viewerSeat) || (state.phase === "PASS" && !state.myPassDone)) {
+      const cards = Array.from($("my-hand").querySelectorAll(".pcard.playable"));
+      if (!cards.length) return;
+      if (isLeft || isRight) {
+        e.preventDefault();
+        if (!UI.kbActive) {
+          UI.kbActive = true;
+          UI.kbCardIdx = 0;
+        } else {
+          UI.kbCardIdx = (UI.kbCardIdx + (isRight ? 1 : -1) + cards.length) % cards.length;
+        }
+        syncKbSelection();
+        SFX.select(true);
+      } else if (isSpace || isUp || isDown) {
+        e.preventDefault();
+        if (!UI.kbActive) {
+          UI.kbActive = true;
+          UI.kbCardIdx = 0;
+          syncKbSelection();
+        }
+        const c = cards[UI.kbCardIdx];
+        if (c) c.click();
+      } else if (isEnter) {
+        e.preventDefault();
+        if (state.phase === "EXCHANGE") {
+          const btn = UI.selectedDiscards.size > 0 ? $("btn-confirm-exchange") : $("btn-go-hand");
+          if (btn && !btn.disabled) btn.click();
+        } else {
+          const btn = $("btn-confirm-pass");
+          if (btn && !btn.disabled) btn.click();
+        }
+      }
+      return;
+    }
+
+    // 4. JOGAR CARTA (3J e 4J 2v2)
+    if (state.phase === "PLAY" && state.currentTurn === state.viewerSeat) {
+      const cards = Array.from($("my-hand").querySelectorAll(".pcard.playable"));
+      if (!cards.length) return;
+      if (isLeft || isRight || isUp || isDown) {
+        e.preventDefault();
+        const dir = (isRight || isDown) ? 1 : -1;
+        if (!UI.kbActive) {
+          UI.kbActive = true;
+          UI.kbCardIdx = 0;
+        } else {
+          UI.kbCardIdx = (UI.kbCardIdx + dir + cards.length) % cards.length;
+        }
+        syncKbSelection();
+        SFX.select(true);
+      } else if (isSpace || isEnter) {
+        e.preventDefault();
+        if (!UI.kbActive && cards.length > 1) {
+          UI.kbActive = true;
+          UI.kbCardIdx = 0;
+          syncKbSelection();
+          SFX.select(true);
+          return;
+        }
+        UI.kbCardIdx = Math.min(UI.kbCardIdx, cards.length - 1);
+        const c = cards[UI.kbCardIdx];
+        if (c) c.click();
+      }
+    }
   }
 
   // --- Folha de Jogo (rondas anteriores + Gráfico de Probabilidade de Vitória) ---

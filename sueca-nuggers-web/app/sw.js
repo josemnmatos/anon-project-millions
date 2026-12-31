@@ -3,7 +3,7 @@
  * - Online: vai sempre buscar a versão mais recente (atualizações instantâneas da Vercel).
  * - Offline: serve o jogo completo a partir da cache para o Modo Treino funcionar sem internet.
  */
-const CACHE_NAME = "sueca-nuggers-v39";
+const CACHE_NAME = "sueca-nuggers-v40";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -11,10 +11,10 @@ const APP_SHELL = [
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon.svg",
-  "./css/styles.css?v=39",
-  "./css/pixel.css?v=39",
+  "./css/styles.css?v=40",
+  "./css/pixel.css?v=40",
   "./js/models-data.js?v=38",
-  "./js/i18n.js?v=38",
+  "./js/i18n.js?v=40",
   "./js/engine.js?v=38",
   "./js/bots.js?v=38",
   "./js/review.js?v=38",
@@ -22,7 +22,7 @@ const APP_SHELL = [
   "./js/brawl-art.js?v=38",
   "./js/look.js?v=38",
   "./js/audio.js?v=38",
-  "./js/ui.js?v=38",
+  "./js/ui.js?v=40",
   "./js/puzzles.js?v=38",
   "./js/chat.js?v=38",
   "./js/customize.js?v=38",

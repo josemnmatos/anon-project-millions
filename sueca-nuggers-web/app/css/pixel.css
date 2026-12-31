@@ -2278,3 +2278,51 @@ body.quake #app { animation: quake 0.4s steps(8); }
 @media (max-width: 480px) {
   .xray-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* --- v40: Controlos Keyboard-Only (Setas / WASD / Espaço / Enter) --- */
+.hand-tray .pcard.kb-selected {
+  transform: translateY(-20px) scale(1.06) !important;
+  z-index: 32 !important;
+  box-shadow: 0 0 0 3px #ffe45e, 0 0 18px rgba(255, 228, 94, 0.78), 0 10px 0 rgba(0, 0, 0, 0.38) !important;
+}
+.hand-tray .pcard.kb-selected::before {
+  content: "▼";
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffe45e;
+  font-size: 0.9rem;
+  line-height: 1;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  z-index: 35;
+}
+.trump-btn.kb-selected {
+  outline: 3px solid #ffe45e !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 16px rgba(255, 228, 94, 0.7), 0 4px 0 rgba(0, 0, 0, 0.45) !important;
+  transform: translateY(-2px);
+}
+.kb-hint-bar {
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  padding: 2px 8px 0;
+  opacity: 0.82;
+  user-select: none;
+}
+.kb-hint-bar kbd {
+  display: inline-block;
+  padding: 0 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border-bottom: 2px solid rgba(0, 0, 0, 0.45);
+  color: var(--gold-bright);
+  font-family: inherit;
+  font-size: 0.74rem;
+  margin: 0 1px;
+}
+@media (hover: none), (max-width: 680px) {
+  .kb-hint-bar { display: none; }
+}
