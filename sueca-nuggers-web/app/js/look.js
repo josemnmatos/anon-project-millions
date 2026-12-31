@@ -121,6 +121,13 @@
     cinema:   { name: "Cinema 🎬",  pass: true },
   };
 
+  // Ordenação da mão (Predefinido: Alternar cores Preto/Vermelho evitando naipes iguais lado a lado)
+  const HAND_SORTS = {
+    alternado: { name: "Alternar cores" },
+    valor:     { name: "Por valor (A, 7…)" },
+    fixo:      { name: "Ordem fixa" },
+  };
+
   const DEFAULTS = {
     tableColor: "verde",
     tablePattern: "remoinho",
@@ -133,6 +140,7 @@
     holoAll: false, // false = só Ases e 7s (Biscas); true = todas as cartas
     trickFx: "nenhum",
     cutSound: "nenhum",
+    handSort: "alternado",
     brawl: false, // baralho secreto desbloqueado
     nugger: false, // verso e fala secretos desbloqueados
     fourColors: false,
@@ -158,6 +166,7 @@
     if (key === "holoStyle") return value in HOLO_STYLES;
     if (key === "trickFx") return value in TRICK_FX;
     if (key === "cutSound") return value in CUT_SOUNDS;
+    if (key === "handSort") return value in HAND_SORTS;
     if (key === "music" || key === "sfx") return typeof value === "number" && value >= 0 && value <= 1;
     return typeof value === typeof DEFAULTS[key];
   }
@@ -536,6 +545,7 @@
     HOLO_STYLES,
     TRICK_FX,
     CUT_SOUNDS,
+    HAND_SORTS,
     validNameColor: (id) => typeof id === "string" && id in NAME_COLORS,
     isGradColor: (id) => !!(typeof id === "string" && NAME_COLORS[id] && NAME_COLORS[id].grad),
   };

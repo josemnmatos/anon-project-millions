@@ -1234,6 +1234,24 @@
         sm.destroy(true);
       });
 
+      test("test_ordenacao_inteligente_alternar_cores", () => {
+        // 1. Falha em Copas com trunfo Paus: deve ordenar P (preto) -> O (vermelho) -> E (preto), sem dois pretos juntos!
+        const h1 = E.sortHand(["AE", "KP", "7O", "2E", "AP"], "P", "alternado");
+        assertEq(h1.map((c) => c[1]), ["P", "P", "O", "E", "E"], "trunfo P à esquerda, O no meio a separar P e E");
+
+        // 2. Sem trunfo com 2 vermelhos (C, O) e 1 preto (P): deve ordenar C -> P -> O (V-P-V)
+        const h2 = E.sortHand(["AO", "7P", "AC", "2O"], null, "alternado");
+        assertEq(h2.map((c) => c[1]), ["C", "P", "O", "O"], "sem trunfo: 2 vermelhos separados pelo preto");
+
+        // 3. Sem trunfo com 2 pretos (E, P) e 1 vermelho (O): deve ordenar E -> O -> P (P-V-P)
+        const h3 = E.sortHand(["AP", "7O", "AE"], null, "alternado");
+        assertEq(h3.map((c) => c[1]), ["E", "O", "P"], "sem trunfo: 2 pretos separados pelo vermelho");
+
+        // 4. Modo por valor: trunfos primeiro, depois A -> 7 -> K -> ...
+        const h4 = E.sortHand(["2C", "AE", "7O", "KP"], "C", "valor");
+        assertEq(h4, ["2C", "AE", "7O", "KP"], "modo valor põe trunfo primeiro e depois maiores valores");
+      });
+
       const sumEl = document.getElementById("summary");
       sumEl.className = failed === 0 ? "pass" : "fail";
       sumEl.textContent = (failed === 0 ? "TUDO PASSOU: " : "FALHAS: ") + passed + " passaram, " + failed + " falharam.";

@@ -1102,7 +1102,11 @@
     "Sueca Italiana guardada! +": "Italian Sueca saved! +",
     "Passaste — fora do leilão desta ronda": "You passed — out of this round's auction",
     "Multiplicador: ×": "Multiplier: ×",
-    "confirmar trunfo e parceiro": "confirm trump & partner"
+    "confirmar trunfo e parceiro": "confirm trump & partner",
+    "Ordenação da mão": "Hand sorting",
+    "Alternar cores": "Alternate colours",
+    "Por valor (A, 7…)": "By value (A, 7…)",
+    "Ordem fixa": "Fixed suit order"
   };
 
   // Erros do motor que levam nomes ou números pelo meio

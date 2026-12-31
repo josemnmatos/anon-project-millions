@@ -1946,7 +1946,8 @@
       return;
     }
     tray.classList.remove("hidden");
-    const cards = state.myHand || [];
+    const handSortMode = (L && L.prefs && L.prefs.handSort) || "alternado";
+    const cards = E.sortHand(state.myHand || [], state.trump, handSortMode);
     const isMyPlayTurn = state.phase === "PLAY" && state.currentTurn === state.viewerSeat;
     const isMyExchange = state.phase === "EXCHANGE" && state.apostador === state.viewerSeat;
     const isMyPass = state.phase === "PASS" && !state.isSpectator && !state.myPassDone;
@@ -1986,7 +1987,7 @@
 
     const key = JSON.stringify([
       cards, isMyPlayTurn, isMyExchange, isMyPass, isGoldenSevenMod, state.legalCards, state.myDrawnCards, state.trump,
-      Array.from(UI.selectedDiscards), w, state.roundNumber, L && L.prefs && L.prefs.holoStyle, L && L.prefs && L.prefs.holoAll,
+      Array.from(UI.selectedDiscards), w, state.roundNumber, L && L.prefs && L.prefs.holoStyle, L && L.prefs && L.prefs.holoAll, handSortMode,
     ]);
     if (key === UI.handKey && tray.childElementCount === cards.length) return;
     UI.handKey = key;

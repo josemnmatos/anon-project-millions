@@ -199,17 +199,49 @@
     return deck;
   }
 
-  function sortHand(cards, trump) {
-    // Alternância visual vermelho/preto: C (vermelho), E (preto), O (vermelho), P (preto)
-    // Se houver trunfo, colocamos o trunfo à esquerda mantendo contraste
-    const baseOrder = ["C", "E", "O", "P"];
-    let order = baseOrder;
-    if (trump) {
-      if (trump === "C") order = ["C", "E", "O", "P"];
-      else if (trump === "E") order = ["E", "C", "P", "O"];
-      else if (trump === "O") order = ["O", "E", "C", "P"];
-      else if (trump === "P") order = ["P", "C", "E", "O"];
+  function sortHand(cards, trump, mode) {
+    const m = mode || "alternado";
+    if (m === "valor") {
+      return cards.slice().sort((a, b) => {
+        const ta = trump && a[1] === trump ? 1 : 0;
+        const tb = trump && b[1] === trump ? 1 : 0;
+        if (ta !== tb) return tb - ta;
+        if (PESO[b] !== PESO[a]) return PESO[b] - PESO[a];
+        return NAIPES.indexOf(a[1]) - NAIPES.indexOf(b[1]);
+      });
     }
+
+    let order;
+    if (m === "fixo") {
+      order = trump ? [trump].concat(NAIPES.filter((n) => n !== trump)) : NAIPES.slice();
+    } else {
+      // "alternado" (predefinido): intercala Vermelho/Preto considerando apenas os naipes presentes na mão
+      // para evitar dois naipes da mesma cor juntos mesmo quando há falhas!
+      const present = new Set(cards.map((c) => c[1]));
+      const reds = ["C", "O"].filter((s) => present.has(s));
+      const blacks = ["E", "P"].filter((s) => present.has(s));
+      order = [];
+      let wantRed;
+      if (trump && present.has(trump)) {
+        order.push(trump);
+        const isTrRed = SUIT_INFO[trump].color === "red";
+        if (isTrRed) reds.splice(reds.indexOf(trump), 1);
+        else blacks.splice(blacks.indexOf(trump), 1);
+        wantRed = !isTrRed;
+      } else {
+        // Começa pela cor com mais naipes presentes (ex.: 2 vermelhos + 1 preto -> V, P, V)
+        wantRed = reds.length >= blacks.length;
+      }
+      while (reds.length || blacks.length) {
+        if (wantRed && reds.length) order.push(reds.shift());
+        else if (!wantRed && blacks.length) order.push(blacks.shift());
+        else if (reds.length) order.push(reds.shift());
+        else if (blacks.length) order.push(blacks.shift());
+        wantRed = !wantRed;
+      }
+      for (const s of NAIPES) if (!order.includes(s)) order.push(s);
+    }
+
     return cards.slice().sort((a, b) => {
       const sa = order.indexOf(a[1]);
       const sb = order.indexOf(b[1]);

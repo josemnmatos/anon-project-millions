@@ -145,6 +145,7 @@
       choiceRow(T("Estilo Holográfico"), "holoStyle", L.HOLO_STYLES, (id) => flat(L.HOLO_STYLES[id].hex), "name-swatch") +
       toggleRow("holoAll", T("Holográfico em todas as cartas"), T("Desligado = só nos Ases e 7s (Biscas); Ligado = baralho inteiro")) +
       choiceRow(T("Efeito ao ganhar vaza"), "trickFx", L.TRICK_FX) +
+      choiceRow(T("Ordenação da mão"), "handSort", L.HAND_SORTS) +
       toggleRow("fourColors", T("Naipes com 4 cores"), T("Ouros a azul e Paus a verde, para não confundir")) +
       T("<h4>Som</h4>") +
       choiceRow(T("Música"), "track", A.TRACKS) +
@@ -240,7 +241,7 @@
       if (btn) {
         const { pref, value } = btn.dataset;
         L.setPref(pref, value);
-        if (pref === "figures" || pref === "holoStyle") global.SuecaUI.redrawCards();
+        if (pref === "figures" || pref === "holoStyle" || pref === "handSort") global.SuecaUI.redrawCards();
         if (pref === "cutSound" && value !== "nenhum") A.sfx.cutMeme(value);
         if (pref === "trickFx" && global.SuecaUI.shareProfile) global.SuecaUI.shareProfile();
         if (pref === "nameColor") {
