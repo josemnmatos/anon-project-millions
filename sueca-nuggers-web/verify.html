@@ -1146,6 +1146,29 @@
         assert(!P.isUnlocked("trickFx", "nuggets", fakeAcc), "Chuva de Nuggets bloqueada antes do Patamar 30");
       });
 
+      test("test_missoes_diarias_semanal_e_raiox_borrado", () => {
+        const P = window.SuecaPasse;
+        const d1 = new Date(2026, 11, 31); // 2026-12-31
+        const q1 = P.activeQuestsFor(d1);
+        const q2 = P.activeQuestsFor(d1);
+        assertEq(q1.daily.length, 3, "3 missões diárias ativas");
+        assertEq(q1.daily.map((x) => x.id), q2.daily.map((x) => x.id), "seleção diária determinística");
+        assert(q1.weekly && q1.weekly.xp >= 55, "1 missão semanal com 55+ XP");
+        assertEq(P.calcXp([{ score: 10, online: false }], 40), 50, "calcXp soma XP de partidas + XP de missões");
+
+        // Verificar que o cálculo de questStatusList identifica missões prontas e já resgatadas
+        const firstDaily = q1.daily[0];
+        const fakeAcc = {
+          matches: [],
+          quests: { dayKey: q1.dayKey, day: { [firstDaily.id]: firstDaily.target }, weekKey: q1.weekKey, week: {} },
+          questClaims: {},
+        };
+        assertEq(P.unclaimedQuestCount(fakeAcc, d1), 1, "1 missão pronta a resgatar");
+        fakeAcc.questClaims[q1.dayKey + ":" + firstDaily.id] = firstDaily.xp;
+        assertEq(P.unclaimedQuestCount(fakeAcc, d1), 0, "0 missões por resgatar após claim");
+        assertEq(P.questXpOf(fakeAcc), firstDaily.xp, "questXpOf devolve o XP resgatado");
+      });
+
       const sumEl = document.getElementById("summary");
       sumEl.className = failed === 0 ? "pass" : "fail";
       sumEl.textContent = (failed === 0 ? "TUDO PASSOU: " : "FALHAS: ") + passed + " passaram, " + failed + " falharam.";

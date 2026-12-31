@@ -109,9 +109,196 @@
 
   const MAX_XP = TIERS[TIERS.length - 1].xp;
 
-  /** XP All-Time do Nugger Pass: 1 pt Treino = 1 XP, 1 pt Online = 1,5 XP. */
-  function calcXp(matches) {
-    let total = 0;
+  // --- Missões Diárias (3/dia) e Missão Semanal (1/semana) ---
+  const DAILY_SLOTS = [
+    [
+      { id: "d_play2",    icon: "🃏", title: "Aquecimento na Mesa",  desc: "Completa 2 partidas (qualquer modo)",        target: 2,  xp: 15, ev: "match" },
+      { id: "d_win1",     icon: "🏆", title: "Vitória do Dia",       desc: "Ganha 1 partida",                            target: 1,  xp: 20, ev: "win" },
+      { id: "d_classic1", icon: "🤝", title: "Espírito de Equipa",   desc: "Completa 1 partida de Sueca Clássica (2v2)", target: 1,  xp: 20, ev: "classic4" },
+      { id: "d_online1",  icon: "🌐", title: "Noite com Amigos",     desc: "Completa 1 partida Online",                  target: 1,  xp: 25, ev: "online" },
+    ],
+    [
+      { id: "d_bid2",     icon: "🔨", title: "Dono do Leilão",       desc: "Cumpre 2 apostas tuas",                      target: 2,  xp: 20, ev: "bid_made" },
+      { id: "d_bid60",    icon: "🔥", title: "Aposta de Coragem",    desc: "Cumpre uma aposta de 60+ pontos",            target: 1,  xp: 25, ev: "bid_60" },
+      { id: "d_def2",     icon: "🛡️", title: "Muralha do Dia",       desc: "Trava 2 apostas na defesa",                  target: 2,  xp: 20, ev: "def_win" },
+      { id: "d_tricks12", icon: "⚡", title: "Caçador de Vazas",     desc: "Ganha 12 vazas",                             target: 12, xp: 15, ev: "trick_win" },
+    ],
+    [
+      { id: "d_cut1",     icon: "✂️", title: "Corte Cirúrgico",      desc: "Corta um Ás ou 7 com trunfo",                target: 1,  xp: 20, ev: "cut_high" },
+      { id: "d_pts10",    icon: "⭐", title: "Pontuação Sólida",     desc: "Soma 10 pontos de partida",                  target: 10, xp: 20, ev: "match_pts" },
+      { id: "d_fast1",    icon: "🚀", title: "Ritmo Turbo",          desc: "Completa 1 partida em Modo Rápido",          target: 1,  xp: 15, ev: "fast" },
+      { id: "d_rounds5",  icon: "🔄", title: "Maratona Rápida",      desc: "Completa 5 rondas",                          target: 5,  xp: 15, ev: "round" },
+    ],
+  ];
+
+  const WEEKLY_POOL = [
+    { id: "w_win5",  icon: "👑", title: "Rei da Semana",        desc: "Ganha 5 partidas esta semana",                  target: 5,  xp: 60, ev: "win" },
+    { id: "w_pts40", icon: "💎", title: "Fábrica de Pontos",    desc: "Soma 40 pontos de partida esta semana",         target: 40, xp: 60, ev: "match_pts" },
+    { id: "w_bid8",  icon: "🎯", title: "Mestre do Leilão",     desc: "Cumpre 8 apostas esta semana",                  target: 8,  xp: 55, ev: "bid_made" },
+    { id: "w_cut5",  icon: "⚡", title: "Terror das Manilhas",  desc: "Corta 5 Ases ou 7s com trunfo esta semana",     target: 5,  xp: 55, ev: "cut_high" },
+  ];
+
+  let activeTab = "tiers"; // "tiers" | "quests"
+
+  function hashKey(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function dayKeyOf(date) {
+    const d = date || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  }
+
+  function weekKeyOf(date) {
+    const d = date ? new Date(date.getTime()) : new Date();
+    d.setHours(0, 0, 0, 0);
+    // Quinta-feira da semana ISO determina o ano e número da semana
+    const dayNum = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - dayNum + 3);
+    const firstThu = new Date(d.getFullYear(), 0, 4);
+    const firstDayNum = (firstThu.getDay() + 6) % 7;
+    firstThu.setDate(firstThu.getDate() - firstDayNum + 3);
+    const week = 1 + Math.round((d - firstThu) / (7 * 86400000));
+    return d.getFullYear() + "-W" + String(week).padStart(2, "0");
+  }
+
+  function activeQuestsFor(date) {
+    const dk = dayKeyOf(date);
+    const wk = weekKeyOf(date);
+    const daily = DAILY_SLOTS.map((slot, idx) => {
+      const pick = slot[hashKey(dk + ":slot" + idx) % slot.length];
+      return Object.assign({ scope: "day", periodKey: dk }, pick);
+    });
+    const weekly = Object.assign(
+      { scope: "week", periodKey: wk },
+      WEEKLY_POOL[hashKey(wk + ":week") % WEEKLY_POOL.length]
+    );
+    return { dayKey: dk, weekKey: wk, daily, weekly, all: daily.concat([weekly]) };
+  }
+
+  function questXpOf(acc) {
+    if (!acc) return 0;
+    let sum = Number(acc.questXpBase) || 0;
+    if (acc.questClaims && typeof acc.questClaims === "object") {
+      for (const v of Object.values(acc.questClaims)) {
+        const n = Number(v);
+        if (Number.isFinite(n) && n > 0 && n <= 200) sum += n;
+      }
+    }
+    return sum;
+  }
+
+  function questStatusList(acc, date) {
+    const active = activeQuestsFor(date);
+    const qState = (acc && acc.quests && typeof acc.quests === "object") ? acc.quests : {};
+    const claims = (acc && acc.questClaims && typeof acc.questClaims === "object") ? acc.questClaims : {};
+    const mapOne = (q) => {
+      const bucket = q.scope === "day"
+        ? (qState.dayKey === active.dayKey && qState.day ? qState.day : {})
+        : (qState.weekKey === active.weekKey && qState.week ? qState.week : {});
+      const progress = Math.min(q.target, Math.max(0, Number(bucket[q.id]) || 0));
+      const claimKey = q.periodKey + ":" + q.id;
+      const claimed = !!claims[claimKey];
+      const ready = !!acc && !claimed && progress >= q.target;
+      return Object.assign({}, q, { progress, claimKey, claimed, ready });
+    };
+    return {
+      dayKey: active.dayKey,
+      weekKey: active.weekKey,
+      daily: active.daily.map(mapOne),
+      weekly: mapOne(active.weekly),
+    };
+  }
+
+  function unclaimedQuestCount(acc, date) {
+    const a = acc || currentAcc();
+    if (!a) return 0;
+    const st = questStatusList(a, date);
+    return st.daily.filter((q) => q.ready).length + (st.weekly.ready ? 1 : 0);
+  }
+
+  /** Regista progresso nas missões ativas; devolve a lista das que acabaram de ser concluídas! */
+  function recordQuestEvents(events, date) {
+    const K = global.SuecaConta;
+    const a = currentAcc();
+    if (!K || !a || !K.updateQuests || !events) return [];
+    const active = activeQuestsFor(date);
+    const newlyDone = [];
+    K.updateQuests((acc) => {
+      acc.quests = acc.quests && typeof acc.quests === "object" ? acc.quests : {};
+      if (acc.quests.dayKey !== active.dayKey) {
+        acc.quests.dayKey = active.dayKey;
+        acc.quests.day = {};
+      }
+      if (acc.quests.weekKey !== active.weekKey) {
+        acc.quests.weekKey = active.weekKey;
+        acc.quests.week = {};
+      }
+      acc.quests.day = acc.quests.day || {};
+      acc.quests.week = acc.quests.week || {};
+      const claims = acc.questClaims || {};
+      for (const q of active.all) {
+        const delta = Number(events[q.ev]) || 0;
+        if (delta <= 0) continue;
+        const bucket = q.scope === "day" ? acc.quests.day : acc.quests.week;
+        const prev = Math.min(q.target, Math.max(0, Number(bucket[q.id]) || 0));
+        const next = Math.min(q.target, prev + delta);
+        if (next !== prev) {
+          bucket[q.id] = next;
+          if (prev < q.target && next >= q.target && !claims[q.periodKey + ":" + q.id]) {
+            newlyDone.push(q);
+          }
+        }
+      }
+    });
+    if (newlyDone.length) renderButton();
+    return newlyDone;
+  }
+
+  function claimQuests(claimKeys, date) {
+    const K = global.SuecaConta;
+    const a = currentAcc();
+    if (!K || !a || !K.updateQuests) return { count: 0, xp: 0 };
+    const st = questStatusList(a, date);
+    const readyList = st.daily.concat([st.weekly]).filter((q) => q.ready && (!claimKeys || claimKeys.includes(q.claimKey)));
+    if (!readyList.length) return { count: 0, xp: 0 };
+    let gainedXp = 0;
+    K.updateQuests((acc) => {
+      acc.questClaims = acc.questClaims && typeof acc.questClaims === "object" ? acc.questClaims : {};
+      for (const q of readyList) {
+        if (!acc.questClaims[q.claimKey]) {
+          acc.questClaims[q.claimKey] = q.xp;
+          gainedXp += q.xp;
+        }
+      }
+      // Manter no máximo 160 registos antigos em questClaims (converte excesso para questXpBase)
+      const entries = Object.entries(acc.questClaims);
+      if (entries.length > 160) {
+        entries.sort((x, y) => x[0].localeCompare(y[0]));
+        const excess = entries.slice(0, entries.length - 120);
+        acc.questXpBase = (Number(acc.questXpBase) || 0) + excess.reduce((s, [, v]) => s + (Number(v) || 0), 0);
+        acc.questClaims = Object.fromEntries(entries.slice(entries.length - 120));
+      }
+    });
+    if (gainedXp > 0 && global.SuecaAudio && global.SuecaAudio.sfx) {
+      global.SuecaAudio.sfx.bid(Math.min(8, 3 + readyList.length));
+    }
+    renderButton();
+    render();
+    return { count: readyList.length, xp: gainedXp };
+  }
+
+  /** XP All-Time do Nugger Pass: 1 pt Treino = 1 XP, 1 pt Online = 1,5 XP + XP das Missões. */
+  function calcXp(matches, questXp) {
+    let total = Math.max(0, Number(questXp) || 0);
     for (const m of Array.isArray(matches) ? matches : []) {
       const pts = Math.max(0, Number(m && m.score) || 0);
       total += m && m.online ? Math.round(pts * 1.5) : pts;
@@ -131,7 +318,7 @@
 
   function currentXp(acc) {
     const a = acc || currentAcc();
-    return a ? calcXp(a.matches) : 0;
+    return a ? calcXp(a.matches, questXpOf(a)) : 0;
   }
 
   function currentTierNum(xp) {
@@ -196,19 +383,25 @@
     return out;
   }
 
+  function unclaimedTierCount(acc) {
+    const a = acc || currentAcc();
+    if (!a) return 0;
+    const xp = currentXp(a);
+    const claimed = claimedSet(a);
+    return TIERS.filter((t) => xp >= t.xp && !claimed.has(t.tier)).length;
+  }
+
   function unclaimedCount(acc) {
     const a = acc || currentAcc();
     if (!a) return 0;
-    const xp = calcXp(a.matches);
-    const claimed = claimedSet(a);
-    return TIERS.filter((t) => xp >= t.xp && !claimed.has(t.tier)).length;
+    return unclaimedTierCount(a) + unclaimedQuestCount(a);
   }
 
   function claimTiers(tierNums) {
     const K = global.SuecaConta;
     const a = currentAcc();
     if (!K || !a || !K.claimPassTiers) return 0;
-    const xp = calcXp(a.matches);
+    const xp = currentXp(a);
     const claimed = claimedSet(a);
     const valid = tierNums.filter((n) => {
       const t = TIERS[n - 1];
@@ -281,6 +474,8 @@
     const tierNow = currentTierNum(xp);
     const claimed = claimedSet(acc);
     const unclaimed = acc ? TIERS.filter((t) => xp >= t.xp && !claimed.has(t.tier)) : [];
+    const qSt = questStatusList(acc);
+    const readyQuests = qSt.daily.concat([qSt.weekly]).filter((q) => q.ready);
     const nextTier = TIERS.find((t) => xp < t.xp) || null;
     const pct = Math.min(100, Math.round((100 * xp) / MAX_XP));
 
@@ -291,16 +486,60 @@
           '<small class="pass-xp-note">' + xp + " / " + MAX_XP + " XP · " +
             (nextTier ? T("Faltam ") + (nextTier.xp - xp) + T(" XP para o Patamar ") + nextTier.tier : "👑 " + T("Nugger Pass Completo!")) +
           "</small></div>" +
-          (unclaimed.length > 0
+          (activeTab === "tiers" && unclaimed.length > 0
             ? '<button type="button" class="btn-primary btn-sm" id="btn-pass-claim-all">🎁 ' + T("Resgatar Tudo") + " (" + unclaimed.length + ")</button>"
+            : activeTab === "quests" && readyQuests.length > 0
+            ? '<button type="button" class="btn-primary btn-sm" id="btn-quests-claim-all">⚡ ' + T("Resgatar XP") + " (+" + readyQuests.reduce((s, q) => s + q.xp, 0) + ")</button>"
             : "") +
         "</div>" +
         '<div class="win-bar pass-bar"><i style="width:' + pct + '%"></i></div>' +
-        '<small class="pass-formula">⚡ ' + T("1 pt no Treino = 1 XP · 1 pt Online = 1,5 XP (All-Time)") + "</small>" +
+        '<small class="pass-formula">⚡ ' + T("1 pt no Treino = 1 XP · 1 pt Online = 1,5 XP + Missões Diárias & Semanal") + "</small>" +
+      "</div>" +
+      '<div class="puzzles-tabs pass-subtabs">' +
+        '<button type="button" class="chip-btn' + (activeTab === "tiers" ? " active" : "") + '" data-pass-tab="tiers">🎁 ' + T("Patamares (30)") +
+          (unclaimed.length > 0 ? ' <span class="pass-btn-badge">' + unclaimed.length + "</span>" : "") +
+        "</button>" +
+        '<button type="button" class="chip-btn' + (activeTab === "quests" ? " active" : "") + '" data-pass-tab="quests">📋 ' + T("Missões (+XP)") +
+          (readyQuests.length > 0 ? ' <span class="pass-btn-badge">' + readyQuests.length + "</span>" : "") +
+        "</button>" +
       "</div>" +
       (!acc
-        ? '<p class="cloud-info-box">🎟️ ' + T("Entra na tua Conta para guardar XP e resgatar todas as 30 recompensas do Nugger Pass!") + "</p>"
+        ? '<p class="cloud-info-box">🎟️ ' + T("Entra na tua Conta para guardar XP, completar missões e resgatar todas as 30 recompensas do Nugger Pass!") + "</p>"
         : "");
+
+    if (activeTab === "quests") {
+      const renderQuest = (q) => {
+        const qPct = Math.min(100, Math.round((100 * q.progress) / q.target));
+        const stCls = q.claimed ? "claimed" : q.ready ? "ready" : "";
+        return (
+          '<li class="quest-card ' + stCls + (q.scope === "week" ? " weekly" : "") + '">' +
+            '<div class="quest-icon">' + q.icon + "</div>" +
+            '<div class="quest-body">' +
+              '<div class="quest-top"><strong>' + esc(T(q.title)) + '</strong><span class="quest-xp-pill">+' + q.xp + " XP</span></div>" +
+              '<small class="quest-desc">' + esc(T(q.desc)) + "</small>" +
+              '<div class="quest-prog-row">' +
+                '<div class="win-bar quest-bar"><i style="width:' + qPct + '%"></i></div>' +
+                '<span class="quest-prog-num">' + q.progress + "/" + q.target + "</span>" +
+              "</div>" +
+            "</div>" +
+            '<div class="quest-action">' +
+              (q.ready
+                ? '<button type="button" class="btn-primary btn-sm" data-claim-quest="' + esc(q.claimKey) + '">🎁 ' + T("Resgatar") + "</button>"
+                : q.claimed
+                ? '<span class="pass-status-tag ok">✓ ' + T("Feito") + "</span>"
+                : '<span class="pass-status-tag">' + qPct + "%</span>") +
+            "</div>" +
+          "</li>"
+        );
+      };
+      body.innerHTML =
+        headerHtml +
+        '<div class="quest-section-head"><strong>☀️ ' + T("Missões Diárias") + '</strong><small>' + T("Renovam todos os dias à meia-noite") + "</small></div>" +
+        '<ul class="quest-list">' + qSt.daily.map(renderQuest).join("") + "</ul>" +
+        '<div class="quest-section-head"><strong>🌟 ' + T("Missão Semanal") + '</strong><small>' + T("Renova todas as segundas-feiras") + "</small></div>" +
+        '<ul class="quest-list">' + renderQuest(qSt.weekly) + "</ul>";
+      return;
+    }
 
     const listHtml = TIERS.map((t) => {
       const reached = !!acc && xp >= t.xp;
@@ -375,14 +614,25 @@
     const body = $("passe-body");
     if (body) {
       body.addEventListener("click", (e) => {
+        const tabBtn = e.target.closest("[data-pass-tab]");
         const claimBtn = e.target.closest("[data-claim-tier]");
+        const claimQuestBtn = e.target.closest("[data-claim-quest]");
         const eqBtn = e.target.closest("[data-equip-type]");
-        if (e.target.id === "btn-pass-claim-all") {
+        if (tabBtn) {
+          activeTab = tabBtn.dataset.passTab === "quests" ? "quests" : "tiers";
+          render();
+        } else if (e.target.id === "btn-pass-claim-all") {
           const xp = currentXp();
           const claimed = claimedSet();
           const all = TIERS.filter((t) => xp >= t.xp && !claimed.has(t.tier)).map((t) => t.tier);
           const n = claimTiers(all);
           if (n > 0 && global.SuecaUI) global.SuecaUI.showToast("🎁 " + n + " " + T("patamares resgatados no Nugger Pass!"));
+        } else if (e.target.id === "btn-quests-claim-all") {
+          const res = claimQuests(null);
+          if (res.count > 0 && global.SuecaUI) global.SuecaUI.showToast("⚡ +" + res.xp + " XP " + T("resgatados das missões!"));
+        } else if (claimQuestBtn) {
+          const res = claimQuests([claimQuestBtn.dataset.claimQuest]);
+          if (res.count > 0 && global.SuecaUI) global.SuecaUI.showToast("⚡ +" + res.xp + " XP " + T("no Nugger Pass!"));
         } else if (claimBtn) {
           const n = Number(claimBtn.dataset.claimTier);
           if (claimTiers([n]) && global.SuecaUI) {
@@ -399,6 +649,16 @@
     TIERS,
     FRAMES,
     MAX_XP,
+    DAILY_SLOTS,
+    WEEKLY_POOL,
+    dayKeyOf,
+    weekKeyOf,
+    activeQuestsFor,
+    questStatusList,
+    questXpOf,
+    unclaimedQuestCount,
+    recordQuestEvents,
+    claimQuests,
     calcXp,
     currentXp,
     currentTierNum,

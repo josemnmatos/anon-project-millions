@@ -1784,7 +1784,7 @@ body.quake #app { animation: quake 0.4s steps(8); }
   color: #241400 !important;
   font-weight: 800;
 }
-#modal-perfil { z-index: 85; }
+#modal-perfil { z-index: 560; }
 
 /* --- v36: Nugger Pass (Cores Animadas, Molduras Épicas & Interface do Passe) --- */
 .nc-gelo       { --nc-flat: #7ceeff; --metal-bg: linear-gradient(105deg, #1b82c4 0%, #99f3ff 30%, #ffffff 50%, #57d6ff 72%, #1368a8 100%); }
@@ -2076,4 +2076,177 @@ body.quake #app { animation: quake 0.4s steps(8); }
   font-size: 0.72rem;
   font-weight: 400;
   opacity: 0.85;
+}
+
+/* --- v38: Missões Diárias/Semanal (Nugger Pass) & Raio-X / Índice de Borrado --- */
+.pass-subtabs {
+  margin-bottom: 10px;
+}
+.quest-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 6px;
+}
+.quest-section-head strong { font-size: 0.96rem; color: var(--gold-bright); }
+.quest-section-head small  { font-size: 0.74rem; color: var(--text-muted); }
+.quest-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quest-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel-deep);
+  padding: 10px;
+  border-left: 4px solid rgba(255, 255, 255, 0.16);
+}
+.quest-card.weekly {
+  border-left-color: #c47dff;
+  background: linear-gradient(135deg, rgba(160, 80, 255, 0.12), var(--panel-deep));
+}
+.quest-card.ready {
+  border-left-color: var(--gold-bright);
+  background: rgba(255, 208, 64, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 208, 64, 0.45);
+}
+.quest-card.claimed {
+  border-left-color: var(--success);
+  opacity: 0.78;
+}
+.quest-icon {
+  font-size: 1.45rem;
+  min-width: 30px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.quest-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.quest-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.quest-top strong { font-size: 0.94rem; color: var(--text); }
+.quest-xp-pill {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #201300;
+  background: var(--gold-bright);
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.quest-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.quest-prog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.quest-bar { flex: 1; height: 8px; }
+.quest-bar i { background: linear-gradient(90deg, #52e58c, #ffe46b); }
+.quest-prog-num {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+  min-width: 34px;
+  text-align: right;
+}
+.quest-action { flex-shrink: 0; }
+
+/* Raio-X do Jogador & Índice de Borrado */
+.xray-card {
+  background: var(--panel-deep);
+  border-top: 3px solid #52e58c;
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.xray-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.xray-head strong { display: block; font-size: 0.96rem; color: var(--text); }
+.xray-head small  { display: block; font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; }
+.xray-style-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  background: rgba(255, 208, 64, 0.16);
+  border: 1px solid rgba(255, 208, 64, 0.5);
+  color: var(--gold-bright);
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.xray-luck-box {
+  background: rgba(0, 0, 0, 0.22);
+  padding: 8px 10px;
+  border-left: 3px solid var(--luck-c, #52e58c);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.xray-luck-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+.xray-luck-top b {
+  font-size: 0.95rem;
+  color: var(--luck-c, var(--gold-bright));
+}
+.xray-luck-bar { height: 9px; }
+.xray-luck-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.xray-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.xray-cell {
+  background: rgba(255, 255, 255, 0.04);
+  padding: 7px 5px;
+  text-align: center;
+}
+.xray-cell strong {
+  display: block;
+  font-size: 1rem;
+  color: var(--gold-bright);
+  line-height: 1.1;
+}
+.xray-cell span {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+@media (max-width: 480px) {
+  .xray-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

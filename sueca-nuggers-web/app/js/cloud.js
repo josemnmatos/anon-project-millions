@@ -224,6 +224,21 @@
     if (Array.isArray(acc.passClaimed)) {
       out.passClaimed = [...new Set(acc.passClaimed.filter((n) => Number.isInteger(n) && n >= 1 && n <= 30))].sort((a, b) => a - b);
     }
+    if (acc.quests && typeof acc.quests === "object") {
+      out.quests = acc.quests;
+    }
+    if (acc.questClaims && typeof acc.questClaims === "object") {
+      const cleanClaims = {};
+      for (const [k, v] of Object.entries(acc.questClaims)) {
+        if (/^[0-9W-]+:[a-z0-9_]{1,24}$/.test(k) && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= 200) {
+          cleanClaims[k] = Math.round(Number(v));
+        }
+      }
+      out.questClaims = cleanClaims;
+    }
+    if (Number.isFinite(acc.questXpBase) && acc.questXpBase > 0) {
+      out.questXpBase = Math.min(100000, Math.round(acc.questXpBase));
+    }
     if (Number.isFinite(acc.eloOnline)) {
       out.eloOnline = Math.max(100, Math.min(4000, Math.round(acc.eloOnline)));
     }
@@ -339,7 +354,7 @@
   async function fetchLeaderboard(opts) {
     const o = opts || {};
     const metric =
-      o.metric === "elo_online" || o.metric === "elo_practice" || o.metric === "win_rate" || o.metric === "total_points"
+      o.metric === "elo_online" || o.metric === "elo_practice" || o.metric === "win_rate" || o.metric === "total_points" || o.metric === "luck_score"
         ? o.metric
         : "wins";
     const onlyOnline = o.filterMode === "online";
@@ -348,6 +363,8 @@
         ? "elo_online.desc,online_wins.desc,wins.desc"
         : metric === "elo_practice"
         ? "elo_practice.desc,wins.desc,win_rate.desc"
+        : metric === "luck_score"
+        ? "luck_score.desc.nullslast,wins.desc"
         : metric === "win_rate"
         ? (onlyOnline ? "online_win_rate.desc,online_played.desc,online_wins.desc" : "win_rate.desc,matches_played.desc,wins.desc")
         : metric === "total_points"
@@ -357,7 +374,7 @@
       "display_name,username_key,is_dev,name_color,title,frame,code_hash," +
       "matches_played,wins,total_points,win_rate," +
       "online_played,online_wins,online_points,online_win_rate," +
-      "elo_online,elo_practice,elo_peak_online,elo_peak_practice,unlocked_ids,updated_at";
+      "elo_online,elo_practice,elo_peak_online,elo_peak_practice,unlocked_ids,xray,luck_score,updated_at";
     let qs = "select=" + select + "&order=" + orderParam + "&limit=100";
 
     if (o.scope === "friends") {

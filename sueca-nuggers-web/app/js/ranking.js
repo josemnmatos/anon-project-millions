@@ -22,6 +22,7 @@
   function metricLabel(m) {
     if (m === "elo_online") return T("ELO Online");
     if (m === "elo_practice") return T("ELO Treino");
+    if (m === "luck_score") return T("Índice de Borrado");
     if (m === "win_rate") return T("% Vitórias");
     if (m === "total_points") return T("Pontos Totais");
     return T("Vitórias");
@@ -52,6 +53,11 @@
       const v = Number.isFinite(row.elo_practice) ? row.elo_practice : 1000;
       const tr = tierOf(v);
       return '<span style="color:' + tr.color + '">' + tr.icon + " " + v + "</span>";
+    }
+    if (m === "luck_score") {
+      const sc = Number.isFinite(row.luck_score) ? row.luck_score : null;
+      const lt = global.SuecaConta && global.SuecaConta.luckTierFor ? global.SuecaConta.luckTierFor(sc) : { icon: "🍀", label: "—", color: "#52e58c" };
+      return sc !== null ? '<span style="color:' + lt.color + '">' + lt.icon + " " + sc + "</span>" : "—";
     }
     const st = statPair(row);
     if (m === "win_rate") {
@@ -99,6 +105,7 @@
           ["wins", "🏆 " + T("Vitórias")],
           ["win_rate", "📈 " + T("% Vitórias")],
           ["total_points", "⭐ " + T("Pontos Totais")],
+          ["luck_score", "🍀 " + T("Borrados")],
         ].map(([id, label]) =>
           '<button type="button" class="opt-btn' + (metric === id ? " active" : "") + '" aria-pressed="' + (metric === id) + '" data-rk-metric="' + id + '"><span>' + label + "</span></button>"
         ).join("") +
@@ -145,6 +152,8 @@
           ? tierOf(r.elo_online)
           : metric === "elo_practice"
           ? tierOf(r.elo_practice)
+          : metric === "luck_score" && global.SuecaConta && global.SuecaConta.luckTierFor
+          ? { name: global.SuecaConta.luckTierFor(Number.isFinite(r.luck_score) ? r.luck_score : null).label }
           : null;
         const frameCls = r.frame && ["gelo", "chamas", "diamante", "ouro"].includes(r.frame) ? " frame-" + r.frame : "";
         return (

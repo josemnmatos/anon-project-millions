@@ -291,6 +291,11 @@
     });
   }
 
+  function updateQuests(changeFn) {
+    if (typeof changeFn !== "function") return false;
+    return update((a) => { changeFn(a); });
+  }
+
   function currentKey() {
     try { return localStorage.getItem(SESSION_KEY) || ""; } catch (_) { return ""; }
   }
@@ -340,6 +345,9 @@
       frame: typeof p.frame === "string" && ["", "gelo", "chamas", "diamante", "ouro"].includes(p.frame) ? p.frame : "",
       frameAt: Number(p.frameAt) || 0,
       passClaimed: Array.isArray(p.passClaimed) ? p.passClaimed.filter((n) => Number.isInteger(n) && n >= 1 && n <= 30) : [],
+      quests: p.quests && typeof p.quests === "object" ? p.quests : {},
+      questClaims: p.questClaims && typeof p.questClaims === "object" ? p.questClaims : {},
+      questXpBase: Number.isFinite(p.questXpBase) && p.questXpBase > 0 ? Math.round(p.questXpBase) : 0,
       eloOnline: Number.isFinite(p.eloOnline) ? p.eloOnline : undefined,
       eloPractice: Number.isFinite(p.eloPractice) ? p.eloPractice : undefined,
       eloPeakOnline: Number.isFinite(p.eloPeakOnline) ? p.eloPeakOnline : undefined,
@@ -390,6 +398,27 @@
       (Array.isArray(remoteAcc.passClaimed) ? remoteAcc.passClaimed : [])
         .concat(Array.isArray(fallbackLocal.passClaimed) ? fallbackLocal.passClaimed : [])
     )].sort((x, y) => x - y);
+    merged.questClaims = Object.assign({}, remoteAcc.questClaims || {}, fallbackLocal.questClaims || {});
+    merged.questXpBase = Math.max(Number(remoteAcc.questXpBase) || 0, Number(fallbackLocal.questXpBase) || 0);
+    const mq = (aQ, bQ) => {
+      const out = { dayKey: "", day: {}, weekKey: "", week: {} };
+      const dk = [aQ && aQ.dayKey, bQ && bQ.dayKey].filter(Boolean).sort().pop() || "";
+      out.dayKey = dk;
+      for (const src of [aQ, bQ]) {
+        if (src && src.dayKey === dk && src.day) {
+          for (const [k, v] of Object.entries(src.day)) out.day[k] = Math.max(out.day[k] || 0, Number(v) || 0);
+        }
+      }
+      const wk = [aQ && aQ.weekKey, bQ && bQ.weekKey].filter(Boolean).sort().pop() || "";
+      out.weekKey = wk;
+      for (const src of [aQ, bQ]) {
+        if (src && src.weekKey === wk && src.week) {
+          for (const [k, v] of Object.entries(src.week)) out.week[k] = Math.max(out.week[k] || 0, Number(v) || 0);
+        }
+      }
+      return out;
+    };
+    merged.quests = mq(remoteAcc.quests, fallbackLocal.quests);
     // Se uma das cópias tem mais partidas recentes, usa o ELO dela (ou inicializa se ainda não tiver)
     const locLen = (fallbackLocal.matches || []).length;
     const remLen = (remoteAcc.matches || []).length;
@@ -630,6 +659,9 @@
       matches: [...matches.values()].sort((x, y) => x.at - y.at).slice(-MAX_MATCHES),
       unlocked,
       passClaimed: [...new Set((a.passClaimed || []).concat(b.passClaimed || []))].sort((x, y) => x - y),
+      questClaims: Object.assign({}, b.questClaims || {}, a.questClaims || {}),
+      questXpBase: Math.max(Number(a.questXpBase) || 0, Number(b.questXpBase) || 0),
+      quests: a.quests || b.quests || {},
       friendCode: main.friendCode,
       friends: [...friends.values()],
       requests: [...requests.values()],
@@ -693,12 +725,50 @@
     return data && data.key === key ? data : { key, tricks: {} };
   }
 
+  let lastQuestRoundKey = "";
+  let lastQuestTrickKey = "";
+
+  function emitQuestEvents(ev) {
+    if (!global.SuecaPasse || !global.SuecaPasse.recordQuestEvents) return;
+    const done = global.SuecaPasse.recordQuestEvents(ev);
+    for (const q of done) {
+      pending.push({ text: "📋 " + T("Missão concluída: ") + T(q.title) + " (+" + q.xp + " XP)!" });
+    }
+  }
+
   /** Chamado a cada estado da mesa. */
   function track(state) {
-    if (!current() || !state.viewerSeat) return;
+    if (!current() || !state.viewerSeat || state.isSpectator) return;
+    const me = state.viewerSeat;
+
+    // Progresso de missões em vazas (funciona tanto em 3J como em 4J!)
+    if (state.phase === "TRICK_END" && state.lastTrick) {
+      const tKey = [state.matchId, state.roundNumber, state.lastTrick.trickNumber].join("|");
+      if (lastQuestTrickKey !== tKey) {
+        lastQuestTrickKey = tKey;
+        const lt = state.lastTrick;
+        if (lt.winner === me) {
+          const cards = lt.cards || [];
+          const leadSuit = cards[0] ? cards[0].card[1] : null;
+          const winPlay = cards.find((p) => p.seat === me);
+          const isCut = !!(state.trump && leadSuit && leadSuit !== state.trump && winPlay && winPlay.card[1] === state.trump);
+          const cutHigh = isCut && cards.some((p) => p.seat !== me && (p.card[0] === "A" || p.card[0] === "7"));
+          emitQuestEvents({ trick_win: 1, cut_high: cutHigh ? 1 : 0 });
+          if (pending.length) announce();
+        }
+      }
+    }
+
     if (state.isClassic4) {
-      if (state.phase === "MATCH_END" && state.resolution) {
-        recordMatch(state, null);
+      if ((state.phase === "ROUND_END" || state.phase === "MATCH_END") && state.resolution) {
+        const rKey = [state.matchId, state.roundNumber].join("|");
+        if (lastQuestRoundKey !== rKey) {
+          lastQuestRoundKey = rKey;
+          emitQuestEvents({ round: 1 });
+        }
+        if (state.phase === "MATCH_END") {
+          recordMatch(state, null);
+        }
       }
       return;
     }
@@ -722,6 +792,19 @@
       unlock(C.fromTrick(state));
       announce();
     } else if ((state.phase === "ROUND_END" || state.phase === "MATCH_END") && state.resolution) {
+      const rKey = [state.matchId, state.roundNumber].join("|");
+      if (lastQuestRoundKey !== rKey) {
+        lastQuestRoundKey = rKey;
+        const res = state.resolution;
+        const qEv = { round: 1 };
+        if (res.apostador === me && res.ganhou) {
+          qEv.bid_made = 1;
+          if (res.aposta >= 60) qEv.bid_60 = 1;
+        } else if (res.apostador !== me && !res.ganhou) {
+          qEv.def_win = 1;
+        }
+        emitQuestEvents(qEv);
+      }
       unlock(C.fromRound(state, Object.values(roundTricks(state).tricks), U.profiles ? U.profiles() : {}));
       if (state.phase === "MATCH_END") {
         let practiceReview = null;
@@ -777,6 +860,14 @@
       if (acc.matches.length > MAX_MATCHES) acc.matches.shift();
       const savedOk = writeAll(all);
       if (savedOk && acc.cloudId) scheduleCloudSync();
+      emitQuestEvents({
+        match: 1,
+        classic4: 1,
+        win: (state.winners || []).includes(me) ? 1 : 0,
+        online: state.mode !== "LOCAL" ? 1 : 0,
+        fast: state.fast ? 1 : 0,
+        match_pts: passPts,
+      });
       if (global.SuecaPasse && global.SuecaPasse.renderButton) global.SuecaPasse.renderButton();
       pending.push({
         text: savedOk
@@ -833,7 +924,9 @@
 
     lastElo = Object.assign({ matchId: id, kind: isRankedOnline ? "online" : "practice" }, eloRes);
 
-    const mine = (state.roundHistory || []).filter((r) => r.apostador === me);
+    const rh = state.roundHistory || [];
+    const mine = rh.filter((r) => r.apostador === me);
+    const defs = rh.filter((r) => r.apostador !== me);
     acc.matches.push({
       id,
       at: Date.now(),
@@ -848,12 +941,25 @@
       rounds: state.roundNumber,
       bids: mine.length,
       made: mine.filter((r) => r.ganhou).length,
+      bidSum: mine.reduce((s, r) => s + (Number(r.aposta) || 0), 0),
       bullseyes: mine.filter((r) => r.tipo === "Bullseye").length,
       lucky: mine.filter((r) => r.tipo === "Lucky" && r.ganhou).length,
+      luckyTotal: mine.filter((r) => r.tipo === "Lucky").length,
+      unluckyTotal: mine.filter((r) => r.tipo === "Unlucky").length,
+      unluckyFail: mine.filter((r) => r.tipo === "Unlucky" && !r.ganhou).length,
+      defRounds: defs.length,
+      defWins: defs.filter((r) => !r.ganhou).length,
     });
     if (acc.matches.length > MAX_MATCHES) acc.matches.shift();
     const savedOk = writeAll(all);
     if (savedOk && acc.cloudId) scheduleCloudSync();
+    emitQuestEvents({
+      match: 1,
+      win: state.winners.includes(me) ? 1 : 0,
+      online: state.mode !== "LOCAL" ? 1 : 0,
+      fast: state.fast ? 1 : 0,
+      match_pts: Math.max(0, Number(state.scores[me]) || 0),
+    });
     if (global.SuecaPasse && global.SuecaPasse.renderButton) global.SuecaPasse.renderButton();
     const sign = eloRes.delta >= 0 ? "+" : "";
     pending.push({
@@ -892,6 +998,160 @@
       total: matches.length, wins, losses: matches.length - wins, rate: pct(wins, matches.length), run, best,
       bids: sum("bids"), bidRate: pct(sum("made"), sum("bids")), bullseyes: sum("bullseyes"), lucky: sum("lucky"),
     };
+  }
+
+  // --- Raio-X do Jogador & Índice de Borrado (Local e Público no Ranking) ---
+
+  function luckTierFor(score) {
+    if (score === null) return { icon: "❓", label: "Sem dados", color: "#9eb8ab" };
+    if (score >= 75) return { icon: "🍀", label: "Borrado Supremo", color: "#52e58c" };
+    if (score >= 60) return { icon: "✨", label: "Abençoado", color: "#7ef2ad" };
+    if (score >= 42) return { icon: "⚖️", label: "Equilibrado", color: "#f8dc8c" };
+    if (score >= 26) return { icon: "🌧️", label: "Nuvem Negra", color: "#ff9b54" };
+    return { icon: "💀", label: "Amaldiçoado", color: "#ff6b6b" };
+  }
+
+  function computeXRayFromRaw(raw, fallbackRow) {
+    const r = raw && typeof raw === "object" ? raw : {};
+    const fb = fallbackRow && typeof fallbackRow === "object" ? fallbackRow : {};
+    const num = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : 0);
+    const played = num(r.played || fb.matches_played);
+    const wins = num(r.wins || fb.wins);
+    const rounds = num(r.rounds);
+    const bids = num(r.bids);
+    const made = num(r.made);
+    const bullseyes = num(r.bullseyes);
+    const lucky = num(r.lucky);
+    const bidSum = num(r.bidSum);
+    const bidSumCount = num(r.bidSumCount) || (bidSum > 0 ? bids : 0);
+    const luckyTotal = num(r.luckyTotal);
+    const unluckyTotal = num(r.unluckyTotal);
+    const unluckyFail = num(r.unluckyFail);
+    const defRounds = num(r.defRounds);
+    const defWins = num(r.defWins);
+
+    const winRate = played > 0 ? Math.round((100 * wins) / played) : null;
+    const bidRate = bids > 0 ? Math.round((100 * made) / bids) : null;
+    const avgBid = bidSum > 0 && bidSumCount > 0 ? Math.round((bidSum / bidSumCount) * 10) / 10 : null;
+    const defRate = defRounds > 0 ? Math.round((100 * defWins) / defRounds) : null;
+    const bidShare = rounds > 0 ? Math.round((100 * bids) / rounds) : null;
+
+    // Índice de Borrado (0–100): combina Lucky rescues, Unlucky betrayals e Bullseyes
+    let luckScore = null;
+    const detailedEvents = luckyTotal + unluckyTotal;
+    if (detailedEvents >= 2) {
+      const lRate = luckyTotal > 0 ? lucky / luckyTotal : 0.35;
+      const uFailRate = unluckyTotal > 0 ? unluckyFail / unluckyTotal : 0.35;
+      const bullBonus = bids > 0 ? Math.min(18, (bullseyes / bids) * 65) : 0;
+      const rawScore = 50 + (lRate - 0.35) * 44 + (0.35 - uFailRate) * 44 + bullBonus;
+      const conf = Math.min(1, detailedEvents / 8);
+      luckScore = Math.max(5, Math.min(98, Math.round(50 + (rawScore - 50) * conf)));
+    } else if (bids >= 2) {
+      const lPerBid = lucky / bids;
+      const bPerBid = bullseyes / bids;
+      const rawScore = 50 + (lPerBid - 0.05) * 240 + Math.min(20, bPerBid * 180);
+      const conf = Math.min(1, bids / 12);
+      luckScore = Math.max(12, Math.min(96, Math.round(50 + (rawScore - 50) * conf)));
+    }
+
+    // ADN / Estilo de Jogo
+    let style;
+    if (played < 2 || bids < 2) {
+      style = { icon: "🌱", label: "Em Aquecimento", desc: "Joga mais algumas partidas para revelar o teu estilo!" };
+    } else if (bids >= 5 && bullseyes / bids >= 0.14) {
+      style = { icon: "🎯", label: "Sniper", desc: "Cirúrgico nas contas — crava Bullseyes como ninguém." };
+    } else if ((avgBid !== null && avgBid >= 61) || (bidShare !== null && bidShare >= 48)) {
+      style = { icon: "🔥", label: "Kamikaze", desc: "Não tem medo do leilão — entra a matar e arrisca alto!" };
+    } else if (defRate !== null && defRate >= 58 && (bidShare === null || bidShare <= 36)) {
+      style = { icon: "🛡️", label: "Muralha", desc: "Espera pelo erro alheio e derruba apostas na defesa." };
+    } else if (bidRate !== null && bidRate >= 72 && bids >= 5) {
+      style = { icon: "🧊", label: "Calculista", desc: "Só entra no leilão quando tem a mão bem controlada." };
+    } else if (played >= 5 && winRate !== null && winRate >= 55) {
+      style = { icon: "👑", label: "Dominador", desc: "Controla a mesa e ganha consistentemente." };
+    } else if (bidRate !== null && bidRate <= 45 && bids >= 6) {
+      style = { icon: "🎲", label: "Caótico", desc: "Pura adrenalina — leilões arrojados até à última carta." };
+    } else {
+      style = { icon: "🃏", label: "Versátil", desc: "Equilibrado entre ataque no leilão e defesa sólida." };
+    }
+
+    return {
+      played, wins, rounds, bids, made, bullseyes, lucky,
+      luckyTotal, unluckyTotal, unluckyFail, defRounds, defWins,
+      winRate, bidRate, avgBid, defRate, bidShare,
+      luckScore,
+      luckTier: luckTierFor(luckScore),
+      style,
+    };
+  }
+
+  function computeXRay(matches) {
+    const list = (Array.isArray(matches) ? matches : []).filter((m) => m && !m.classic4);
+    const raw = {
+      played: list.length,
+      wins: 0,
+      rounds: 0,
+      bids: 0,
+      made: 0,
+      bullseyes: 0,
+      lucky: 0,
+      bidSum: 0,
+      bidSumCount: 0,
+      luckyTotal: 0,
+      unluckyTotal: 0,
+      unluckyFail: 0,
+      defRounds: 0,
+      defWins: 0,
+    };
+    for (const m of list) {
+      if (m.won) raw.wins += 1;
+      raw.rounds += Number(m.rounds) || 0;
+      const b = Number(m.bids) || 0;
+      raw.bids += b;
+      raw.made += Number(m.made) || 0;
+      raw.bullseyes += Number(m.bullseyes) || 0;
+      raw.lucky += Number(m.lucky) || 0;
+      if (Number(m.bidSum) > 0 && b > 0) {
+        raw.bidSum += Number(m.bidSum);
+        raw.bidSumCount += b;
+      }
+      raw.luckyTotal += Number(m.luckyTotal) || 0;
+      raw.unluckyTotal += Number(m.unluckyTotal) || 0;
+      raw.unluckyFail += Number(m.unluckyFail) || 0;
+      raw.defRounds += Number(m.defRounds) || 0;
+      raw.defWins += Number(m.defWins) || 0;
+    }
+    return computeXRayFromRaw(raw);
+  }
+
+  function renderXRayHtml(xr) {
+    if (!xr) return "";
+    const luckVal = xr.luckScore !== null ? xr.luckScore + "/100" : "—";
+    const luckPct = xr.luckScore !== null ? xr.luckScore : 50;
+    const luckDetail = xr.unluckyTotal > 0 || xr.luckyTotal > 0
+      ? T("Salvo:") + " " + xr.lucky + (xr.luckyTotal ? "/" + xr.luckyTotal : "") + " · " + T("Tramado:") + " " + xr.unluckyFail + (xr.unluckyTotal ? "/" + xr.unluckyTotal : "")
+      : T("Salvo pela Lucky:") + " " + xr.lucky + " · Bullseyes: " + xr.bullseyes;
+    return (
+      '<div class="xray-card">' +
+        '<div class="xray-head">' +
+          '<div><strong>📊 ' + T("Raio-X do Jogador") + '</strong><small>' + U.escapeHtml(T(xr.style.desc)) + "</small></div>" +
+          '<span class="xray-style-badge">' + xr.style.icon + " " + U.escapeHtml(T(xr.style.label)) + "</span>" +
+        "</div>" +
+        '<div class="xray-luck-box" style="--luck-c:' + xr.luckTier.color + '">' +
+          '<div class="xray-luck-top">' +
+            '<span>' + xr.luckTier.icon + " " + T("Índice de Borrado") + ': <strong style="color:' + xr.luckTier.color + '">' + U.escapeHtml(T(xr.luckTier.label)) + "</strong></span>" +
+            '<b>' + luckVal + "</b>" +
+          "</div>" +
+          '<div class="win-bar xray-luck-bar"><i style="width:' + luckPct + '%;background:' + xr.luckTier.color + '"></i></div>' +
+          '<small class="xray-luck-sub">' + luckDetail + "</small>" +
+        "</div>" +
+        '<div class="xray-grid">' +
+          '<div class="xray-cell"><strong>' + (xr.avgBid !== null ? xr.avgBid : "—") + "</strong><span>" + T("Aposta Média") + "</span></div>" +
+          '<div class="xray-cell"><strong>' + (xr.bidRate !== null ? xr.bidRate + "%" : "—") + "</strong><span>" + T("Sucesso Leilão") + "</span></div>" +
+          '<div class="xray-cell"><strong>' + (xr.defRate !== null ? xr.defRate + "%" : "—") + "</strong><span>" + T("Muralha Defesa") + "</span></div>" +
+          '<div class="xray-cell"><strong>' + (xr.bidShare !== null ? xr.bidShare + "%" : "—") + "</strong><span>" + T("Agressividade") + "</span></div>" +
+        "</div>" +
+      "</div>"
+    );
   }
 
   // --- Janela ---
@@ -1051,6 +1311,7 @@
 
     return (
       eloStrip +
+      renderXRayHtml(computeXRay(matches)) +
       '<div class="opt-row conta-filter">' +
         [["tudo", T("Tudo")], ["online", "Online"], ["treino", T("Treino")]].map(([id, label]) =>
           '<button type="button" class="opt-btn' + (filter === id ? " active" : "") + '" aria-pressed="' + (filter === id) + '" data-filter="' + id + '"><span>' + label + "</span></button>"
@@ -1522,7 +1783,7 @@
   global.SuecaConta = {
     mergeAccounts, cleanCopy, computeHeadToHead, track, announce, foundSecret, renderLobbyFriends,
     current, conquistasList, ensureCode, getProfile, refreshAmigos, isDev, isDevAccount, setNameColor, DEV_USERS,
-    currentTitle, setTitle, currentFrame, setFrame, claimPassTiers, computeEloDelta, tierForElo, ELO_START, ELO_TIERS,
+    currentTitle, setTitle, currentFrame, setFrame, claimPassTiers, updateQuests, computeXRay, computeXRayFromRaw, renderXRayHtml, luckTierFor, computeEloDelta, tierForElo, ELO_START, ELO_TIERS,
     lastEloChange: (matchId) => (lastElo && (!matchId || lastElo.matchId === matchId) ? lastElo : null),
   };
 })(window);
