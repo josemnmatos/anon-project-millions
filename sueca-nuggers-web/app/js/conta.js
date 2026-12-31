@@ -345,6 +345,7 @@
       frame: typeof p.frame === "string" && ["", "gelo", "chamas", "diamante", "ouro"].includes(p.frame) ? p.frame : "",
       frameAt: Number(p.frameAt) || 0,
       passClaimed: Array.isArray(p.passClaimed) ? p.passClaimed.filter((n) => Number.isInteger(n) && n >= 1 && n <= 30) : [],
+      towerCleared: Array.isArray(p.towerCleared) ? p.towerCleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= 5) : [],
       quests: p.quests && typeof p.quests === "object" ? p.quests : {},
       questClaims: p.questClaims && typeof p.questClaims === "object" ? p.questClaims : {},
       questXpBase: Number.isFinite(p.questXpBase) && p.questXpBase > 0 ? Math.round(p.questXpBase) : 0,
@@ -398,6 +399,10 @@
       (Array.isArray(remoteAcc.passClaimed) ? remoteAcc.passClaimed : [])
         .concat(Array.isArray(fallbackLocal.passClaimed) ? fallbackLocal.passClaimed : [])
     )].sort((x, y) => x - y);
+    merged.towerCleared = [...new Set(
+      (Array.isArray(remoteAcc.towerCleared) ? remoteAcc.towerCleared : [])
+        .concat(Array.isArray(fallbackLocal.towerCleared) ? fallbackLocal.towerCleared : [])
+    )].filter((n) => Number.isInteger(n) && n >= 1 && n <= 5).sort((x, y) => x - y);
     merged.questClaims = Object.assign({}, remoteAcc.questClaims || {}, fallbackLocal.questClaims || {});
     merged.questXpBase = Math.max(Number(remoteAcc.questXpBase) || 0, Number(fallbackLocal.questXpBase) || 0);
     const mq = (aQ, bQ) => {
@@ -659,6 +664,7 @@
       matches: [...matches.values()].sort((x, y) => x.at - y.at).slice(-MAX_MATCHES),
       unlocked,
       passClaimed: [...new Set((a.passClaimed || []).concat(b.passClaimed || []))].sort((x, y) => x - y),
+      towerCleared: [...new Set((a.towerCleared || []).concat(b.towerCleared || []))].filter((n) => Number.isInteger(n) && n >= 1 && n <= 5).sort((x, y) => x - y),
       questClaims: Object.assign({}, b.questClaims || {}, a.questClaims || {}),
       questXpBase: Math.max(Number(a.questXpBase) || 0, Number(b.questXpBase) || 0),
       quests: a.quests || b.quests || {},
@@ -976,7 +982,17 @@
     const rh = state.roundHistory || [];
     const mine = rh.filter((r) => r.apostador === me);
     const defs = rh.filter((r) => r.apostador !== me);
-    acc.matches.push({
+    const trumpStats = {};
+    let maxBidMade = 0;
+    for (const r of mine) {
+      if (r.trunfo && ["C", "E", "O", "P"].includes(r.trunfo)) {
+        if (!trumpStats[r.trunfo]) trumpStats[r.trunfo] = [0, 0];
+        trumpStats[r.trunfo][1] += 1;
+        if (r.ganhou) trumpStats[r.trunfo][0] += 1;
+      }
+      if (r.ganhou && Number(r.aposta) > maxBidMade) maxBidMade = Number(r.aposta);
+    }
+    const matchRec = {
       id,
       at: Date.now(),
       online: state.mode !== "LOCAL",
@@ -998,7 +1014,10 @@
       unluckyFail: mine.filter((r) => r.tipo === "Unlucky" && !r.ganhou).length,
       defRounds: defs.length,
       defWins: defs.filter((r) => !r.ganhou).length,
-    });
+    };
+    if (Object.keys(trumpStats).length) matchRec.trumpStats = trumpStats;
+    if (maxBidMade > 0) matchRec.maxBidMade = maxBidMade;
+    acc.matches.push(matchRec);
     if (acc.matches.length > MAX_MATCHES) acc.matches.shift();
     const savedOk = writeAll(all);
     if (savedOk && acc.cloudId) scheduleCloudSync();
@@ -1203,11 +1222,153 @@
     );
   }
 
+  // --- Naipe da Sorte & Recordes Pessoais ---
+
+  const SUIT_META = [
+    { suit: "C", sym: "♥", name: "Copas", red: true },
+    { suit: "E", sym: "♠", name: "Espadas", red: false },
+    { suit: "O", sym: "♦", name: "Ouros", red: true },
+    { suit: "P", sym: "♣", name: "Paus", red: false },
+  ];
+
+  function computeRecordsFromRaw(raw, matches) {
+    const r = raw && typeof raw === "object" ? raw : {};
+    const ts = r.trumpStats && typeof r.trumpStats === "object" ? r.trumpStats : {};
+    const suits = SUIT_META.map((m) => {
+      const pair = Array.isArray(ts[m.suit]) ? ts[m.suit] : [0, 0];
+      const made = Math.max(0, Number(pair[0]) || 0);
+      const total = Math.max(made, Number(pair[1]) || 0);
+      const rate = total > 0 ? Math.round((100 * made) / total) : null;
+      return Object.assign({}, m, { made, total, rate });
+    });
+
+    const withData = suits.filter((s) => s.total > 0);
+    let bestSuit = null;
+    let worstSuit = null;
+    if (withData.length >= 1) {
+      const sortedBest = withData.slice().sort((a, b) => b.rate - a.rate || b.total - a.total);
+      if (withData.length >= 2 || sortedBest[0].rate >= 50) bestSuit = sortedBest[0];
+      if (withData.length >= 2) {
+        const sortedWorst = withData.slice().sort((a, b) => a.rate - b.rate || b.total - a.total);
+        if (sortedWorst[0].suit !== bestSuit.suit && sortedWorst[0].rate < bestSuit.rate) {
+          worstSuit = sortedWorst[0];
+        }
+      }
+    }
+
+    const maxBidMade = Math.max(0, Number(r.maxBidMade) || 0);
+    const bestStreak = Math.max(0, Number(r.bestStreak) || 0);
+
+    let nemesis = null;
+    let victim = null;
+    const showH2h = Array.isArray(matches);
+    if (showH2h && matches.length) {
+      const h2h = computeHeadToHead(matches).filter((x) => x.played >= 2);
+      const humans = h2h.filter((x) => !x.isBot);
+      const pool = humans.length >= 2 ? humans : h2h;
+      const lossPool = pool.filter((x) => x.losses > 0).sort((a, b) => a.rate - b.rate || b.losses - a.losses || b.played - a.played);
+      const winPool = pool.filter((x) => x.wins > 0).sort((a, b) => b.rate - a.rate || b.wins - a.wins || b.played - a.played);
+      if (lossPool.length) nemesis = lossPool[0];
+      if (winPool.length) {
+        victim = winPool.find((x) => !nemesis || x.name !== nemesis.name) || (pool.length === 1 ? winPool[0] : null);
+      }
+    }
+
+    return {
+      suits,
+      bestSuit,
+      worstSuit,
+      hasSuitData: withData.length > 0,
+      maxBidMade,
+      bestStreak,
+      nemesis,
+      victim,
+      showH2h,
+    };
+  }
+
+  function computeRecords(matches) {
+    const all = Array.isArray(matches) ? matches : [];
+    const ts = { C: [0, 0], E: [0, 0], O: [0, 0], P: [0, 0] };
+    let maxBidMade = 0;
+    let bestStreak = 0;
+    let run = 0;
+    for (const m of all) {
+      if (!m) continue;
+      run = m.won ? run + 1 : 0;
+      if (run > bestStreak) bestStreak = run;
+      if (m.classic4 || m.italiana5) continue;
+      if (Number(m.maxBidMade) > maxBidMade) maxBidMade = Number(m.maxBidMade);
+      if (m.trumpStats && typeof m.trumpStats === "object") {
+        for (const s of ["C", "E", "O", "P"]) {
+          const p = m.trumpStats[s];
+          if (Array.isArray(p)) {
+            ts[s][0] += Math.max(0, Number(p[0]) || 0);
+            ts[s][1] += Math.max(0, Number(p[1]) || 0);
+          }
+        }
+      }
+    }
+    return computeRecordsFromRaw({ trumpStats: ts, maxBidMade, bestStreak }, all);
+  }
+
+  function renderRecordsHtml(rec) {
+    if (!rec) return "";
+    const esc = U && U.escapeHtml ? U.escapeHtml : (s) => String(s);
+    const headHint = rec.bestSuit
+      ? T("Naipe da Sorte:") + " " + rec.bestSuit.sym + " " + T(rec.bestSuit.name) + " (" + rec.bestSuit.rate + "%)"
+      : T("Aposta em 3J para descobrir o teu naipe da sorte!");
+
+    const suitsHtml = rec.suits.map((s) => {
+      const isBest = rec.bestSuit && rec.bestSuit.suit === s.suit;
+      const isWorst = rec.worstSuit && rec.worstSuit.suit === s.suit;
+      const cls = isBest ? " best" : isWorst ? " worst" : "";
+      const symStyle = s.red ? ' style="color:#ff7a7a"' : "";
+      const tag = isBest ? "🍀 " : isWorst ? "💀 " : "";
+      return (
+        '<div class="suit-luck-cell' + cls + '">' +
+          '<div class="sl-sym"' + symStyle + ">" + s.sym + "</div>" +
+          "<strong>" + (s.rate !== null ? tag + s.rate + "%" : "—") + "</strong>" +
+          "<span>" + (s.total > 0 ? s.made + "/" + s.total : T(s.name)) + "</span>" +
+        "</div>"
+      );
+    }).join("");
+
+    const pills = [
+      '<div class="record-pill"><small>🏆 ' + T("Maior Aposta Cumprida") + "</small><strong>" + (rec.maxBidMade > 0 ? rec.maxBidMade + " pts" : "—") + "</strong></div>",
+      '<div class="record-pill"><small>🔥 ' + T("Melhor Série") + "</small><strong>" + (rec.bestStreak > 0 ? rec.bestStreak + " " + (rec.bestStreak === 1 ? T("vitória") : T("vitórias")) : "—") + "</strong></div>",
+    ];
+    if (rec.showH2h || rec.nemesis || rec.victim) {
+      pills.push(
+        '<div class="record-pill nemesis"><small>💀 ' + T("Teu Carrasco") + "</small><strong>" +
+          (rec.nemesis ? esc(I.bot(rec.nemesis.name)) + " (" + rec.nemesis.rate + "%)" : "—") +
+        "</strong></div>"
+      );
+      pills.push(
+        '<div class="record-pill victim"><small>🎯 ' + T("Melhor Vítima") + "</small><strong>" +
+          (rec.victim ? esc(I.bot(rec.victim.name)) + " (" + rec.victim.rate + "%)" : "—") +
+        "</strong></div>"
+      );
+    }
+
+    return (
+      '<div class="records-card">' +
+        '<div class="records-head">' +
+          '<strong>🍀 ' + T("Naipe da Sorte & Recordes") + "</strong>" +
+          "<small>" + esc(headHint) + "</small>" +
+        "</div>" +
+        '<div class="suit-luck-grid">' + suitsHtml + "</div>" +
+        '<div class="records-grid">' + pills.join("") + "</div>" +
+      "</div>"
+    );
+  }
+
   // --- Janela ---
 
   function renderButton() {
     const acc = current();
     if (global.SuecaPasse && global.SuecaPasse.renderButton) global.SuecaPasse.renderButton();
+    if (global.SuecaTorre && global.SuecaTorre.renderButton) global.SuecaTorre.renderButton();
     const btn = $("btn-home-conta");
     if (acc && U.renderStyledName) {
       btn.innerHTML = U.renderStyledName(acc.name, {
@@ -1361,6 +1522,7 @@
     return (
       eloStrip +
       renderXRayHtml(computeXRay(matches)) +
+      renderRecordsHtml(computeRecords(matches)) +
       '<div class="opt-row conta-filter">' +
         [["tudo", T("Tudo")], ["online", "Online"], ["treino", T("Treino")]].map(([id, label]) =>
           '<button type="button" class="opt-btn' + (filter === id ? " active" : "") + '" aria-pressed="' + (filter === id) + '" data-filter="' + id + '"><span>' + label + "</span></button>"
@@ -1832,7 +1994,7 @@
   global.SuecaConta = {
     mergeAccounts, cleanCopy, computeHeadToHead, track, announce, foundSecret, renderLobbyFriends,
     current, conquistasList, ensureCode, getProfile, refreshAmigos, isDev, isDevAccount, setNameColor, DEV_USERS,
-    currentTitle, setTitle, currentFrame, setFrame, claimPassTiers, updateQuests, computeXRay, computeXRayFromRaw, renderXRayHtml, luckTierFor, computeEloDelta, tierForElo, ELO_START, ELO_TIERS,
+    currentTitle, setTitle, currentFrame, setFrame, claimPassTiers, updateQuests, computeXRay, computeXRayFromRaw, renderXRayHtml, computeRecords, computeRecordsFromRaw, renderRecordsHtml, luckTierFor, computeEloDelta, tierForElo, ELO_START, ELO_TIERS,
     lastEloChange: (matchId) => (lastElo && (!matchId || lastElo.matchId === matchId) ? lastElo : null),
   };
 })(window);

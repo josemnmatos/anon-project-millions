@@ -27,6 +27,7 @@
     muted: {}, // seat -> nome de quem silenciei nesta sala (só para mim)
     shownTrickCards: new Set(), // cartas da vaza já animadas (para não repetir a animação)
     autoSingle: false, // QoL: jogar automaticamente quando só há 1 carta legal
+    evalBarOn: true,   // Barra de avaliação ao vivo (estilo Chess.com) no Modo Treino
     autoPlayTimer: null,
     autoPlayKey: "",
     practiceMode: "3p",
@@ -47,6 +48,8 @@
   try {
     UI.sfxMuted = localStorage.getItem("sueca_nuggers_muted") === "1";
     UI.autoSingle = localStorage.getItem("sueca_nuggers_auto_single") === "1";
+    const evPref = localStorage.getItem("sueca_nuggers_eval_bar");
+    UI.evalBarOn = evPref === null ? true : evPref === "1";
   } catch (_) {}
 
   A.setMuted(UI.sfxMuted);
@@ -795,6 +798,21 @@
         renderAutoPlayButton();
       });
     }
+    if ($("btn-sheet-evalbar")) {
+      $("btn-sheet-evalbar").addEventListener("click", () => {
+        UI.evalBarOn = !UI.evalBarOn;
+        try { localStorage.setItem("sueca_nuggers_eval_bar", UI.evalBarOn ? "1" : "0"); } catch (_) {}
+        renderEvalBarButton();
+        if (UI.state) renderEvalBar(UI.state);
+      });
+    }
+    if ($("eval-bar-wrap")) {
+      $("eval-bar-wrap").addEventListener("click", () => {
+        const ev = UI.state && UI.state.liveEval;
+        if (!ev) return;
+        showToast("📊 " + T("Apostador:") + " " + ev.pct + "% (" + T("esperado") + " ~" + ev.expected + " vs " + ev.aposta + ")");
+      });
+    }
 
     if ($("btn-close-review")) {
       $("btn-close-review").addEventListener("click", () => $("modal-review").classList.add("hidden"));
@@ -1112,7 +1130,8 @@
 
     // 1. Topbar
     const seriesPrefix = state.series ? "🏆 " + state.series.current + "/" + state.series.total + " · " : "";
-    $("hud-round").textContent = (is5 ? "🎭 5J · " : is4 ? "🤝 2v2 · " : seriesPrefix) + T("Ronda ") + state.roundNumber;
+    const towerPrefix = state.towerFloor ? "🐉 " + T("Andar ") + state.towerFloor.num + "/5 · " : "";
+    $("hud-round").textContent = (towerPrefix || (is5 ? "🎭 5J · " : is4 ? "🤝 2v2 · " : seriesPrefix)) + T("Ronda ") + state.roundNumber;
     const roomTag = $("hud-room-tag");
     if (state.roomCode) {
       roomTag.textContent = T("Sala ") + state.roomCode;
@@ -1228,10 +1247,10 @@
       }
     }
 
-    // 3b. Faixa de Contrato / Trunfo
+    // 3b. Faixa de Contrato / Trunfo e Barra Chess.com
     renderContractStrip(state);
-
     renderTrumpWidget(state);
+    renderEvalBar(state);
 
     // 4. Monte (escondido em 4J e 5J porque todas as 40 cartas estão nas mãos)
     const showMonte = state.phase !== "LOBBY" && !is4 && !is5;
@@ -1433,6 +1452,23 @@
     }
 
     strip.innerHTML = parts.join("");
+  }
+
+  function renderEvalBar(state) {
+    const wrap = $("eval-bar-wrap");
+    if (!wrap) return;
+    const ev = state && state.liveEval;
+    const allowed = !!ev && (state.isSpectator || (state.mode === "LOCAL" && UI.evalBarOn));
+    wrap.classList.toggle("hidden", !allowed);
+    if (!allowed) return;
+    const pct = Math.max(2, Math.min(98, ev.pct));
+    const fill = $("eval-bar-fill");
+    const topEl = $("eval-bar-top");
+    const botEl = $("eval-bar-bot");
+    if (fill) fill.style.height = pct + "%";
+    if (topEl) topEl.textContent = pct < 50 ? (100 - pct) + "%" : "";
+    if (botEl) botEl.textContent = pct >= 50 ? pct + "%" : "";
+    wrap.title = T("Barra de avaliação ao vivo — Apostador: ") + pct + "% (" + T("esperado") + " ~" + ev.expected + " vs " + ev.aposta + ")";
   }
 
   function renderTrumpWidget(state) {
@@ -2136,7 +2172,7 @@
     // Se algum modal de menu/chat estiver aberto, só tratamos toggles L / F
     const blocking = [
       "modal-customize", "modal-falas", "modal-conta", "modal-perfil",
-      "modal-passe", "modal-ranking", "modal-puzzles", "modal-review",
+      "modal-passe", "modal-torre", "modal-ranking", "modal-puzzles", "modal-review",
       "modal-rules", "modal-table-chat",
     ];
     for (const id of blocking) {
@@ -2350,6 +2386,14 @@
     btn.textContent = UI.autoSingle ? T("Carta única auto: Ligado") : T("Carta única auto: Desligado");
   }
 
+  function renderEvalBarButton() {
+    const btn = $("btn-sheet-evalbar");
+    if (!btn) return;
+    const show = !!(UI.state && UI.state.mode === "LOCAL" && !UI.state.isClassic4 && !UI.state.isItaliana5);
+    btn.classList.toggle("hidden", !show);
+    btn.textContent = UI.evalBarOn ? "📊 " + T("Barra Chess.com: Ligada") : "📊 " + T("Barra Chess.com: Desligada");
+  }
+
   function buildWinProbChartHtml(state) {
     const rounds = state.roundHistory || [];
     if (!rounds.length || !B.probabilidadesMarcador) return "";
@@ -2419,6 +2463,7 @@
     renderSheet(UI.state);
     renderSoundButton();
     renderAutoPlayButton();
+    renderEvalBarButton();
     $("modal-sheet").classList.remove("hidden");
   }
 
@@ -2687,6 +2732,14 @@
         UI.session.setRematchReady(!iAmReady);
       });
     }
+    const towerNextBtn = $("btn-tower-next");
+    if (towerNextBtn && towerRes && towerRes.nextFloor) {
+      towerNextBtn.addEventListener("click", () => {
+        clearPackTimers();
+        UI.lastResolutionKey = null;
+        if (global.SuecaTorre) global.SuecaTorre.startFloor(towerRes.nextFloor.num);
+      });
+    }
     const rematchBtn = $("btn-rematch");
     if (rematchBtn && state.mode === "ONLINE_HOST") {
       rematchBtn.classList.toggle("all-ready-pulse", allReady);
@@ -2813,6 +2866,14 @@
 
     const nextBtn = $("btn-next-round");
     if (nextBtn) nextBtn.addEventListener("click", () => UI.session.sendAction({ kind: "NEXT_ROUND" }));
+    const towerNextBtn = $("btn-tower-next");
+    if (towerNextBtn && towerRes && towerRes.nextFloor) {
+      towerNextBtn.addEventListener("click", () => {
+        clearPackTimers();
+        UI.lastResolutionKey = null;
+        if (global.SuecaTorre) global.SuecaTorre.startFloor(towerRes.nextFloor.num);
+      });
+    }
     const rematchBtn = $("btn-rematch");
     if (rematchBtn) {
       rematchBtn.addEventListener("click", () => {
@@ -2936,6 +2997,14 @@
 
     const nextBtn = $("btn-next-round");
     if (nextBtn) nextBtn.addEventListener("click", () => UI.session.sendAction({ kind: "NEXT_ROUND" }));
+    const towerNextBtn = $("btn-tower-next");
+    if (towerNextBtn && towerRes && towerRes.nextFloor) {
+      towerNextBtn.addEventListener("click", () => {
+        clearPackTimers();
+        UI.lastResolutionKey = null;
+        if (global.SuecaTorre) global.SuecaTorre.startFloor(towerRes.nextFloor.num);
+      });
+    }
     const rematchBtn = $("btn-rematch");
     if (rematchBtn) {
       rematchBtn.addEventListener("click", () => {
@@ -3132,9 +3201,35 @@
         "</div>";
     }
 
+    // Resultado da Torre dos Bosses (se estivermos num andar da Torre)
+    let towerRes = null;
+    let towerHtml = "";
+    if (isMatchEnd && state.towerFloor && global.SuecaTorre && global.SuecaTorre.onMatchEnd) {
+      towerRes = global.SuecaTorre.onMatchEnd(state);
+      if (towerRes) {
+        if (towerRes.won) {
+          const xpStr = towerRes.xp > 0 ? " +" + towerRes.xp + " XP " + T("no Nugger Pass!") : " (" + T("já concluído") + ")";
+          const titStr = towerRes.title ? " 🏅 " + T("Título desbloqueado: ") + "«" + T(towerRes.title) + "»!" : "";
+          towerHtml =
+            '<div class="torre-res-banner won">' +
+              "<strong>🐉 " + T("BOSS DERROTADO!") + " " + towerRes.floor.icon + " " + T("Andar ") + towerRes.floor.num + "/5</strong>" +
+              "<small>" + escapeHtml(T(towerRes.floor.name)) + " —" + escapeHtml(xpStr + titStr) + "</small>" +
+            "</div>";
+        } else {
+          towerHtml =
+            '<div class="torre-res-banner">' +
+              "<strong>💀 " + T("DERROTA NA TORRE") + " (" + T("Andar ") + towerRes.floor.num + "/5)</strong>" +
+              "<small>" + T("Os Bosses levaram a melhor desta vez. Tenta novamente!") + "</small>" +
+            "</div>";
+        }
+      }
+    }
+
     let rematchLabel =
       state.mode === "ONLINE_HOST" && state.spectators && state.spectators.length > 0
         ? T("Nova Partida (Rei da Mesa: entra ") + escapeHtml(state.spectators[0]) + ")"
+        : state.towerFloor
+        ? T("Tentar Andar ") + state.towerFloor.num + T(" Novamente")
         : T("Jogar Nova Partida");
     if (ser) {
       if (ser.finishedMatches < ser.total) {
@@ -3143,13 +3238,17 @@
         rematchLabel = T("Nova Noite de Sueca (") + ser.total + T(" partidas)");
       }
     }
+    const nextFloorBtnHtml = towerRes && towerRes.won && towerRes.nextFloor
+      ? '<button type="button" class="btn-primary btn-lg" id="btn-tower-next">🐉 ' + T("Próximo Andar: ") + towerRes.nextFloor.num + " — " + escapeHtml(T(towerRes.nextFloor.name)) + " →</button>"
+      : "";
     let actionsHtml = "";
     if (isMatchEnd) {
       actionsHtml =
         '<div class="res-actions">' +
-          (canAdvance ? '<button type="button" class="btn-primary btn-lg" id="btn-rematch">' + rematchLabel + "</button>" : T('<p class="pane-intro">A aguardar nova partida do anfitrião...</p>')) +
+          nextFloorBtnHtml +
+          (canAdvance ? '<button type="button" class="' + (nextFloorBtnHtml ? "btn-secondary" : "btn-primary btn-lg") + '" id="btn-rematch">' + rematchLabel + "</button>" : T('<p class="pane-intro">A aguardar nova partida do anfitrião...</p>')) +
           reviewBtnHtml +
-          (canAdvance ? T('<button type="button" class="btn-secondary" id="btn-download-jsonl">Guardar Registo (.jsonl)</button>') : "") +
+          (canAdvance && !state.towerFloor ? T('<button type="button" class="btn-secondary" id="btn-download-jsonl">Guardar Registo (.jsonl)</button>') : "") +
           T('<button type="button" class="btn-ghost" id="btn-res-home">Voltar ao Menu</button>') +
           talkHtml +
         "</div>";
@@ -3235,6 +3334,7 @@
       '<div class="res-reveal-details pending" id="res-reveal-details">' +
         '<h3 class="res-title ' + (isMatchEnd ? "champion" : res.ganhou ? "win" : "lose") + '">' + headlineHtml + "</h3>" +
         '<p class="res-sub">' + sublineHtml + "</p>" +
+        towerHtml +
         eloBoxHtml +
         mathHtml +
         scoresHtml +
@@ -3450,6 +3550,14 @@
       nextBtn.addEventListener("click", () => {
         clearPackTimers();
         UI.session.sendAction({ kind: "NEXT_ROUND" });
+      });
+    }
+    const towerNextBtn = $("btn-tower-next");
+    if (towerNextBtn && towerRes && towerRes.nextFloor) {
+      towerNextBtn.addEventListener("click", () => {
+        clearPackTimers();
+        UI.lastResolutionKey = null;
+        if (global.SuecaTorre) global.SuecaTorre.startFloor(towerRes.nextFloor.num);
       });
     }
     const rematchBtn = $("btn-rematch");
@@ -3695,6 +3803,17 @@
     redrawCards: () => {
       UI.handKey = null;
       if (UI.state && UI.state.phase !== "LOBBY") renderTable(UI.state);
+    },
+    startBossFloor: (floor) => {
+      const name = $("input-player-name").value.trim() || T("Tu");
+      saveName(name);
+      UI.lastResolutionKey = null;
+      const revSel = $("select-practice-review");
+      UI.session.startBossMatch({
+        playerName: name,
+        floor,
+        review: revSel ? revSel.value === "on" : false,
+      });
     },
   };
 

@@ -233,14 +233,17 @@
     { id: "tubarao",     label: "Tubarão da Mesa",      pass: true },
     { id: "milionario",  label: "Milionário de Pontos", pass: true },
     { id: "lendapasse",  label: "Lenda do Nugger Pass", pass: true },
+    { id: "boss_slayer", label: "Matador de Bosses",    towerFloor: 5 },
   ];
 
   function unlockedTitles(unlockedMap, isDev, acc) {
     const got = unlockedMap || {};
     const P = global.SuecaPasse;
+    const Tw = global.SuecaTorre;
     return TITLES.filter((t) => {
       if (t.devOnly) return !!isDev;
       if (t.pass) return !!(P && P.isUnlocked && P.isUnlocked("title", t.label, acc));
+      if (t.towerFloor) return !!(Tw && Tw.clearedFloors && Tw.clearedFloors(acc).includes(t.towerFloor));
       return !!got[t.ach];
     });
   }

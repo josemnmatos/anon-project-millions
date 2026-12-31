@@ -2413,3 +2413,191 @@ body.quake #app { animation: quake 0.4s steps(8); }
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* --- v44: Barra de Avaliação Chess.com, Torre dos Bosses & Naipe da Sorte / Recordes --- */
+.eval-bar-wrap {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: rgba(14, 18, 30, 0.88);
+  padding: 5px 4px;
+  box-shadow: var(--frame), 0 4px 0 rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  user-select: none;
+}
+.eval-bar-track {
+  position: relative;
+  width: 14px;
+  height: 142px;
+  background: linear-gradient(180deg, #992236 0%, #4e1828 100%);
+  overflow: hidden;
+  border: 2px solid #101422;
+}
+.eval-bar-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #7ef2ad 0%, #2eb86b 100%);
+  transition: height 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.eval-bar-mid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+.eval-bar-top, .eval-bar-bot {
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1;
+  min-width: 26px;
+  text-align: center;
+}
+.eval-bar-top { color: #ff8f9b; }
+.eval-bar-bot { color: #7ef2ad; }
+@media (max-width: 480px) {
+  .eval-bar-wrap { left: 3px; padding: 4px 3px; }
+  .eval-bar-track { width: 11px; height: 110px; }
+}
+
+.torre-home-btn {
+  border-color: rgba(196, 125, 255, 0.6) !important;
+  color: #e0b8ff !important;
+}
+.torre-hero { border-top-color: #c47dff !important; }
+.torre-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.torre-floor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel-deep);
+  padding: 10px;
+  border-left: 4px solid rgba(255, 255, 255, 0.16);
+}
+.torre-floor.ready {
+  border-left-color: #c47dff;
+  background: linear-gradient(135deg, rgba(155, 85, 255, 0.14), var(--panel-deep));
+}
+.torre-floor.claimed { border-left-color: var(--success); }
+.torre-floor.locked  { opacity: 0.6; }
+.torre-num {
+  min-width: 58px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.torre-num span { display: block; font-size: 1.4rem; line-height: 1.1; }
+.torre-num b    { display: block; font-size: 0.8rem; color: var(--gold-bright); }
+.torre-num small { display: block; font-size: 0.66rem; color: var(--text-muted); }
+.torre-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.torre-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.torre-title-row strong { font-size: 0.96rem; color: var(--text); }
+.torre-vs { font-size: 0.76rem; color: var(--gold-bright); }
+.torre-desc { margin: 0; font-size: 0.76rem; color: var(--text-muted); }
+.torre-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.torre-tag {
+  font-size: 0.68rem;
+  padding: 1px 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+.torre-tag.danger { background: rgba(240, 80, 79, 0.2); color: #ffb3b3; }
+.torre-tag.gold   { background: rgba(255, 210, 76, 0.2); color: var(--gold-bright); }
+.torre-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.torre-res-banner {
+  background: linear-gradient(135deg, rgba(160, 80, 255, 0.22), rgba(20, 26, 44, 0.9));
+  border-left: 4px solid #c47dff;
+  padding: 10px 12px;
+  margin: 8px 0;
+  text-align: left;
+}
+.torre-res-banner.won {
+  border-left-color: var(--gold-bright);
+  background: linear-gradient(135deg, rgba(82, 229, 140, 0.18), rgba(20, 26, 44, 0.92));
+}
+.torre-res-banner strong { display: block; font-size: 1rem; color: var(--gold-bright); }
+.torre-res-banner small  { display: block; font-size: 0.8rem; color: var(--text); margin-top: 2px; }
+
+/* Naipe da Sorte & Recordes Pessoais */
+.records-card {
+  background: var(--panel-deep);
+  border-top: 3px solid #ffd15c;
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.records-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.records-head strong { font-size: 0.96rem; color: var(--text); }
+.records-head small  { font-size: 0.74rem; color: var(--text-muted); }
+.suit-luck-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.suit-luck-cell {
+  background: rgba(255, 255, 255, 0.04);
+  padding: 7px 5px;
+  text-align: center;
+  border-bottom: 3px solid transparent;
+}
+.suit-luck-cell.best  { border-bottom-color: #52e58c; background: rgba(82, 229, 140, 0.1); }
+.suit-luck-cell.worst { border-bottom-color: #ff6b7b; background: rgba(255, 107, 123, 0.08); }
+.suit-luck-cell .sl-sym { font-size: 1.15rem; line-height: 1; }
+.suit-luck-cell strong  { display: block; font-size: 0.94rem; color: var(--gold-bright); margin-top: 2px; }
+.suit-luck-cell span    { display: block; font-size: 0.66rem; color: var(--text-muted); }
+.records-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.record-pill {
+  background: rgba(0, 0, 0, 0.22);
+  padding: 7px 9px;
+  border-left: 3px solid rgba(255, 210, 76, 0.55);
+}
+.record-pill.nemesis { border-left-color: #ff6b7b; }
+.record-pill.victim  { border-left-color: #52e58c; }
+.record-pill small   { display: block; font-size: 0.68rem; color: var(--text-muted); }
+.record-pill strong  { display: block; font-size: 0.88rem; color: var(--text); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

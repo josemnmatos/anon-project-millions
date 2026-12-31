@@ -20,8 +20,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=41" />
-  <link rel="stylesheet" href="css/pixel.css?v=41" />
+  <link rel="stylesheet" href="css/styles.css?v=44" />
+  <link rel="stylesheet" href="css/pixel.css?v=44" />
 </head>
 <body>
   <div id="app">
@@ -42,6 +42,7 @@
           <div class="home-header-actions">
             <button id="btn-home-customize" class="btn-ghost" type="button">Personalizar</button>
             <button id="btn-home-puzzles" class="btn-ghost" type="button">Puzzles</button>
+            <button id="btn-home-torre" class="btn-ghost torre-home-btn" type="button">🐉 Torre</button>
             <button id="btn-home-falas" class="btn-ghost" type="button">Falas</button>
             <button id="btn-home-rules" class="btn-ghost" type="button">Regras</button>
             <button id="btn-home-passe" class="btn-ghost pass-home-btn" type="button">🎟️ Nugger Pass</button>
@@ -379,6 +380,16 @@
 
         <!-- Arena central (Leilão / Trunfo / Troca / Vazas) -->
         <div class="table-center">
+          <!-- Barra de Avaliação ao Vivo (estilo Chess.com — Modo Treino / Espectadores) -->
+          <div id="eval-bar-wrap" class="eval-bar-wrap hidden" role="status" aria-live="polite">
+            <span class="eval-bar-top" id="eval-bar-top"></span>
+            <div class="eval-bar-track">
+              <div class="eval-bar-fill" id="eval-bar-fill" style="height:50%"></div>
+              <div class="eval-bar-mid"></div>
+            </div>
+            <span class="eval-bar-bot" id="eval-bar-bot">50%</span>
+          </div>
+
           <!-- Monte visual (baralho no centro) -->
           <div id="monte-widget" class="monte-widget" title="Monte (cartas por virar)">
             <div class="monte-stack">
@@ -472,6 +483,7 @@
         <div class="sheet-actions">
           <button id="btn-table-customize" class="btn-primary" type="button">Personalizar mesa, baralho e música</button>
           <button id="btn-sheet-autoplay" class="btn-secondary" type="button"></button>
+          <button id="btn-sheet-evalbar" class="btn-secondary" type="button"></button>
           <button id="btn-sheet-sound" class="btn-secondary" type="button"></button>
           <button id="btn-table-rules" class="btn-secondary" type="button">Regras do jogo</button>
         </div>
@@ -539,6 +551,21 @@
           </div>
         </div>
         <div id="perfil-body" class="customize-body"></div>
+      </div>
+    </div>
+
+    <!-- ======================================================
+         MODAL: TORRE DOS BOSSES (5 ANDARES SOLO)
+         ====================================================== -->
+    <div id="modal-torre" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Torre dos Bosses">
+      <div class="modal-card customize-card">
+        <div class="customize-top">
+          <div class="modal-header">
+            <h3>🐉 Torre dos Bosses</h3>
+            <button id="btn-close-torre" class="icon-btn" type="button" title="Fechar" data-px="close"></button>
+          </div>
+        </div>
+        <div id="torre-body" class="customize-body"></div>
       </div>
     </div>
 
@@ -667,30 +694,31 @@
   <script src="js/models-data.js?v=38"></script>
   <!-- Ao publicar alterações, aumenta o ?v= de todos os ficheiros para ninguém ficar com a versão antiga em cache -->
   <!-- Motor, Bots, Revisão, Rede (MQTT/WSS nativo, 0 dependências externas) e Interface -->
-  <script src="js/i18n.js?v=42"></script>
-  <script src="js/engine.js?v=42"></script>
-  <script src="js/bots.js?v=41"></script>
-  <script src="js/review.js?v=41"></script>
-  <script src="js/net.js?v=43"></script>
-  <script src="js/brawl-art.js?v=41"></script>
-  <script src="js/look.js?v=42"></script>
-  <script src="js/audio.js?v=41"></script>
-  <script src="js/ui.js?v=43"></script>
-  <script src="js/puzzles.js?v=41"></script>
-  <script src="js/chat.js?v=41"></script>
-  <script src="js/customize.js?v=42"></script>
-  <script src="js/falas.js?v=41"></script>
-  <script src="js/conquistas.js?v=41"></script>
-  <script src="js/amigos.js?v=41"></script>
-  <script src="js/cloud.js?v=41"></script>
-  <script src="js/conta.js?v=41"></script>
-  <script src="js/passe.js?v=41"></script>
-  <script src="js/ranking.js?v=41"></script>
-  <script src="js/perfil.js?v=41"></script>
+  <script src="js/i18n.js?v=44"></script>
+  <script src="js/engine.js?v=44"></script>
+  <script src="js/bots.js?v=44"></script>
+  <script src="js/review.js?v=44"></script>
+  <script src="js/net.js?v=44"></script>
+  <script src="js/brawl-art.js?v=44"></script>
+  <script src="js/look.js?v=44"></script>
+  <script src="js/audio.js?v=44"></script>
+  <script src="js/ui.js?v=44"></script>
+  <script src="js/puzzles.js?v=44"></script>
+  <script src="js/chat.js?v=44"></script>
+  <script src="js/customize.js?v=44"></script>
+  <script src="js/falas.js?v=44"></script>
+  <script src="js/conquistas.js?v=44"></script>
+  <script src="js/amigos.js?v=44"></script>
+  <script src="js/cloud.js?v=44"></script>
+  <script src="js/conta.js?v=44"></script>
+  <script src="js/passe.js?v=44"></script>
+  <script src="js/torre.js?v=44"></script>
+  <script src="js/ranking.js?v=44"></script>
+  <script src="js/perfil.js?v=44"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("./sw.js?v=43").catch(function () {});
+        navigator.serviceWorker.register("./sw.js?v=44").catch(function () {});
       });
     }
   </script>

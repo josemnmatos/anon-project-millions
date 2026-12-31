@@ -224,13 +224,16 @@
     if (Array.isArray(acc.passClaimed)) {
       out.passClaimed = [...new Set(acc.passClaimed.filter((n) => Number.isInteger(n) && n >= 1 && n <= 30))].sort((a, b) => a - b);
     }
+    if (Array.isArray(acc.towerCleared)) {
+      out.towerCleared = [...new Set(acc.towerCleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= 5))].sort((a, b) => a - b);
+    }
     if (acc.quests && typeof acc.quests === "object") {
       out.quests = acc.quests;
     }
     if (acc.questClaims && typeof acc.questClaims === "object") {
       const cleanClaims = {};
       for (const [k, v] of Object.entries(acc.questClaims)) {
-        if (/^[0-9W-]+:[a-z0-9_]{1,24}$/.test(k) && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= 200) {
+        if (/^[0-9a-zW-]+:[a-z0-9_]{1,24}$/.test(k) && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= 200) {
           cleanClaims[k] = Math.round(Number(v));
         }
       }

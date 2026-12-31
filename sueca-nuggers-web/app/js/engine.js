@@ -328,7 +328,12 @@
     startMatch() {
       // Cada partida (incluindo desforras) tem o seu id, para os registos .jsonl não se misturarem
       this.matchId = Date.now().toString(36) + "-" + secureRandomInt(9999);
-      this.scores = { A: 0, B: 0, C: 0 };
+      const init = this.config.initialScores || null;
+      this.scores = {
+        A: init && Number.isFinite(init.A) ? init.A : 0,
+        B: init && Number.isFinite(init.B) ? init.B : 0,
+        C: init && Number.isFinite(init.C) ? init.C : 0,
+      };
       this.roundNumber = 0;
       this.winners = [];
       this.roundLogs = [];
@@ -353,8 +358,13 @@
       }
       this.monte = this.deck.slice(30); // 10 cartas, índice 0 = topo
 
-      // Modo Arcade: sorteia uma Carta Modificadora para esta ronda
-      if (this.config.arcade) {
+      // Modo Arcade (ou modificador fixo de um andar da Torre dos Bosses)
+      if (this.config.fixedArcadeMod) {
+        this.arcadeMod = ARCADE_MODS.find((m) => m.id === this.config.fixedArcadeMod) || null;
+        if (this.arcadeMod && this.arcadeMod.id === "BLIND_TRUMP") {
+          this.trump = NAIPES[secureRandomInt(NAIPES.length)];
+        }
+      } else if (this.config.arcade) {
         this.arcadeMod = ARCADE_MODS[secureRandomInt(ARCADE_MODS.length)];
         if (this.arcadeMod.id === "BLIND_TRUMP") {
           this.trump = NAIPES[secureRandomInt(NAIPES.length)];
@@ -1863,6 +1873,107 @@
     }
   }
 
+  /** Avaliação ao vivo (0..100%) da hipótese do Apostador cumprir a aposta durante PLAY/TRICK_END (estilo barra Chess.com).
+   *  Usado APENAS no Modo Treino local e para Espectadores online — nunca enviado a jogadores ativos online! */
+  function computeLiveEval(match) {
+    if (!match || match.isClassic4 || match.isItaliana5) return null;
+    if ((match.phase !== "PLAY" && match.phase !== "TRICK_END") || !match.apostador || !match.aposta) return null;
+    const ap = match.apostador;
+    const B = match.aposta;
+    const tr = match.trump;
+    const mod = match.arcadeMod;
+    const Tnow = match.apostadorPoints || 0;
+    const doneTricks = match.phase === "TRICK_END" ? match.trickNumber : Math.max(0, match.trickNumber - 1);
+    const remTricks = Math.max(0, 10 - doneTricks);
+
+    // Pontos ainda em jogo nas mãos (excluindo a vaza atual se estivermos em PLAY)
+    let remHandPts = 0;
+    let apTrumps = 0, defTrumps = 0;
+    let apPower = 0, defPower = 0;
+    for (const s of JOGADORES) {
+      const h = (match.hands && match.hands[s]) || [];
+      for (const c of h) {
+        const v = cardPoints(c, tr, mod);
+        remHandPts += v;
+        const isTr = !!(tr && c[1] === tr);
+        const pw = (isTr ? 4.2 : 0) + (c[0] === "A" ? 3.8 : c[0] === "7" ? 2.6 : c[0] === "K" ? 1.1 : 0.25);
+        if (s === ap) {
+          if (isTr) apTrumps += 1;
+          apPower += pw;
+        } else {
+          if (isTr) defTrumps += 1;
+          defPower += pw;
+        }
+      }
+    }
+
+    // Avaliar a vaza atualmente na mesa (se PLAY com cartas jogadas)
+    let curTrickExp = 0;
+    let curTrickPts = 0;
+    if (match.phase === "PLAY" && Array.isArray(match.currentTrick) && match.currentTrick.length > 0) {
+      curTrickPts = match.currentTrick.reduce((acc, p) => acc + cardPoints(p.card, tr, mod), 0);
+      if (mod && mod.id === "DOUBLE_LAST_TRICK" && match.trickNumber === 10) curTrickPts *= 2;
+      const curWin = ganhar(match.currentTrick, tr);
+      const playedCount = match.currentTrick.length;
+      const apWinning = curWin === ap;
+      // Quanto mais cartas na mesa, mais certo é o vencedor da vaza atual
+      const certainty = playedCount === 2 ? 0.78 : 0.58;
+      curTrickExp = curTrickPts * (apWinning ? certainty : (1 - certainty));
+    }
+
+    // Share esperado das restantes mãos (combinando poder de mão + vantagem de ser apostador/trunfo)
+    const totPower = apPower + defPower;
+    let apShare = totPower > 0 ? apPower / totPower : 0.42;
+    if (apTrumps > defTrumps) apShare = Math.min(0.88, apShare + 0.06);
+    if (match.currentTurn === ap && match.phase === "PLAY" && match.currentTrick.length === 0) {
+      apShare = Math.min(0.9, apShare + 0.04);
+    }
+
+    const expFuturePts = curTrickExp + remHandPts * apShare;
+    const expT = Tnow + expFuturePts;
+
+    // Ajuste da Lucky / Unlucky Card quando todas as 10 vazas terminam
+    if (remTricks === 0) {
+      if (Tnow === B) return { pct: 100, expected: Tnow, aposta: B, currentPts: Tnow, tricksLeft: 0 };
+      const diff = B - Tnow;
+      const isDoubleMonte = !!(mod && mod.id === "DOUBLE_MONTE");
+      const maxSwing = isDoubleMonte ? 22 : 11;
+      let pEnd;
+      if (diff > 0) {
+        // Lucky Card: precisa de V >= diff
+        if (diff > maxSwing) pEnd = 0;
+        else if (diff <= 2) pEnd = isDoubleMonte ? 0.72 : 0.48;
+        else if (diff <= 4) pEnd = isDoubleMonte ? 0.58 : 0.36;
+        else if (diff <= 10) pEnd = isDoubleMonte ? 0.38 : 0.21;
+        else pEnd = isDoubleMonte ? 0.22 : 0.10;
+      } else {
+        // Unlucky Card: sobrevive se V <= |diff|
+        const margin = -diff;
+        if (margin >= maxSwing) pEnd = 1;
+        else if (margin >= 10) pEnd = isDoubleMonte ? 0.72 : 0.90;
+        else if (margin >= 4) pEnd = isDoubleMonte ? 0.60 : 0.79;
+        else if (margin >= 2) pEnd = isDoubleMonte ? 0.45 : 0.64;
+        else pEnd = isDoubleMonte ? 0.30 : 0.52;
+      }
+      return { pct: Math.round(pEnd * 100), expected: Tnow, aposta: B, currentPts: Tnow, tricksLeft: 0 };
+    }
+
+    // Distribuição normal aproximada em torno de expT com desvio que encolhe à medida que as vazas acabam
+    const sigma = Math.max(4.5, Math.sqrt(remTricks) * 5.8);
+    // Nota: em Sueca Nuggers, a Unlucky Card subtrai ~3 pts quando T > B e a Lucky soma ~3 pts quando T < B,
+    // pelo que o ponto neutro fica ligeiramente acima de B (~B + 0.5)
+    const z = (expT - (B + 0.4)) / sigma;
+    const prob = 1 / (1 + Math.exp(-1.7 * z));
+    const pct = Math.max(2, Math.min(98, Math.round(prob * 100)));
+    return {
+      pct,
+      expected: Math.round(expT),
+      aposta: B,
+      currentPts: Tnow,
+      tricksLeft: remTricks,
+    };
+  }
+
   global.SuecaEngine = {
     NAIPES,
     SUIT_INFO,
@@ -1903,6 +2014,7 @@
     formatCardText,
     computeMatchAwards,
     computeMatchHighlight,
+    computeLiveEval,
     MatchController,
     Sueca4MatchController,
     SuecaItaliana5MatchController,

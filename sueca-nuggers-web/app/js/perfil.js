@@ -137,6 +137,9 @@
     const xrayHtml = K.computeXRayFromRaw && K.renderXRayHtml
       ? K.renderXRayHtml(K.computeXRayFromRaw(row.xray, row))
       : "";
+    const recordsHtml = K.computeRecordsFromRaw && K.renderRecordsHtml
+      ? K.renderRecordsHtml(K.computeRecordsFromRaw(row.xray, null))
+      : "";
 
     const body = $("perfil-body");
     body.dataset.html = "";
@@ -155,6 +158,7 @@
         "</div>" +
       "</div>" +
       xrayHtml +
+      recordsHtml +
       '<div class="stat-grid">' +
         '<div class="stat-box"><strong>' + (row.online_wins || 0) + "/" + (row.online_played || 0) + "</strong><span>" + T("Vitórias Online") + "</span></div>" +
         '<div class="stat-box"><strong>' + (row.online_played > 0 ? Number(row.online_win_rate || 0).toFixed(1).replace(/\.0$/, "") + "%" : "—") + "</strong><span>" + T("% Online") + "</span></div>" +

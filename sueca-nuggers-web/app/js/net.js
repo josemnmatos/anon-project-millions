@@ -989,6 +989,10 @@
       view.fast = !!this.lobbyConfig.fast;
       view.turnSeconds = this.lobbyConfig.turnSeconds || 0;
       view.reviewEnabled = this.mode === "LOCAL" && !!this.lobbyConfig.review;
+      view.towerFloor = this.lobbyConfig.towerFloor || null;
+      view.liveEval = (this.mode === "LOCAL" || isSpec) && !this.match.isClassic4 && !this.match.isItaliana5 && E.computeLiveEval
+        ? E.computeLiveEval(this.match)
+        : null;
       // Tempo que falta, e não a hora: os relógios dos aparelhos podem não estar certos
       view.turnLeft = this._turnKey ? Math.max(0, this._turnEndsAt - Date.now()) : null;
       view.timeout = this._timeout;
@@ -1477,6 +1481,49 @@
           seats: this._publicSeats(),
         });
       }
+      this.match.startMatch();
+      this._emitState();
+      this._driveBotsIfNeeded();
+    }
+
+    startBossMatch(opts) {
+      this.destroy(true);
+      this.mode = "LOCAL";
+      this.mySeat = "A";
+      const playerName = (opts.playerName || "Tu").trim() || "Tu";
+      const floor = opts.floor;
+      this.lobbyConfig = Object.assign(configFrom({
+        desempate: "maior",
+        showPoints: false,
+        fast: !!floor.fast,
+        arcade: !!floor.arcade,
+        review: !!opts.review,
+      }), {
+        towerFloor: {
+          num: floor.num,
+          icon: floor.icon,
+          name: floor.name,
+          xp: floor.xp,
+          title: floor.title || "",
+          meta: floor.meta,
+          handicap: floor.handicap || 0,
+        },
+      });
+      this.lobbySeats = {
+        A: { name: playerName, isBot: false, botType: null, botBaseName: null, connected: true },
+        B: { name: floor.bossBName, isBot: true, botType: floor.botB, botBaseName: floor.bossBName, connected: true },
+        C: { name: floor.bossCName, isBot: true, botType: floor.botC, botBaseName: floor.bossCName, connected: true },
+      };
+      this.series = null;
+      this.match = new E.MatchController({
+        desempate: "maior",
+        showPoints: false,
+        arcade: !!floor.arcade,
+        fixedArcadeMod: floor.fixedArcadeMod || null,
+        initialScores: floor.handicap ? { A: 0, B: floor.handicap, C: floor.handicap } : null,
+        meta: floor.meta || 5,
+        seats: this._publicSeats(),
+      });
       this.match.startMatch();
       this._emitState();
       this._driveBotsIfNeeded();

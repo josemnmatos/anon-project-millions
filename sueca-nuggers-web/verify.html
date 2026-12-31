@@ -23,6 +23,7 @@
   <script src="app/js/puzzles.js"></script>
   <script src="app/js/conquistas.js"></script>
   <script src="app/js/passe.js"></script>
+  <script src="app/js/torre.js"></script>
   <script src="app/js/net.js"></script>
   <script>
     (function () {
@@ -1250,6 +1251,72 @@
         // 4. Modo por valor: trunfos primeiro, depois A -> 7 -> K -> ...
         const h4 = E.sortHand(["2C", "AE", "7O", "KP"], "C", "valor");
         assertEq(h4, ["2C", "AE", "7O", "KP"], "modo valor põe trunfo primeiro e depois maiores valores");
+      });
+
+      test("test_barra_avaliacao_torre_bosses_e_handicap", () => {
+        // 1. Live Eval Bar (estilo Chess.com)
+        assert(typeof E.computeLiveEval === "function", "computeLiveEval disponível");
+        const mc = new E.MatchController({ meta: 10 });
+        mc.startMatch();
+        mc.applyBid(mc.currentTurn, 50);
+        mc.applyBid(mc.currentTurn, null);
+        mc.applyBid(mc.currentTurn, null);
+        mc.applyTrump(mc.apostador, "C");
+        mc.applyExchange(mc.apostador, []);
+        const ev0 = E.computeLiveEval(mc);
+        assert(ev0 && ev0.pct >= 0 && ev0.pct <= 100, "eval inicial entre 0 e 100%");
+        assertEq(ev0.aposta, 50, "aposta refletida no eval");
+        // Se o apostador já garantiu 70+ pontos (aposta 50), a barra deve ir para >90%
+        mc.apostadorPoints = 72;
+        const evHigh = E.computeLiveEval(mc);
+        assert(evHigh.pct >= 90, "apostador com folga de 22 pts tem >= 90% na barra");
+
+        // 2. Privacidade: liveEval existe em LOCAL e para espectadores, mas NUNCA para jogadores humanos online!
+        const smLoc = new window.SuecaNet.SessionManager({ onState: () => {} });
+        smLoc.startPractice({ playerName: "Vasco", fast: true });
+        smLoc.match.phase = "PLAY";
+        smLoc.match.apostador = "A";
+        smLoc.match.aposta = 55;
+        smLoc.match.trump = "C";
+        const locView = smLoc._buildHostOrLocalView("A");
+        assert(locView.liveEval && Number.isFinite(locView.liveEval.pct), "Modo Treino recebe liveEval");
+        smLoc.destroy(true);
+
+        const { sm: smOn } = sala();
+        smOn.startOnlineMatch();
+        smOn.match.phase = "PLAY";
+        smOn.match.apostador = "A";
+        smOn.match.aposta = 55;
+        smOn.match.trump = "C";
+        const onlinePlayerView = smOn._buildHostOrLocalView("A");
+        assertEq(onlinePlayerView.liveEval, null, "Jogador humano ONLINE NUNCA recebe liveEval");
+        const onlineSpecView = smOn._buildHostOrLocalView("SPEC");
+        assert(onlineSpecView.liveEval && Number.isFinite(onlineSpecView.liveEval.pct), "Espectador ONLINE recebe liveEval");
+        smOn.destroy(true);
+
+        // 3. Torre dos Bosses: 5 andares, handicap inicial e modificador fixo Sem Trunfo
+        const Tor = window.SuecaTorre;
+        assert(!!Tor && Tor.FLOORS.length === 5, "5 andares na Torre dos Bosses");
+        assertEq(Tor.isFloorUnlocked(1, { towerCleared: [] }), true, "Andar 1 desbloqueado de início");
+        assertEq(Tor.isFloorUnlocked(2, { towerCleared: [] }), false, "Andar 2 bloqueado antes de vencer Andar 1");
+        assertEq(Tor.isFloorUnlocked(2, { towerCleared: [1] }), true, "Andar 2 desbloqueado após vencer Andar 1");
+        assertEq(Tor.personalizeFloor(Tor.FLOORS[4], "Zemi").bossBName, "BOSS Vasco (Mestre)", "Andar 5 troca BOSS Zemi por BOSS Vasco quando Zemi joga");
+
+        const smBoss = new window.SuecaNet.SessionManager({ onState: () => {} });
+        smBoss.startBossMatch({ playerName: "Vasco", floor: Tor.FLOORS[2] }); // Andar 3: Sem Trunfo
+        assertEq(smBoss.match.arcadeMod && smBoss.match.arcadeMod.id, "NO_TRUMP", "Andar 3 fixa Sem Trunfo");
+        smBoss.destroy(true);
+
+        const smBoss5 = new window.SuecaNet.SessionManager({ onState: () => {} });
+        smBoss5.startBossMatch({ playerName: "Vasco", floor: Tor.FLOORS[4] }); // Andar 5: Handicap 3-0
+        assertEq(smBoss5.match.scores, { A: 0, B: 3, C: 3 }, "Andar 5 arranca com Bosses a ganhar 3-0");
+        smBoss5.destroy(true);
+
+        // 4. Título exclusivo Matador de Bosses
+        const C = window.SuecaConquistas;
+        assert(C.TITLES.some((t) => t.id === "boss_slayer" && t.towerFloor === 5), "título Matador de Bosses registado");
+        assert(C.unlockedTitles({}, false, { towerCleared: [1, 2, 3, 4, 5] }).some((t) => t.id === "boss_slayer"), "título desbloqueia ao limpar Andar 5");
+        assert(!C.unlockedTitles({}, false, { towerCleared: [1, 2, 3, 4] }).some((t) => t.id === "boss_slayer"), "título bloqueado antes do Andar 5");
       });
 
       const sumEl = document.getElementById("summary");
