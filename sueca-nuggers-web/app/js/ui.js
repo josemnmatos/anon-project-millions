@@ -1319,10 +1319,12 @@
     if (oppSkipped) {
       bubbleHtml = T('<div class="bid-bubble pass">Fora do leilão</div>');
     } else if (lastAct) {
-      const prVal = is5 ? E.premioItaliana(lastAct.bid) : E.premio(lastAct.bid);
-      bubbleHtml = lastAct.bid === null
-        ? T('<div class="bid-bubble pass">Passou</div>')
-        : T('<div class="bid-bubble">Licitou ') + lastAct.bid + " (" + (is5 ? "×" + prVal : prVal + " pt" + (prVal > 1 ? "s" : "")) + ")</div>";
+      if (lastAct.bid === null || lastAct.bid === undefined) {
+        bubbleHtml = T('<div class="bid-bubble pass">Passou</div>');
+      } else {
+        const prVal = is5 ? E.premioItaliana(lastAct.bid) : E.premio(lastAct.bid);
+        bubbleHtml = T('<div class="bid-bubble">Licitou ') + lastAct.bid + " (" + (is5 ? "×" + prVal : prVal + " pt" + (prVal > 1 ? "s" : "")) + ")</div>";
+      }
     }
 
     const emote = UI.activeEmotes[seat];

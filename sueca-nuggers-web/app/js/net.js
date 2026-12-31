@@ -2360,8 +2360,6 @@
           }
         }
         if (!this._timeout && ["BID", "PASS", "PASS_ALL"].includes(action.kind)) this._idle[seat].bids = 0;
-        this._emitState();
-        this._driveBotsIfNeeded();
       } catch (err) {
         if (seat === this.mySeat) {
           this._emitStatus(err.message, true);
@@ -2371,7 +2369,14 @@
             message: err.message,
           });
         }
+        return;
       }
+      try {
+        this._emitState();
+      } catch (uiErr) {
+        if (typeof console !== "undefined" && console.error) console.error("Erro ao atualizar interface:", uiErr);
+      }
+      this._driveBotsIfNeeded();
     }
 
     _driveBotsIfNeeded() {
@@ -2429,40 +2434,52 @@
         if (!this.match || this.match.phase !== phase || this.match.currentTurn !== turnSeat || !this._botPlays(turnSeat)) {
           return;
         }
-        if (phase === "AUCTION") {
-          if (this.match.isItaliana5) {
-            const vista = this.match.getBotAuctionVista(turnSeat);
-            const bid = B.decideBidItaliana(vista);
-            this._handleAction(turnSeat, bid === null ? { kind: "PASS" } : { kind: "BID", bid });
-          } else {
-            const vista = this.match.getBotAuctionVista(turnSeat);
-            const bid = B.decideBid(botType, vista, this.match.config.desempate);
-            this._handleAction(turnSeat, bid === null ? { kind: "PASS" } : { kind: "BID", bid });
+        try {
+          if (phase === "AUCTION") {
+            if (this.match.isItaliana5) {
+              const vista = this.match.getBotAuctionVista(turnSeat);
+              const bid = B.decideBidItaliana(vista);
+              this._handleAction(turnSeat, bid === null ? { kind: "PASS" } : { kind: "BID", bid });
+            } else {
+              const vista = this.match.getBotAuctionVista(turnSeat);
+              const bid = B.decideBid(botType, vista, this.match.config.desempate);
+              this._handleAction(turnSeat, bid === null ? { kind: "PASS" } : { kind: "BID", bid });
+            }
+          } else if (phase === "CALL") {
+            const call = B.decideCallItaliana(this.match.hands[turnSeat]);
+            this._handleAction(turnSeat, { kind: "CALL_PARTNER", suit: call.suit, card: call.card });
+          } else if (phase === "TRUMP") {
+            const suit = B.decideTrump(botType, this.match.hands[turnSeat]);
+            const raiseTo = B.decideRaise(
+              botType,
+              this.match.getBotAuctionVista(turnSeat),
+              this.match.config.desempate,
+              this.match.aposta,
+              this.match.getRaiseOptions()
+            );
+            this._handleAction(turnSeat, { kind: "TRUMP", suit, raiseTo });
+          } else if (phase === "EXCHANGE") {
+            const discards = B.decideExchange(botType, this.match.hands[turnSeat], this.match.trump);
+            this._handleAction(turnSeat, { kind: "EXCHANGE", discards });
+          } else if (phase === "PLAY") {
+            const vista = this.match.getBotPlayVista(turnSeat);
+            const card = this.match.isItaliana5
+              ? B.decidePlayItaliana(vista)
+              : this.match.isClassic4
+              ? B.decidePlay2v2(vista)
+              : B.decidePlay(botType, vista);
+            this._handleAction(turnSeat, { kind: "PLAY_CARD", card });
           }
-        } else if (phase === "CALL") {
-          const call = B.decideCallItaliana(this.match.hands[turnSeat]);
-          this._handleAction(turnSeat, { kind: "CALL_PARTNER", suit: call.suit, card: call.card });
-        } else if (phase === "TRUMP") {
-          const suit = B.decideTrump(botType, this.match.hands[turnSeat]);
-          const raiseTo = B.decideRaise(
-            botType,
-            this.match.getBotAuctionVista(turnSeat),
-            this.match.config.desempate,
-            this.match.aposta,
-            this.match.getRaiseOptions()
-          );
-          this._handleAction(turnSeat, { kind: "TRUMP", suit, raiseTo });
-        } else if (phase === "EXCHANGE") {
-          const discards = B.decideExchange(botType, this.match.hands[turnSeat], this.match.trump);
-          this._handleAction(turnSeat, { kind: "EXCHANGE", discards });
-        } else if (phase === "PLAY") {
-          const vista = this.match.getBotPlayVista(turnSeat);
-          const card = this.match.isItaliana5
-            ? B.decidePlayItaliana(vista)
-            : this.match.isClassic4
-            ? B.decidePlay2v2(vista)
-            : B.decidePlay(botType, vista);
-          this._handleAction(turnSeat, { kind: "PLAY_CARD", card });
+        } catch (botErr) {
+          if (typeof console !== "undefined" && console.error) console.error("Erro na jogada do bot, a usar fallback:", botErr);
+          if (phase === "AUCTION") this._handleAction(turnSeat, { kind: "PASS" });
+          else if (phase === "CALL") this._handleAction(turnSeat, { kind: "CALL_PARTNER", suit: "C", card: "AC" });
+          else if (phase === "TRUMP") this._handleAction(turnSeat, { kind: "TRUMP", suit: "C" });
+          else if (phase === "EXCHANGE") this._handleAction(turnSeat, { kind: "EXCHANGE", discards: [] });
+          else if (phase === "PLAY") {
+            const leg = E.legais(this.match.hands[turnSeat], this.match.currentTrick);
+            if (leg.length) this._handleAction(turnSeat, { kind: "PLAY_CARD", card: leg[0] });
+          }
         }
       });
     }
